@@ -10,19 +10,20 @@ import { track } from '@/lib/analytics';
 import { Link, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import {
-  ArrowUpRight, BookUser, Bus, ChevronDown, ChevronRight, Clock, Copy, Droplets, Flame, Globe, HeartPulse, Landmark, MapPin, MessageCircle,
+  ArrowUpRight, BookUser, Bus, Map as MapIcon, ChevronDown, ChevronRight, Clock, Copy, Droplets, Flame, Globe, HeartPulse, Landmark, MapPin, MessageCircle,
   Phone, Search, ShieldCheck, Thermometer, Trash2, Users, X, Zap, type LucideIcon,
 } from 'lucide-react';
 import Layout from '@/components/Layout';
 import { client, withRetry, sortDirectoryEntries } from '@/lib/api';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { useModules } from '@/hooks/useModules';
-import { emergencyContacts, phoneLink, httpsLink, whatsappLink, readyForDirectory, type DirectoryEntry } from '@/lib/directoryContent';
+import { emergencyContacts, phoneLink, httpsLink, whatsappLink, readyForDirectory, hasPoint, type DirectoryEntry } from '@/lib/directoryContent';
 import { directoryHelp, publicDirectorySource } from '@/lib/directoryHelp';
 import { directoryPublicCopy } from '@/lib/directoryPublicCopy';
 import { GROUPS, OTHER_GROUP, SITUATIONS, groupOf, smartMatch, type Situation } from '@/lib/directorySituations';
 import content from '@/content/directory-context';
 import '@/styles/dir.css';
+import '@/styles/district-map.css';
 import SectionGuideLink from '@/components/SectionGuideLink';
 
 const SIT_ICONS: Record<string, LucideIcon> = { water: Droplets, power: Zap, heat: Thermometer, gas: Flame, trash: Trash2, police: ShieldCheck, doctor: HeartPulse, akimat: Landmark };
@@ -133,6 +134,13 @@ export default function Directory() {
             <MenuTile icon={Globe} active={view === 'services'} onClick={() => openView('services')} title={say('Госуслуги онлайн', 'Онлайн қызметтер')} sub={say('eGov, ЦОН, eOtinish, 1414', 'eGov, ХҚКО, eOtinish, 1414')} />
             <MenuTile icon={MessageCircle} to="/report-problem" title={say('Сообщить о проблеме', 'Хабарлау')} sub={say('Или об ошибке в номере', 'Мәселе не нөмір қатесі')} />
           </nav>
+          {entries.some(hasPoint) && (
+            <Link to="/map" className="dir-map-link" data-testid="dir-map-link">
+              <MapIcon size={24} aria-hidden="true" />
+              <span><b>{say('Карта Сортировки', 'Сортировка картасы')}</b><small>{say('Магазины, аптеки, службы района — на карте', 'Аудандағы дүкендер, дәріханалар, қызметтер — картада')}</small></span>
+              <ChevronRight size={18} aria-hidden="true" />
+            </Link>
+          )}
           <FeaturedPartner variant="compact" place="directory" className="mt-3" />
 
           {view === 'contacts' && <>
@@ -278,7 +286,7 @@ function ContactRow({ e, kz, intro }: { e: DirectoryEntry; kz: boolean; intro: s
   const map = httpsLink(e.map_url);
   const site = httpsLink(publicDirectorySource(e.website));
   const steps = directoryHelp(e, kz).steps;
-  const hasMore = Boolean(e.address || e.opening_hours || wa || site || steps.length);
+  const hasMore = Boolean(e.address || e.opening_hours || wa || site || steps.length || hasPoint(e));
   async function copy() {
     try { await navigator.clipboard.writeText(e.phone || ''); toast.success(say('Номер скопирован', 'Нөмір көшірілді')); } catch { toast.error(say('Не удалось скопировать', 'Көшіру мүмкін болмады')); }
   }
@@ -302,6 +310,7 @@ function ContactRow({ e, kz, intro }: { e: DirectoryEntry; kz: boolean; intro: s
             {phone && <button type="button" onClick={() => void copy()}><Copy size={15} />{displayPhone(e.phone)}</button>}
             {wa && <a href={wa} target="_blank" rel="noopener noreferrer"><MessageCircle size={15} />WhatsApp</a>}
             {site && <a href={site} target="_blank" rel="noopener noreferrer"><Globe size={15} />{say('Сайт', 'Сайт')}</a>}
+            {hasPoint(e) && <Link to={`/map?id=${e.id}`}><MapPin size={15} />{say('На карте', 'Картада')}</Link>}
             {map && <a href={map} target="_blank" rel="noopener noreferrer"><MapPin size={15} />2ГИС</a>}
           </div>
         </div>

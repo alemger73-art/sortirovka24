@@ -1,5 +1,5 @@
 from core.database import Base
-from sqlalchemy import Column, Integer, String, Boolean
+from sqlalchemy import Column, Integer, String, Boolean, Float
 
 
 class Directory_entries(Base):
@@ -21,3 +21,7 @@ class Directory_entries(Base):
     source_url = Column(String, nullable=True)
     verified_at = Column(String, nullable=True)
     is_published = Column(Boolean, nullable=True)
+    # Point on the district map and a photo for the organisation card.
+    latitude = Column(Float, nullable=True)
+    longitude = Column(Float, nullable=True)
+    photo_url = Column(String, nullable=True)

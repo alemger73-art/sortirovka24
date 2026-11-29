@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.database import get_db
 from services.directory_entries import Directory_entriesService
+from services import directory_osm_import
 
 # Set up logging
 logger = logging.getLogger(__name__)
@@ -28,13 +29,27 @@ router = APIRouter(
 
 # ---------- Pydantic Schemas ----------
 class DirectoryValidation(BaseModel):
-    @field_validator('website', 'map_url', 'source_url', check_fields=False)
+    @field_validator('website', 'map_url', 'source_url', 'photo_url', check_fields=False)
     @classmethod
     def valid_url(cls, value):
         if not value: return value
         url = urlsplit(value)
         if url.scheme != 'https' or not url.hostname or url.username or url.password or len(value) > 2000:
             raise ValueError('Укажите полную HTTPS-ссылку без логина и пароля')
+        return value
+
+    @field_validator('latitude', check_fields=False)
+    @classmethod
+    def valid_latitude(cls, value):
+        if value is not None and not -90 <= value <= 90:
+            raise ValueError('Широта должна быть от -90 до 90')
+        return value
+
+    @field_validator('longitude', check_fields=False)
+    @classmethod
+    def valid_longitude(cls, value):
+        if value is not None and not -180 <= value <= 180:
+            raise ValueError('Долгота должна быть от -180 до 180')
         return value
 
     @field_validator('verified_at', check_fields=False)
@@ -91,6 +106,9 @@ class Directory_entriesData(DirectoryValidation):
     source_url: Optional[str] = None
     verified_at: Optional[str] = None
     is_published: Optional[bool] = None
+    latitude: Optional[float] = None
+    longitude: Optional[float] = None
+    photo_url: Optional[str] = None
 
 
 
@@ -110,6 +128,9 @@ class Directory_entriesUpdateData(DirectoryValidation):
     source_url: Optional[str] = None
     verified_at: Optional[str] = None
     is_published: Optional[bool] = None
+    latitude: Optional[float] = None
+    longitude: Optional[float] = None
+    photo_url: Optional[str] = None
 
 
 
@@ -130,6 +151,9 @@ class Directory_entriesResponse(BaseModel):
     source_url: Optional[str] = None
     verified_at: Optional[str] = None
     is_published: Optional[bool] = None
+    latitude: Optional[float] = None
+    longitude: Optional[float] = None
+    photo_url: Optional[str] = None
 
 
     class Config:
@@ -291,6 +315,17 @@ async def create_directory_entries(
     except Exception as e:
         logger.error(f"Error creating directory_entries: {str(e)}", exc_info=True)
         raise HTTPException(status_code=500, detail=f"Internal server error: {str(e)}")
+
+
+@router.post("/import-osm", dependencies=[Depends(require_panel_admin)])
+async def import_directory_drafts_from_osm(db: AsyncSession = Depends(get_db)):
+    """Load organisations of the district from OpenStreetMap as unpublished drafts."""
+    try:
+        elements = await directory_osm_import.fetch_elements()
+    except Exception as e:
+        logger.warning(f"OpenStreetMap import failed: {e}")
+        raise HTTPException(status_code=502, detail="OpenStreetMap сейчас не отвечает. Попробуйте через несколько минут.")
+    return await directory_osm_import.import_drafts(db, elements)
 
 
 @router.post("/batch", response_model=List[Directory_entriesResponse], status_code=201, dependencies=[Depends(require_panel_admin)])

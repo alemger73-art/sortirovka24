@@ -4,17 +4,20 @@ import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { client, withRetry, DIRECTORY_CATEGORIES, sortDirectoryEntries } from '@/lib/api';
 import { invalidateAllCaches } from '@/lib/cache';
-import { type DirectoryEntry, isLegacyDemo, isNationalEmergency, phoneLink, httpsLink, whatsappLink, matchesEntry, readyForDirectory } from '@/lib/directoryContent';
+import { type DirectoryEntry, isLegacyDemo, isNationalEmergency, phoneLink, httpsLink, whatsappLink, matchesEntry, readyForDirectory, hasPoint } from '@/lib/directoryContent';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
-import { Plus, Pencil, Trash2 } from 'lucide-react';
+import { Plus, Pencil, Trash2, Download } from 'lucide-react';
+import MapPointPicker from '@/components/districtMap/MapPointPicker';
+import { apiUrl } from '@/lib/config';
 
-const categories = [...DIRECTORY_CATEGORIES, 'Государственные услуги', 'Социальная помощь', 'Прочее'];
+const categories = [...DIRECTORY_CATEGORIES, 'Государственные услуги', 'Социальная помощь', 'Продукты', 'Магазины', 'Аптеки', 'Медицина', 'Кафе и рестораны', 'Банки и банкоматы', 'Красота', 'Авто', 'Досуг и спорт', 'Прочее'];
 const labelStyle = 'grid gap-1.5 text-sm font-medium';
 export default function AdminDirectory() {
-  const { t: adminT } = useLanguage();
+  const { t: adminT, lang } = useLanguage();
+  const say = (ru: string, kk: string) => (lang === 'kz' ? kk : ru);
 
   const [items, setItems] = useState<DirectoryEntry[]>([]);
   const [loading, setLoading] = useState(true); const [loadError, setLoadError] = useState(false);
@@ -42,11 +45,11 @@ export default function AdminDirectory() {
     if (!edit || lock.current) return;
     setError('');
     if (!edit.entry_name?.trim() || !edit.category?.trim()) return setError(adminT("admin.ui.0422"));
-    for (const field of ['website', 'map_url', 'source_url'] as const) if (edit[field] && !httpsLink(edit[field])) return setError(adminT("admin.ui.0423"));
+    for (const field of ['website', 'map_url', 'source_url', 'photo_url'] as const) if (edit[field] && !httpsLink(edit[field])) return setError(adminT("admin.ui.0423"));
     if (edit.phone && !phoneLink(edit.phone)) return setError(adminT("admin.ui.0424"));
     if (edit.whatsapp && !whatsappLink(edit.whatsapp)) return setError(adminT("admin.ui.0425"));
     if (edit.verified_at && (!/^\d{4}-\d{2}-\d{2}$/.test(edit.verified_at) || edit.verified_at > new Date().toLocaleDateString('sv-SE'))) return setError(adminT("admin.ui.0426"));
-    if (edit.is_published !== false && (!edit.source_url || !edit.verified_at || (!edit.phone && !edit.website))) return setError(adminT("admin.ui.0427"));
+    if (edit.is_published !== false && (!edit.source_url || !edit.verified_at || (!edit.phone && !edit.website && !hasPoint(edit)))) return setError(adminT("admin.ui.0427"));
     if (edit.is_published !== false && (isLegacyDemo(edit as DirectoryEntry) || isNationalEmergency(edit as DirectoryEntry))) return setError(adminT("admin.ui.0428"));
     const { id, ...data } = edit;
     lock.current = true; setBusy(true);
@@ -56,6 +59,20 @@ export default function AdminDirectory() {
       else await client.entities.directory_entries.create({ data: cleaned });
       invalidateAllCaches(); setEdit(null); setNotice(data.is_published === false ? adminT("admin.ui.0429") : adminT("admin.ui.0430")); await load();
     } catch { setError(adminT("admin.ui.0431")); }
+    finally { lock.current = false; setBusy(false); }
+  }
+  async function importFromOsm() {
+    if (lock.current || !confirm(say('Загрузить организации района из OpenStreetMap? Они сохранятся как черновики — жители увидят их только после вашей проверки.', 'Аудан ұйымдарын OpenStreetMap-тен жүктеу керек пе? Олар жоба ретінде сақталады — тұрғындар тек сіз тексергеннен кейін көреді.'))) return;
+    lock.current = true; setBusy(true); setNotice('');
+    try {
+      const token = localStorage.getItem('_sp924_token') || localStorage.getItem('token') || '';
+      const response = await fetch(apiUrl('/api/v1/entities/directory_entries/import-osm'), { method: 'POST', headers: token ? { Authorization: `Bearer ${token}` } : {} });
+      if (!response.ok) throw new Error(String(response.status));
+      const result: { added: number } = await response.json();
+      invalidateAllCaches(); setStatus('draft');
+      setNotice(say(`Добавлено черновиков: ${result.added}. Проверьте каждый и опубликуйте.`, `Қосылған жобалар: ${result.added}. Әрқайсысын тексеріп, жариялаңыз.`));
+      await load();
+    } catch { setNotice(say('OpenStreetMap сейчас не отвечает. Попробуйте через несколько минут.', 'OpenStreetMap қазір жауап бермейді. Бірнеше минуттан кейін қайталаңыз.')); }
     finally { lock.current = false; setBusy(false); }
   }
   async function remove(item: DirectoryEntry) {
@@ -68,7 +85,7 @@ export default function AdminDirectory() {
   const visible = items.filter(e => matchesEntry(e, search) && (status === 'all' || (status === 'draft' ? e.is_published === false : status === 'review' ? !readyForDirectory(e) && e.is_published !== false : readyForDirectory(e))));
   return <div className="space-y-5">
     <div className="rounded-xl border bg-slate-50 dark:bg-slate-900 p-4 space-y-2"><h2 className="font-bold text-lg">{adminT("admin.ui.0434")}</h2><p className="text-sm text-slate-600 dark:text-slate-300">{adminT("admin.ui.0435")}</p><p className="text-sm">{adminT("admin.ui.0436")}</p><Link to="/directory" className="inline-block py-2 text-teal-700 dark:text-teal-300 underline">{adminT("admin.ui.0437")}</Link></div>
-    <div className="flex flex-wrap items-end gap-3"><label className={`${labelStyle} flex-1 min-w-[180px]`}>{adminT("admin.ui.0438")}<Input value={search} onChange={e => setSearch(e.target.value)} placeholder={adminT("admin.ui.0439")} /></label><label className={labelStyle}>{adminT("admin.ui.0065")}<select className="h-10 rounded-md border bg-background px-3" value={status} onChange={e => setStatus(e.target.value)}><option value="all">{adminT("admin.ui.0440")}</option><option value="published">{adminT("admin.ui.0059")}</option><option value="draft">{adminT("admin.ui.0441")}</option><option value="review">{adminT("admin.ui.0442")}</option></select></label><Button disabled={busy || loading || loadError} onClick={() => open()}><Plus size={16} className="mr-2" />{adminT("admin.ui.0062")}</Button></div>
+    <div className="flex flex-wrap items-end gap-3"><label className={`${labelStyle} flex-1 min-w-[180px]`}>{adminT("admin.ui.0438")}<Input value={search} onChange={e => setSearch(e.target.value)} placeholder={adminT("admin.ui.0439")} /></label><label className={labelStyle}>{adminT("admin.ui.0065")}<select className="h-10 rounded-md border bg-background px-3" value={status} onChange={e => setStatus(e.target.value)}><option value="all">{adminT("admin.ui.0440")}</option><option value="published">{adminT("admin.ui.0059")}</option><option value="draft">{adminT("admin.ui.0441")}</option><option value="review">{adminT("admin.ui.0442")}</option></select></label><Button disabled={busy || loading || loadError} onClick={() => open()}><Plus size={16} className="mr-2" />{adminT("admin.ui.0062")}</Button><Button variant="outline" disabled={busy || loading || loadError} onClick={() => void importFromOsm()}><Download size={16} className="mr-2" />{say('Загрузить из OpenStreetMap', 'OpenStreetMap-тен жүктеу')}</Button></div>
     {notice && <p role="status" className="rounded-lg bg-slate-100 dark:bg-slate-800 p-3 text-sm">{notice}</p>}
     {loading ? <p role="status">{adminT("admin.ui.0443")}</p> : loadError ? <div role="alert" className="rounded-lg border border-red-200 p-4">{adminT("admin.ui.0444")} <Button variant="outline" onClick={() => void load()}>{adminT("admin.ui.0445")}</Button></div> : <><p className="text-sm text-slate-500">{adminT("admin.ui.0446")} {visible.length} {adminT("admin.ui.0447")} {items.length}</p>{!visible.length && <p className="p-6 text-center">{adminT("admin.ui.0448")}</p>}{visible.map(item => <article key={item.id} className="rounded-xl border p-4 flex items-start gap-3">
       <div className="min-w-0 flex-1 break-words"><div className="text-xs text-slate-500 mb-1">{item.category || adminT("admin.ui.0420")} · {item.is_published === false ? adminT("admin.ui.0289") : readyForDirectory(item) ? adminT("admin.ui.0041") : adminT("admin.ui.0449")}</div><h3 className="font-semibold">{item.entry_name || adminT("admin.ui.0450")}</h3><p className="text-sm mt-1">{item.phone || adminT("admin.ui.0451")}{item.address && ` · ${item.address}`}</p>{isLegacyDemo(item) ? <p className="text-sm text-amber-700 mt-2">{adminT("admin.ui.0452")}</p> : isNationalEmergency(item) ? <p className="text-sm text-amber-700 mt-2">{adminT("admin.ui.0453")}</p> : (!item.source_url || !item.verified_at) && <p className="text-sm text-amber-700 mt-2">{adminT("admin.ui.0454")}</p>}</div>
@@ -84,6 +101,11 @@ export default function AdminDirectory() {
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3"><label className={labelStyle}>{adminT("admin.ui.0466")}<Input type="tel" value={edit.phone || ''} onChange={e => patch('phone', e.target.value)} placeholder={adminT("admin.ui.0467")} /></label><label className={labelStyle}>WhatsApp<Input type="tel" value={edit.whatsapp || ''} onChange={e => patch('whatsapp', e.target.value)} placeholder={adminT("admin.ui.0468")} /></label></div>
         {([['website', adminT("admin.ui.0469")], ['map_url', adminT("admin.ui.0470")], ['source_url', adminT("admin.ui.0471")]] as const).map(([key, title]) => <label key={key} className={labelStyle}>{title}<Input maxLength={2000} value={edit[key] || ''} onChange={e => patch(key, e.target.value)} placeholder="https://…" /></label>)}
         <p className="text-xs text-slate-500">{adminT("admin.ui.0472")}</p>
+        <label className={labelStyle}>{say('Фото организации (ссылка)', 'Ұйым фотосы (сілтеме)')}<Input maxLength={2000} value={edit.photo_url || ''} onChange={e => patch('photo_url', e.target.value)} placeholder="https://…" /></label>
+        <div className={labelStyle}><span>{say('Точка на карте — нажмите на место, где находится организация', 'Картадағы нүкте — ұйым орналасқан жерді басыңыз')}</span>
+          <MapPointPicker latitude={edit.latitude} longitude={edit.longitude} onPick={(latitude, longitude) => setEdit(previous => previous ? { ...previous, latitude, longitude } : previous)} />
+          <small className="text-slate-500 font-normal">{Number.isFinite(edit.latitude) && Number.isFinite(edit.longitude) ? `${edit.latitude}, ${edit.longitude}` : say('Точка не поставлена — на карте района организации не будет.', 'Нүкте қойылмаған — ұйым аудан картасында көрінбейді.')}</small>
+        </div>
         <label className={labelStyle}>{adminT("admin.ui.0473")}<Input type="date" max={new Date().toLocaleDateString('sv-SE')} value={edit.verified_at || ''} onChange={e => patch('verified_at', e.target.value)} /></label>
         <label className="flex items-start gap-3 p-3 rounded-lg border text-sm"><input className="mt-1" type="checkbox" checked={edit.is_published !== false} onChange={e => patch('is_published', e.target.checked)} /><span>{adminT("admin.ui.0474")}<br /><small className="text-slate-500">{adminT("admin.ui.0475")}</small></span></label>
         {error && <p role="alert" className="text-sm text-red-700 bg-red-50 p-3 rounded-lg">{error}</p>}

@@ -44,3 +44,44 @@ async def test_directory_drafts_validation_and_public_roundtrip():
         assert (await client.put(f'{base}/{identifier}', json={'is_published':False})).status_code == 200
         assert (await client.get(base)).json()['total'] == 0
     await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_directory_map_point_and_osm_drafts(monkeypatch):
+    from services import directory_osm_import as osm
+    engine = create_async_engine('sqlite+aiosqlite:///:memory:')
+    async with engine.begin() as conn:
+        for table in [Directory_entries.__table__, ModuleSettings.__table__]:
+            await conn.run_sync(table.create)
+    app = FastAPI(); app.include_router(router)
+    async def db():
+        async with AsyncSession(engine) as session: yield session
+    app.dependency_overrides[get_db] = db
+    base = '/api/v1/entities/directory_entries'
+    elements = [
+        {'type': 'node', 'id': 1, 'lat': 49.97, 'lon': 73.21, 'tags': {'shop': 'supermarket', 'name': 'Магазин у дома', 'addr:street': 'Серова', 'addr:housenumber': '78', 'phone': '+7 7212 11-22-33; 8 700 000 00 00', 'opening_hours': 'Mo-Su 09:00-22:00', 'website': 'http://plain.example'}},
+        {'type': 'way', 'id': 2, 'center': {'lat': 49.98, 'lon': 73.22}, 'tags': {'amenity': 'atm', 'operator': 'Kaspi'}},
+        {'type': 'node', 'id': 3, 'lat': 49.97, 'lon': 73.21, 'tags': {'shop': 'clothes'}},
+        {'type': 'node', 'id': 4, 'lat': 49.97, 'lon': 73.21, 'tags': {'amenity': 'bench', 'name': 'Скамейка'}},
+    ]
+    async def fake_fetch(): return elements
+    monkeypatch.setattr(osm, 'fetch_elements', fake_fetch)
+    async with AsyncClient(transport=ASGITransport(app=app), base_url='http://test') as client:
+        assert (await client.post(base + '/import-osm')).status_code == 401
+        app.dependency_overrides[require_panel_admin] = lambda: {'role': 'admin', 'username': 'test'}
+        assert (await client.post(base + '/import-osm')).json() == {'added': 2, 'skipped': 2}
+        assert (await client.post(base + '/import-osm')).json() == {'added': 0, 'skipped': 4}
+        assert (await client.get(base)).json()['total'] == 0  # drafts stay hidden from residents
+        app.dependency_overrides[directory_admin] = lambda: True
+        rows = {row['entry_name']: row for row in (await client.get(base)).json()['items']}
+        shop = rows['Магазин у дома']
+        assert (shop['category'], shop['address'], shop['phone'], shop['website']) == ('Продукты', 'Серова, 78', '+7 7212 11-22-33', None)
+        assert (shop['latitude'], shop['longitude'], shop['source_url']) == (49.97, 73.21, 'https://www.openstreetmap.org/node/1')
+        atm = rows['Банкомат Kaspi']
+        # A point on the map is enough to publish a place without a phone; coordinates are range-checked.
+        assert (await client.put(f"{base}/{atm['id']}", json={'latitude': 120})).status_code == 422
+        published = await client.put(f"{base}/{atm['id']}", json={'is_published': True, 'verified_at': '2026-11-29'})
+        assert published.status_code == 200, published.text
+        app.dependency_overrides[directory_admin] = lambda: False
+        assert [row['entry_name'] for row in (await client.get(base)).json()['items']] == ['Банкомат Kaspi']
+    await engine.dispose()

@@ -3,6 +3,11 @@ export interface DirectoryEntry {
   description?: string; sort_order?: number | null; opening_hours?: string;
   website?: string; map_url?: string; whatsapp?: string; source_url?: string;
   verified_at?: string; is_published?: boolean | null;
+  latitude?: number | null; longitude?: number | null; photo_url?: string;
+}
+/** Placed on the district map. */
+export function hasPoint(entry: Pick<DirectoryEntry, 'latitude' | 'longitude'>): entry is { latitude: number; longitude: number } {
+  return Number.isFinite(entry.latitude) && Number.isFinite(entry.longitude);
 }
 export const emergencySource = 'https://www.gov.kz/situations/729/1519?lang=ru';
 export const emergencyContacts = [
@@ -51,5 +56,5 @@ export function readyForDirectory(entry: DirectoryEntry): boolean {
   const date = entry.verified_at || '';
   const parsed = new Date(`${date}T00:00:00Z`);
   const validDate = /^\d{4}-\d{2}-\d{2}$/.test(date) && Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === date && date <= new Date().toLocaleDateString('sv-SE');
-  return entry.is_published !== false && !!entry.entry_name?.trim() && !!httpsLink(entry.source_url) && validDate && !!(phoneLink(entry.phone) || httpsLink(entry.website)) && !isLegacyDemo(entry) && !isNationalEmergency(entry);
+  return entry.is_published !== false && !!entry.entry_name?.trim() && !!httpsLink(entry.source_url) && validDate && !!(phoneLink(entry.phone) || httpsLink(entry.website) || hasPoint(entry)) && !isLegacyDemo(entry) && !isNationalEmergency(entry);
 }

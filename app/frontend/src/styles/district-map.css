@@ -1,0 +1,55 @@
+/* «Карта Сортировки»: search and sections on top, the map, the list of places; a card opens over the map. Uses the directory palette (.dir). */
+.dmap-top { display: flex; flex-direction: column; gap: 10px; padding-top: 14px; padding-bottom: 6px; }
+.dmap-top h1 { margin: 0; font-size: clamp(24px, 3.4vw, 34px); font-weight: 800; letter-spacing: -.03em; line-height: 1.15; }
+.dmap-back { display: inline-flex; align-items: center; gap: 2px; width: fit-content; color: var(--accent); font-size: 14px; font-weight: 650; text-decoration: none; }
+.dmap-search { max-width: none; flex: none; }
+.dmap-top .dir-chips { margin-bottom: 0; }
+
+.dmap-layout { display: flex; flex-direction: column; gap: 14px; padding-bottom: 40px; }
+.dmap-map { position: relative; height: 58vh; min-height: 340px; border-radius: 18px; overflow: hidden; border: 1px solid var(--line); background: var(--soft); isolation: isolate; }
+.dmap-map .leaflet-container { font: inherit; background: var(--soft); }
+.dmap-locate { position: absolute; right: 12px; top: 12px; z-index: 500; display: grid; place-items: center; width: 44px; height: 44px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); color: var(--accent); box-shadow: 0 4px 14px #16243b26; cursor: pointer; }
+
+.dmap-pin { display: block; border-radius: 50%; background: var(--pin); border: 3px solid #fff; box-shadow: 0 2px 8px #0000004d; box-sizing: border-box; transition: transform .15s; }
+.dmap-pin--on { border-width: 4px; box-shadow: 0 0 0 4px color-mix(in srgb, var(--pin) 35%, transparent), 0 4px 12px #00000059; }
+.dmap-me { display: block; width: 18px; height: 18px; border-radius: 50%; background: #3864ed; border: 3px solid #fff; box-shadow: 0 0 0 6px #3864ed33; box-sizing: border-box; }
+
+.dmap-card { position: absolute; left: 10px; right: 10px; bottom: 10px; z-index: 600; max-height: 72%; overflow-y: auto; padding: 14px 16px 12px; border-radius: 18px; background: var(--surface); color: var(--ink); box-shadow: 0 10px 34px #16243b40; }
+.dmap-card small { display: block; padding-right: 40px; color: var(--muted); font-size: 12px; font-weight: 650; }
+.dmap-card h2 { margin: 2px 40px 6px 0; font-size: 19px; font-weight: 800; letter-spacing: -.02em; line-height: 1.25; }
+.dmap-card-close { position: absolute; top: 10px; right: 10px; display: grid; place-items: center; width: 34px; height: 34px; border: 0; border-radius: 10px; background: var(--soft); color: var(--ink); cursor: pointer; }
+.dmap-card-photo { display: block; width: 100%; height: 132px; margin-bottom: 10px; border-radius: 12px; object-fit: cover; }
+.dmap-status { margin: 0 0 8px; color: var(--sos); font-size: 14px; font-weight: 700; }
+.dmap-status--open { color: #15803d; }
+.dark .dmap-status--open { color: #6ee7a0; }
+.dmap-line { display: flex; align-items: flex-start; gap: 8px; margin: 0 0 6px; font-size: 14px; line-height: 1.45; }
+.dmap-line svg { flex-shrink: 0; margin-top: 3px; color: var(--muted); }
+.dmap-about { margin: 4px 0 8px; color: var(--muted); font-size: 14px; line-height: 1.5; }
+.dmap-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.dmap-actions a { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 0 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font-size: 14px; font-weight: 700; text-decoration: none; }
+.dmap-actions .dmap-primary { flex: 1 1 140px; border-color: var(--accent); background: var(--accent); color: #fff; }
+.dark .dmap-actions .dmap-primary { color: #101a2c; }
+.dmap-report { display: inline-block; margin-top: 10px; color: var(--muted); font-size: 12px; }
+
+.dmap-count { margin: 0 0 8px; color: var(--muted); font-size: 13px; font-weight: 600; }
+.dmap-list ul { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.dmap-list li button { display: flex; flex-direction: column; gap: 2px; width: 100%; padding: 12px 14px; border-radius: 14px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.dmap-list li button[aria-pressed="true"] { border-color: var(--accent); background: var(--soft); }
+.dmap-list li b { font-size: 15px; font-weight: 750; line-height: 1.3; }
+.dmap-list li span { color: var(--muted); font-size: 13px; line-height: 1.4; }
+.dmap-list li i { color: var(--sos); font-size: 12px; font-style: normal; font-weight: 700; }
+.dmap-list li i.dmap-status--open { color: #15803d; }
+.dark .dmap-list li i.dmap-status--open { color: #6ee7a0; }
+
+.dir-map-link { display: flex; align-items: center; gap: 12px; padding: 14px; border-radius: 18px; border: 1px solid var(--accent); background: var(--soft); color: var(--ink); text-decoration: none; }
+.dir-map-link span { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
+.dir-map-link b { font-size: 15px; font-weight: 750; }
+.dir-map-link small { color: var(--muted); font-size: 12px; line-height: 1.35; }
+.dir-map-link > svg:first-child { flex-shrink: 0; color: var(--accent); }
+
+@media (min-width: 960px) {
+  .dmap-layout { flex-direction: row-reverse; align-items: stretch; height: calc(100vh - 250px); min-height: 520px; }
+  .dmap-map { flex: 1; height: auto; }
+  .dmap-list { width: 360px; flex-shrink: 0; overflow-y: auto; padding-right: 4px; }
+  .dmap-card { left: 14px; right: auto; bottom: 14px; width: 380px; }
+}

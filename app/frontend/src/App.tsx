@@ -58,6 +58,7 @@ const QuestionsList = lazyRetry(() => import("./pages/Content").then(m => ({ def
 const QuestionDetail = lazyRetry(() => import("./pages/Content").then(m => ({ default: m.QuestionDetail })));
 const NewQuestionForm = lazyRetry(() => import("./pages/Content").then(m => ({ default: m.NewQuestionForm })));
 const DirectoryPage = lazyRetry(() => import("./pages/Directory"));
+const DistrictMapPage = lazyRetry(() => import("./pages/DistrictMap"));
 const MorePage = lazyRetry(() => import("./pages/More"));
 
 const SalonsCatalog = lazyRetry(() => import("./pages/Salons").then(m => ({ default: m.SalonsCatalog })));
@@ -233,6 +234,7 @@ function App() {
               <Route path="/questions/new" element={<ModuleRoute module="questions"><NewQuestionForm /></ModuleRoute>} />
               <Route path="/questions/:id" element={<ModuleRoute module="questions"><QuestionDetail /></ModuleRoute>} />
               <Route path="/directory" element={<ModuleRoute module="directory"><DirectoryPage /></ModuleRoute>} />
+              <Route path="/map" element={<ModuleRoute module="directory"><DistrictMapPage /></ModuleRoute>} />
               <Route path="/more" element={<MorePage />} />
               <Route path="/taxi" element={<TaxiPage />} />
               <Route path="/taxi/driver" element={<TaxiDriverHub />} />
