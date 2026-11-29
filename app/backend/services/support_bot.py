@@ -464,6 +464,13 @@ async def handle_event(event: dict[str, Any], client: httpx.AsyncClient, modules
             reply = await pos_bonus.answer_stop(db, _phone_from(chat_id, p), stop)
         await send_text(client, chat_id, reply)
         return Outcome("stop", reply)
+    review = None if p.get("fromMe") else pos_bonus.review_of(body)
+    if review is not None and _phone_from(chat_id, p):   # a review from the receipt's QR — bonuses, never the AI
+        from core.database import db_manager
+        async with db_manager.async_session_maker() as db:
+            reply = await pos_bonus.answer_review(db, _phone_from(chat_id, p), *review)
+        await send_text(client, chat_id, reply)
+        return Outcome("review", reply)
     chat = _chat(_chat_key(p) or chat_id)
     now = time.time()
     code = None if p.get("fromMe") else wa_login.login_code(str(p.get("body") or ""))

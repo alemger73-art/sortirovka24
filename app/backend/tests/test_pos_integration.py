@@ -263,3 +263,65 @@ async def test_spent_cashback_is_taken_from_the_balance(till, sent):
     full = (await till.post("/api/v1/integrations/pos/revoke", json={"pos_ref": "r1", "number": 1001, "refunded": 10000, "total": 10000})).json()
     assert (full["revoked"], full["balance"], full["debt"]) == (300, 0, 200)     # as on the site's own refunds: the rest is a debt
     assert (await _earn(till, "r3", eligible=10000)).json()["balance"] == 100    # the next cashback pays the debt first
+
+
+async def test_a_review_from_the_receipt_earns_once_and_only_for_its_own_phone(till):
+    assert pos_bonus.review_of("Отзыв DAM ALEM 2.0 · заказ № 1001: всё было очень вкусно") == (1001, "всё было очень вкусно")
+    assert pos_bonus.review_of("Хочу оставить отзыв") is None and pos_bonus.review_of("отзывы где?") is None
+    await _earn(till, number=1001)                                      # 300 cashback on PHONE
+    async with till.store() as db:
+        short = await pos_bonus.answer_review(db, PHONE, 1001, "ок")
+        stranger = await pos_bonus.answer_review(db, "8 702 111 22 33", 1001, "очень вкусный лагман, спасибо")
+        unknown = await pos_bonus.answer_review(db, PHONE, 1999, "очень вкусный лагман, спасибо")
+        first = await pos_bonus.answer_review(db, PHONE, 1001, "очень вкусный лагман, спасибо")
+        again = await pos_bonus.answer_review(db, PHONE, 1001, "и ещё раз спасибо большое")
+    assert "пару слов" in short and "не раньше" in stranger and "не раньше" in unknown
+    assert "+200 бонусов за отзыв о заказе № 1001" in first and "На счёте: 500 бонусов" in first
+    assert "уже начислены" in again
+    async with till.store() as db:
+        rows = (await db.scalars(select(Bonus).where(Bonus.kind == "SURVEY"))).all()
+    assert [(int(r.points), r.details["review"]) for r in rows] == [(200, "очень вкусный лагман, спасибо")]
+
+
+async def test_an_old_order_earns_no_review_bonus(till):
+    await _earn(till, number=1001)
+    async with till.store() as db:
+        entry = await db.scalar(select(Bonus).where(Bonus.kind == "EARN"))
+        entry.created_at = L.now() - __import__("datetime").timedelta(days=pos_bonus.REVIEW_DAYS + 1)
+        await db.commit()
+        assert "не раньше" in await pos_bonus.answer_review(db, PHONE, 1001, "очень вкусный лагман, спасибо")
+
+
+async def test_a_review_in_whatsapp_is_answered_by_the_number_not_the_ai(monkeypatch):
+    from services import support_bot
+
+    said, got = [], []
+
+    async def send_text(client, chat_id, text_):
+        said.append((chat_id, text_))
+        return True
+
+    async def answer_review(db, phone, number, review):
+        got.append((phone, number, review))
+        return "ok-review"
+
+    async def no_ai(*a, **k):
+        raise AssertionError("the AI must not answer a review")
+
+    class Session:
+        async def __aenter__(self):
+            return None
+
+        async def __aexit__(self, *a):
+            return False
+
+    import core.database as cd
+    monkeypatch.setattr(cd.db_manager, "async_session_maker", lambda: Session(), raising=False)
+    monkeypatch.setattr(support_bot, "send_text", send_text)
+    monkeypatch.setattr(support_bot, "ask_ai", no_ai)
+    monkeypatch.setattr(pos_bonus, "answer_review", answer_review)
+    event = {"event": "message", "payload": {"id": "m-review-1", "from": "77015554433@c.us",
+                                             "body": "Отзыв DAM ALEM 2.0 · заказ № 1001: быстро и вкусно"}}
+    out = await support_bot.handle_event(event, client=None)
+    assert out.action == "review" and said == [("77015554433@c.us", "ok-review")]
+    assert got == [("+77015554433", 1001, "быстро и вкусно")]
