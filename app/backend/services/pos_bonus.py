@@ -37,6 +37,8 @@ CODE_TRIES = 5
 STOP_WORDS = {"стоп", "stop"}
 START_WORDS = {"старт", "start"}
 STOP_LINE = "Отписаться — ответьте СТОП"
+BRAND = "DAM ALEM 2.0"
+ORDER_LINK = "https://www.sortirovka24.kz/food"
 SOON_DAYS = 14   # the burn date is mentioned only when it is this close
 
 
@@ -106,8 +108,8 @@ async def answer_stop(db, phone: str, out: bool) -> str:
     await set_opt_out(db, phone, out)
     await db.commit()
     if out:
-        return "Готово: сообщения о бонусах Дам Алем больше не придут. Бонусы остаются на вашем счёте. Передумаете — напишите СТАРТ."
-    return "Готово: будем сообщать о начисленных бонусах Дам Алем."
+        return "Готово: сообщения о бонусах DAM ALEM 2.0 больше не придут. Бонусы остаются на вашем счёте. Передумаете — напишите СТАРТ."
+    return "Готово: будем сообщать о начисленных бонусах DAM ALEM 2.0."
 
 
 async def send(phone: str, message: str) -> bool:
@@ -185,23 +187,26 @@ def bonuses(n: int) -> str:
 
 
 def earned_text(number: int, result: dict) -> str:
-    lines = ["Спасибо, что выбрали Дам Алем! 🧡", "",
+    lines = [f"Спасибо, что выбрали {BRAND}! 🧡", "",
              f"+{bonuses(result['earned'])} за заказ № {number}",
              f"На счёте: {bonuses(result['balance'])} (1 бонус = 1 ₸)"]
     soon = result.get("soonest")
     if soon and soon.get("days", 99) <= SOON_DAYS:
         lines.append(f"Сгорят {soon['at']}: {bonuses(soon['amount'])}")
-    lines += ["", f"Оплачивайте ими до {result['max_percent']:g}% следующего заказа — просто назовите свой номер.", "", STOP_LINE]
+    lines += ["", f"Оплачивайте ими до {result['max_percent']:g}% следующего заказа — просто назовите свой номер.", "",
+              "Заказывайте онлайн на «Сортировка 24» — всё меню, доставка по Сортировке и бонусы в одном месте:", ORDER_LINK,
+              "", STOP_LINE]
     return "\n".join(lines)
 
 
 def code_text(code: str, amount: int) -> str:
-    return (f"Дам Алем: код для оплаты бонусами — {code}\nСпишется {bonuses(amount)}. Назовите код кассиру.\n\n"
+    return (f"{BRAND}: код для оплаты бонусами — {code}\nСпишется {bonuses(amount)}. Назовите код кассиру.\n\n"
             "Если вы сейчас ничего не оплачиваете — никому не говорите этот код.")
 
 
 def spent_text(spent: int, number: int, balance: int) -> str:
-    return f"Дам Алем: оплачено бонусами {spent} ₸ (заказ № {number}).\nОсталось: {bonuses(balance)}. Спасибо! 🧡"
+    return (f"{BRAND}: оплачено бонусами {spent} ₸ (заказ № {number}).\nОсталось: {bonuses(balance)}. Спасибо! 🧡\n\n"
+            f"Меню и доставка — на «Сортировка 24»: {ORDER_LINK}")
 
 
 async def tell_earned(db, phone: str, number: int, result: dict) -> bool:
@@ -221,7 +226,7 @@ async def start_spend(db, *, phone: str, amount: int, food: int, pos_ref: str) -
     rules = await loyalty.rules(db)
     account = await _member(db, await _customer(db, phone))
     if account is None or not account.enabled:
-        raise HTTPException(409, "У клиента нет бонусов Дам Алем")
+        raise HTTPException(409, "У клиента нет бонусов DAM ALEM 2.0")
     await loyalty.policy(db, lock=True)
     await loyalty.expire(db, account)
     loyalty.quote(rules, food, amount, account.bonus_balance)

@@ -70,8 +70,10 @@ async def test_a_new_client_gets_cashback_and_one_whatsapp(till, sent):
     again = (await _earn(till)).json()                                      # the till retries: nothing twice
     assert (again["earned"], again["balance"], again["told"]) == (300, 300, False)
     assert len(sent) == 1 and sent[0][0] == "77015554433"
-    assert sent[0][1] == ("Спасибо, что выбрали Дам Алем! 🧡\n\n+300 бонусов за заказ № 1001\nНа счёте: 300 бонусов (1 бонус = 1 ₸)\n\n"
-                          "Оплачивайте ими до 20% следующего заказа — просто назовите свой номер.\n\nОтписаться — ответьте СТОП")
+    assert sent[0][1] == ("Спасибо, что выбрали DAM ALEM 2.0! 🧡\n\n+300 бонусов за заказ № 1001\nНа счёте: 300 бонусов (1 бонус = 1 ₸)\n\n"
+                          "Оплачивайте ими до 20% следующего заказа — просто назовите свой номер.\n\n"
+                          "Заказывайте онлайн на «Сортировка 24» — всё меню, доставка по Сортировке и бонусы в одном месте:\n"
+                          "https://www.sortirovka24.kz/food\n\nОтписаться — ответьте СТОП")
     state = (await till.post("/api/v1/integrations/pos/bonus", json={"phone": "+77015554433"})).json()
     assert state["known"] and state["balance"] == 300 and state["expires"][0]["amount"] == 300
     async with till.store() as db:
@@ -134,7 +136,8 @@ async def test_paying_with_bonuses_needs_the_clients_code(till, sent):
     assert other.status_code == 404                                         # a code works only for its own order
     ok = (await till.post(confirm, json={"spend_id": r["spend_id"], "code": code, "pos_ref": "s1", "number": 1002})).json()
     assert ok == {"spent": 800, "balance": 2200}
-    assert sent[-1][1] == "Дам Алем: оплачено бонусами 800 ₸ (заказ № 1002).\nОсталось: 2200 бонусов. Спасибо! 🧡"
+    assert sent[-1][1] == ("DAM ALEM 2.0: оплачено бонусами 800 ₸ (заказ № 1002).\nОсталось: 2200 бонусов. Спасибо! 🧡\n\n"
+                           "Меню и доставка — на «Сортировка 24»: https://www.sortirovka24.kz/food")
     again = (await till.post(confirm, json={"spend_id": r["spend_id"], "code": code, "pos_ref": "s1", "number": 1002})).json()
     assert again == {"spent": 800, "balance": 2200}                          # a repeated tap takes nothing more
     second = await till.post(start, json={"phone": PHONE, "amount": 100, "food": 4000, "pos_ref": "s1"})
