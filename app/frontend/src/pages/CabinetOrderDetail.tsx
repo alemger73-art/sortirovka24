@@ -19,6 +19,7 @@ import {
   type OrderSource,
 } from '@/lib/orderRoutes';
 import FoodOrderStatusBar from '@/components/damalem/FoodOrderStatusBar';
+import FoodReviewCard from '@/components/damalem/FoodReviewCard';
 import { ArrowLeft, MapPin, Phone, RotateCcw, Store, UtensilsCrossed, Wine } from 'lucide-react';
 
 const PAYMENT_LABELS: Record<string, string> = {
@@ -100,6 +101,7 @@ export default function CabinetOrderDetail() {
   const items = parseOrderItems(order?.order_items);
   const type = String(order?.type || source);
   const isFood = type === 'food';
+  const reviewId = Number(String(orderId).replace(/\D/g, ''));   // «42» or «food_42»: the site order's number
   const st = STORE_STATUS[order?.status || ''] || STORE_STATUS.new;
   const storePath = ORDER_SOURCE_PATHS[type as OrderSource] || '/';
   const storeLabel = order?.store_label || ORDER_SOURCE_LABELS[type as OrderSource] || type;
@@ -163,6 +165,8 @@ export default function CabinetOrderDetail() {
               {isFood && ['kaspi_qr', 'halyk_qr'].includes(String(order.payment_method)) && order.payment_status === 'paid' && (
                 <p className="mt-4 rounded-xl bg-emerald-50 p-3 text-sm font-semibold text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200">✓ {label(`Оплачено через ${order.payment_method === 'kaspi_qr' ? 'Kaspi' : 'Halyk'}`, `${order.payment_method === 'kaspi_qr' ? 'Kaspi' : 'Halyk'} арқылы төленді`)}</p>
               )}
+
+              {isFood && order.status === 'done' && reviewId > 0 && <FoodReviewCard orderId={reviewId} />}
 
               <div className="mt-4 space-y-2 text-sm text-gray-600 dark:text-slate-300">
                 {order.created_at ? <p>{formatOrderDate(order.created_at)}</p> : null}

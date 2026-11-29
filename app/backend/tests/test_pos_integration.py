@@ -266,16 +266,17 @@ async def test_spent_cashback_is_taken_from_the_balance(till, sent):
 
 
 async def test_a_review_from_the_receipt_earns_once_and_only_for_its_own_phone(till):
-    assert pos_bonus.review_of("Отзыв № 1001: всё было очень вкусно") == (1001, "всё было очень вкусно")    # as the QR types it
-    assert pos_bonus.review_of("Отзыв DAM ALEM 2.0 · заказ № 1001: вкусно") == (1001, "вкусно")
+    assert pos_bonus.review_of("Отзыв № 1001: всё было очень вкусно") == ("till", 1001, "всё было очень вкусно")  # as the QR types it
+    assert pos_bonus.review_of("Отзыв DAM ALEM 2.0 · заказ № 1001: вкусно") == ("till", 1001, "вкусно")
+    assert pos_bonus.review_of("Отзыв о заказе с сайта № 57: быстро") == ("site", 57, "быстро")   # the site's button
     assert pos_bonus.review_of("Хочу оставить отзыв") is None and pos_bonus.review_of("отзывы где?") is None
     await _earn(till, number=1001)                                      # 300 cashback on PHONE
     async with till.store() as db:
-        short = await pos_bonus.answer_review(db, PHONE, 1001, "ок")
-        stranger = await pos_bonus.answer_review(db, "8 702 111 22 33", 1001, "очень вкусный лагман, спасибо")
-        unknown = await pos_bonus.answer_review(db, PHONE, 1999, "очень вкусный лагман, спасибо")
-        first = await pos_bonus.answer_review(db, PHONE, 1001, "очень вкусный лагман, спасибо")
-        again = await pos_bonus.answer_review(db, PHONE, 1001, "и ещё раз спасибо большое")
+        short = await pos_bonus.answer_review(db, PHONE, "till", 1001, "ок")
+        stranger = await pos_bonus.answer_review(db, "8 702 111 22 33", "till", 1001, "очень вкусный лагман, спасибо")
+        unknown = await pos_bonus.answer_review(db, PHONE, "till", 1999, "очень вкусный лагман, спасибо")
+        first = await pos_bonus.answer_review(db, PHONE, "till", 1001, "очень вкусный лагман, спасибо")
+        again = await pos_bonus.answer_review(db, PHONE, "till", 1001, "и ещё раз спасибо большое")
     assert "пару слов" in short and "не раньше" in stranger and "не раньше" in unknown
     assert "+200 бонусов за отзыв о заказе № 1001" in first and "На счёте: 500 бонусов" in first
     assert "уже начислены" in again
@@ -290,7 +291,7 @@ async def test_an_old_order_earns_no_review_bonus(till):
         entry = await db.scalar(select(Bonus).where(Bonus.kind == "EARN"))
         entry.created_at = L.now() - __import__("datetime").timedelta(days=pos_bonus.REVIEW_DAYS + 1)
         await db.commit()
-        assert "не раньше" in await pos_bonus.answer_review(db, PHONE, 1001, "очень вкусный лагман, спасибо")
+        assert "не раньше" in await pos_bonus.answer_review(db, PHONE, "till", 1001, "очень вкусный лагман, спасибо")
 
 
 async def test_a_review_in_whatsapp_is_answered_by_the_number_not_the_ai(monkeypatch):
@@ -302,8 +303,8 @@ async def test_a_review_in_whatsapp_is_answered_by_the_number_not_the_ai(monkeyp
         said.append((chat_id, text_))
         return True
 
-    async def answer_review(db, phone, number, review):
-        got.append((phone, number, review))
+    async def answer_review(db, phone, source, number, review):
+        got.append((phone, source, number, review))
         return "ok-review"
 
     async def no_ai(*a, **k):
@@ -325,4 +326,26 @@ async def test_a_review_in_whatsapp_is_answered_by_the_number_not_the_ai(monkeyp
                                              "body": "Отзыв DAM ALEM 2.0 · заказ № 1001: быстро и вкусно"}}
     out = await support_bot.handle_event(event, client=None)
     assert out.action == "review" and said == [("77015554433@c.us", "ok-review")]
-    assert got == [("+77015554433", 1001, "быстро и вкусно")]
+    assert got == [("+77015554433", "till", 1001, "быстро и вкусно")]
+
+
+async def test_a_delivered_site_order_earns_a_review_bonus_once(till):
+    from datetime import timedelta
+    from models.food_orders import Food_orders
+    async with till.store() as db:
+        done = Food_orders(status="done", customer_phone="+7 701 555 44 33", completed_at=L.now().isoformat())
+        cooking = Food_orders(status="cooking", customer_phone="+77015554433", created_at=L.now().isoformat())
+        old = Food_orders(status="done", customer_phone="+77015554433", completed_at=(L.now() - timedelta(days=30)).isoformat())
+        db.add_all([done, cooking, old])
+        await db.commit()
+        ids = done.id, cooking.id, old.id
+    review = "очень вкусно и быстро привезли"
+    async with till.store() as db:
+        stranger = await pos_bonus.answer_review(db, "8 702 111 22 33", "site", ids[0], review)
+        not_yet = await pos_bonus.answer_review(db, PHONE, "site", ids[1], review)
+        too_old = await pos_bonus.answer_review(db, PHONE, "site", ids[2], review)
+        first = await pos_bonus.answer_review(db, PHONE, "site", ids[0], review)      # no bonus account yet: opened here
+        again = await pos_bonus.answer_review(db, PHONE, "site", ids[0], review)
+    assert all("не раньше" in r for r in (stranger, not_yet, too_old))
+    assert f"+200 бонусов за отзыв о заказе с сайта № {ids[0]}" in first and "На счёте: 200 бонусов" in first
+    assert "уже начислены" in again

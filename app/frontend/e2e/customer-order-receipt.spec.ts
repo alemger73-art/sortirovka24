@@ -146,3 +146,18 @@ test('operator can inspect the complete proposed receipt',async({page},info)=>{
   await expect(page.getByText(/Двойной сыр × 2/)).toBeVisible();
   await page.screenshot({path:info.outputPath('operator-proposed-receipt.png'),fullPage:true});
 });
+
+test('a delivered order asks for a review in WhatsApp; an order on its way does not', async ({page}, info) => {
+  await setup(page,order);   // the API calls it «food_42»: the link takes the number from the address
+  await page.goto('/cabinet/orders/food/42');
+  await expect(page.getByText('Оставьте отзыв — +200 бонусов',{exact:true})).toBeVisible();
+  const link = page.getByRole('link',{name:'Оставить отзыв'});
+  await expect(link).toHaveAttribute('href','https://wa.me/77004280280?text='+encodeURIComponent('Отзыв о заказе с сайта № 42: '));
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.screenshot({path:info.outputPath('review-card.png'),fullPage:true});
+  await page.unrouteAll({behavior:'ignoreErrors'});
+  await setup(page,{...order,status:'on_way'});
+  await page.reload();
+  await expect(page.getByRole('region',{name:'Чек заказа'})).toBeVisible();
+  await expect(page.getByRole('link',{name:'Оставить отзыв'})).toHaveCount(0);
+});

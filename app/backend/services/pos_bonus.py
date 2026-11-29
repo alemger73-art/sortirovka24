@@ -5,7 +5,8 @@ The till keeps no bonuses of its own. A client has one account, whether they ord
 - earn(): cashback for a paid, closed till order — the site's own rate, the site's own deadlines;
 - start_spend() / confirm_spend(): paying with bonuses, only with a code the client gets in WhatsApp;
 - restore(): the bonuses come back if that till order is cancelled;
-- answer_review(): a review sent to the number from the receipt's QR earns REVIEW_BONUS, once per order.
+- answer_review(): a review sent to the number (from the till receipt's QR, or the site's «Оставить отзыв» on a
+  delivered order) earns REVIEW_BONUS, once per order.
 
 Every change is a ledger entry with a key made from the till order, so a repeated call never counts twice.
 The client is told in WhatsApp from the Сортировка 24 number (its send limits apply); «СТОП» ends those messages.
@@ -20,7 +21,7 @@ import re
 import secrets
 import time
 import uuid
-from datetime import timedelta
+from datetime import datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 
 import httpx
@@ -29,6 +30,7 @@ from sqlalchemy import func, select, text
 
 from core.deploy_safety import external_side_effects_allowed
 from models.crm import Customer, CustomerIdentity
+from models.food_orders import Food_orders
 from models.loyalty import BonusAllocation, BonusLot, BonusMember
 from models.user_management import Bonus
 from services import crm, loyalty
@@ -46,7 +48,8 @@ SOON_DAYS = 14   # the burn date is mentioned only when it is this close
 REVIEW_BONUS = int(os.getenv("POS_REVIEW_BONUS", "200"))
 REVIEW_DAYS = 7          # a review earns only for an order this fresh
 REVIEW_MIN_WORDS = 3     # «ок» is not a review
-# The receipt's QR opens WhatsApp with «Отзыв № 1012: » already typed; longer wordings are understood too.
+# The receipt's QR types «Отзыв № 1012: », the site's button «Отзыв о заказе с сайта № 57: »; longer wordings work too.
+_SITE_REVIEW = re.compile(r"^\W*отзыв\b[^\d:]{0,40}?сайт\w*[^\d:]{0,15}?(\d{1,7})\s*[:.\-—]?\s*(.*)$", re.IGNORECASE | re.DOTALL)
 _REVIEW = re.compile(r"^\W*отзыв\b(?:\s*DAM\s*ALEM\s*2\.0)?[^\d:]{0,40}?(\d{3,6})\s*[:.\-—]?\s*(.*)$", re.IGNORECASE | re.DOTALL)
 
 
@@ -120,39 +123,71 @@ async def answer_stop(db, phone: str, out: bool) -> str:
     return "Готово: будем сообщать о начисленных бонусах DAM ALEM 2.0."
 
 
-def review_of(body: str) -> tuple[int, str] | None:
-    """«Отзыв № 1012: всё вкусно» → (1012, «всё вкусно»); None for any other message."""
-    m = _REVIEW.match((body or "").strip())
-    return (int(m.group(1)), m.group(2).strip()) if m else None
+def review_of(body: str) -> tuple[str, int, str] | None:
+    """«Отзыв № 1012: вкусно» → ("till", 1012, «вкусно»); «Отзыв о заказе с сайта № 57: …» → ("site", 57, …);
+    None for any other message."""
+    body = (body or "").strip()
+    for source, pattern in (("site", _SITE_REVIEW), ("till", _REVIEW)):
+        m = pattern.match(body)
+        if m:
+            return source, int(m.group(1)), m.group(2).strip()
+    return None
 
 
-async def answer_review(db, phone: str, number: int, review: str) -> str:
-    """REVIEW_BONUS for a review of a till order that earned cashback on this very phone, once per order.
-    The review itself stays in the WhatsApp chat, where the owner reads it."""
-    if len(review.split()) < REVIEW_MIN_WORDS:
-        return (f"Спасибо! Напишите, пожалуйста, пару слов о заказе № {number} после двоеточия — "
-                f"и мы начислим {bonuses(REVIEW_BONUS)} за отзыв.")
-    account = await _member(db, await _customer(db, phone))
-    earned = None if account is None else await db.scalar(
+def _when(value) -> datetime | None:
+    try:
+        return loyalty.aware(datetime.fromisoformat(str(value).replace("Z", "+00:00")))
+    except (TypeError, ValueError):
+        return None
+
+
+async def _till_review_key(db, account: BonusMember, number: int) -> str | None:
+    """A till order that earned cashback on this account no longer than REVIEW_DAYS ago."""
+    earned = await db.scalar(
         select(Bonus).where(Bonus.account_id == account.id, Bonus.kind == "EARN", Bonus.idempotency_key.like("pos-earn:%"),
                             Bonus.reason == f"Кешбэк за заказ в кафе № {number}",
                             Bonus.created_at >= loyalty.now() - timedelta(days=REVIEW_DAYS)).order_by(Bonus.id.desc()).limit(1))
-    if earned is None:
-        return (f"Спасибо за отзыв! 🧡 Мы его прочитаем.\n\nБонусы за отзыв начисляются, если заказ № {number} "
-                f"оформлен на этот номер и сделан не раньше чем {REVIEW_DAYS} дней назад.")
-    key = f"pos-review:{earned.idempotency_key.removeprefix('pos-earn:')}"
+    return f"pos-review:{earned.idempotency_key.removeprefix('pos-earn:')}" if earned else None
+
+
+async def _site_review_key(db, phone: str, number: int) -> str | None:
+    """A site order placed with this phone, delivered no longer than REVIEW_DAYS ago."""
+    order = await db.get(Food_orders, number)
+    if order is None or order.status != "done" or crm.normalize_phone(order.customer_phone or "") != crm.normalize_phone(phone):
+        return None
+    done_at = _when(order.completed_at) or _when(order.created_at)
+    return f"site-review:{order.id}" if done_at and done_at >= loyalty.now() - timedelta(days=REVIEW_DAYS) else None
+
+
+async def answer_review(db, phone: str, source: str, number: int, review: str) -> str:
+    """REVIEW_BONUS for a review of this phone's own recent order, once per order.
+    The review itself stays in the WhatsApp chat, where the owner reads it."""
+    order = f"заказ с сайта № {number}" if source == "site" else f"заказ № {number}"
+    what = order.replace("заказ", "заказе", 1)   # «о заказе № 1012»
+    if len(review.split()) < REVIEW_MIN_WORDS:
+        return f"Спасибо! Напишите, пожалуйста, пару слов о {what} после двоеточия — и мы начислим {bonuses(REVIEW_BONUS)} за отзыв."
+    account = await _member(db, await _customer(db, phone))
+    if source == "site":
+        key = await _site_review_key(db, phone, number)
+        if key and account is None:   # the order proves the phone: its first bonus account is opened here
+            account = await loyalty.account(db, (await crm.resolve(db, phone, "", business_id=crm.DAM, source="site")).id, internal=True)
+    else:
+        key = None if account is None else await _till_review_key(db, account, number)
+    if key is None:
+        return (f"Спасибо за отзыв! 🧡 Мы его прочитаем.\n\nБонусы за отзыв начисляются, если {order} "
+                f"оформлен на этот номер, уже получен и сделан не раньше чем {REVIEW_DAYS} дней назад.")
     if await db.scalar(select(Bonus).where(Bonus.idempotency_key == key)) is not None:
-        return f"Спасибо! 🧡 Бонусы за отзыв о заказе № {number} уже начислены."
+        return f"Спасибо! 🧡 Бонусы за отзыв о {what} уже начислены."
     rules = await loyalty.rules(db)
     await loyalty.policy(db, lock=True)
     await loyalty.expire(db, account)
     if not account.enabled:
         return "Спасибо за отзыв! 🧡 Мы его прочитаем."
-    await loyalty.post(db, account, "SURVEY", REVIEW_BONUS, key, f"Бонус за отзыв о заказе в кафе № {number}",
+    await loyalty.post(db, account, "SURVEY", REVIEW_BONUS, key, f"Бонус за отзыв о {what}",
                        expires_at=loyalty.now() + timedelta(days=float(rules["regular_days"])),
-                       details={"pos_order": number, "review": review[:500]})
+                       details={"source": source, "order": number, "review": review[:500]})
     await db.commit()
-    return "\n".join([f"Спасибо за отзыв! 🧡", "", f"+{bonuses(REVIEW_BONUS)} за отзыв о заказе № {number}",
+    return "\n".join(["Спасибо за отзыв! 🧡", "", f"+{bonuses(REVIEW_BONUS)} за отзыв о {what}",
                       f"На счёте: {bonuses(tenge(account.bonus_balance))} (1 бонус = 1 ₸)", "",
                       f"Заказывайте онлайн на «Сортировка 24»: {ORDER_LINK}"])
 
