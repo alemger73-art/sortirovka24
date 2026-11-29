@@ -85,3 +85,33 @@ async def test_directory_map_point_and_osm_drafts(monkeypatch):
         app.dependency_overrides[directory_admin] = lambda: False
         assert [row['entry_name'] for row in (await client.get(base)).json()['items']] == ['Банкомат Kaspi']
     await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_public_suggestion_becomes_a_hidden_draft(monkeypatch):
+    import routers.directory_entries as module
+    engine = create_async_engine('sqlite+aiosqlite:///:memory:')
+    async with engine.begin() as conn:
+        for table in [Directory_entries.__table__, ModuleSettings.__table__]:
+            await conn.run_sync(table.create)
+    app = FastAPI(); app.include_router(router)
+    async def db():
+        async with AsyncSession(engine) as session: yield session
+    app.dependency_overrides[get_db] = db
+    notified = []
+    async def fake_notify(data): notified.append(data); raise RuntimeError('telegram down')
+    monkeypatch.setattr(module, 'notify_new_directory_suggestion', fake_notify)
+    monkeypatch.setattr(module, 'check_ip_rate_limit', lambda *args, **kwargs: None)
+    base = '/api/v1/entities/directory_entries'
+    async with AsyncClient(transport=ASGITransport(app=app), base_url='http://test') as client:
+        assert (await client.post(base + '/suggest', json={'entry_name': 'Пекарня', 'category': 'Продукты'})).status_code == 422
+        assert (await client.post(base + '/suggest', json={'entry_name': ' ', 'category': 'Продукты', 'phone': '+77011112233'})).status_code == 422
+        # A visitor cannot publish or mark a card as verified through the form.
+        sent = await client.post(base + '/suggest', json={'entry_name': 'Пекарня', 'category': 'Продукты', 'phone': '+77011112233', 'latitude': 49.97, 'longitude': 73.21, 'is_owner': True, 'is_published': True, 'verified_at': '2026-11-01', 'source_url': 'https://example.org'})
+        assert sent.status_code == 201 and sent.json() == {'success': True}
+        assert notified and notified[0]['suggested_by'] == 'owner'
+        assert (await client.get(base)).json()['total'] == 0
+        app.dependency_overrides[directory_admin] = lambda: True
+        row = (await client.get(base)).json()['items'][0]
+        assert (row['entry_name'], row['suggested_by'], row['is_published'], row['verified_at'], row['source_url']) == ('Пекарня', 'owner', False, None, None)
+    await engine.dispose()

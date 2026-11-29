@@ -1,4 +1,5 @@
-import { MapContainer, Marker, TileLayer, useMapEvents } from 'react-leaflet';
+import { useEffect } from 'react';
+import { MapContainer, Marker, TileLayer, useMap, useMapEvents } from 'react-leaflet';
 import 'leaflet/dist/leaflet.css';
 import { DISTRICT_CENTER, DISTRICT_ZOOM, PLACE_ZOOM, TILE_ATTRIBUTION, TILE_URL, placeIcon } from './markers';
 import '@/styles/district-map.css';
@@ -7,6 +8,8 @@ interface Props { latitude?: number | null; longitude?: number | null; onPick: (
 const COORDINATE_DIGITS = 6;
 
 function ClickToPlace({ onPick }: Pick<Props, 'onPick'>) {
+  const map = useMap();
+  useEffect(() => { map.attributionControl?.setPrefix(false); }, [map]);
   useMapEvents({ click: (event) => onPick(Number(event.latlng.lat.toFixed(COORDINATE_DIGITS)), Number(event.latlng.lng.toFixed(COORDINATE_DIGITS))) });
   return null;
 }

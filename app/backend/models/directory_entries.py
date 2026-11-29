@@ -25,3 +25,5 @@ class Directory_entries(Base):
     latitude = Column(Float, nullable=True)
     longitude = Column(Float, nullable=True)
     photo_url = Column(String, nullable=True)
+    # Who proposed the card through the public form: 'owner' or 'resident'; empty for admin-made rows.
+    suggested_by = Column(String, nullable=True)

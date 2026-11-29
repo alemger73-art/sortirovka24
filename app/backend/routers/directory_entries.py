@@ -14,6 +14,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from core.database import get_db
 from services.directory_entries import Directory_entriesService
 from services import directory_osm_import
+from services.telegram import notify_new_directory_suggestion
+from utils.rate_limit import check_ip_rate_limit
 
 # Set up logging
 logger = logging.getLogger(__name__)
@@ -154,10 +156,29 @@ class Directory_entriesResponse(BaseModel):
     latitude: Optional[float] = None
     longitude: Optional[float] = None
     photo_url: Optional[str] = None
+    suggested_by: Optional[str] = None
 
 
     class Config:
         from_attributes = True
+
+
+SUGGESTIONS_PER_HOUR = 5
+
+
+class DirectorySuggestion(DirectoryValidation):
+    """What anyone may send through «Добавить организацию». Always saved as a draft for the owner to check."""
+    entry_name: str
+    category: str
+    address: Optional[str] = None
+    phone: Optional[str] = None
+    whatsapp: Optional[str] = None
+    website: Optional[str] = None
+    opening_hours: Optional[str] = None
+    description: Optional[str] = None
+    latitude: Optional[float] = None
+    longitude: Optional[float] = None
+    is_owner: bool = False
 
 
 class Directory_entriesListResponse(BaseModel):
@@ -315,6 +336,23 @@ async def create_directory_entries(
     except Exception as e:
         logger.error(f"Error creating directory_entries: {str(e)}", exc_info=True)
         raise HTTPException(status_code=500, detail=f"Internal server error: {str(e)}")
+
+
+@router.post("/suggest", status_code=201)
+async def suggest_directory_entry(data: DirectorySuggestion, request: Request, db: AsyncSession = Depends(get_db)):
+    """Public form: a resident or an owner proposes an organisation. Nothing is shown until the owner publishes it."""
+    check_ip_rate_limit(request, key_prefix="directory_suggest", max_hits=SUGGESTIONS_PER_HOUR, window_seconds=3600,
+                        message="Слишком много заявок с вашего IP. Попробуйте позже.")
+    has_point = data.latitude is not None and data.longitude is not None
+    if not (data.phone or data.address or has_point):
+        raise HTTPException(status_code=422, detail="Укажите телефон, адрес или точку на карте — иначе организацию не найти.")
+    draft = {**data.model_dump(exclude={"is_owner"}), "suggested_by": "owner" if data.is_owner else "resident", "is_published": False}
+    created = await Directory_entriesService(db).create(draft)
+    try:
+        await notify_new_directory_suggestion(draft)
+    except Exception as e:  # the suggestion is saved; a missed notification must not fail the form
+        logger.warning(f"Directory suggestion {created.id} saved, Telegram notification failed: {e}")
+    return {"success": True}
 
 
 @router.post("/import-osm", dependencies=[Depends(require_panel_admin)])

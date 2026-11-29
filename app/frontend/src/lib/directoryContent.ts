@@ -4,6 +4,7 @@ export interface DirectoryEntry {
   website?: string; map_url?: string; whatsapp?: string; source_url?: string;
   verified_at?: string; is_published?: boolean | null;
   latitude?: number | null; longitude?: number | null; photo_url?: string;
+  suggested_by?: 'owner' | 'resident' | null;
 }
 /** Placed on the district map. */
 export function hasPoint(entry: Pick<DirectoryEntry, 'latitude' | 'longitude'>): entry is { latitude: number; longitude: number } {

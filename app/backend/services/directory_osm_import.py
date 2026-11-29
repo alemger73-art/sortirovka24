@@ -13,8 +13,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from models.directory_entries import Directory_entries
 
 OVERPASS_URL = "https://overpass-api.de/api/interpreter"
-# Karaganda-Sortirovochnaya with a margin: south, west, north, east.
-DISTRICT_BBOX = (49.945, 73.165, 50.005, 73.265)
+# Karaganda-Sortirovochnaya and the settlements around it (Рабочий посёлок), about 5 km each way
+# from the district centre: south, west, north, east. Extra places only become drafts.
+DISTRICT_BBOX = (49.930, 73.140, 50.025, 73.290)
 MAX_DRAFTS = 1500
 
 FOOD_SHOPS = {"supermarket", "convenience", "greengrocer", "butcher", "bakery", "confectionery", "dairy", "seafood", "beverages"}

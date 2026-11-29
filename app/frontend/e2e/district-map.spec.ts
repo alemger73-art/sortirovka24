@@ -74,3 +74,35 @@ test('empty map explains itself', async ({ page }) => {
   await page.goto('/map');
   await expect(page.getByText('Организации скоро появятся на карте')).toBeVisible();
 });
+
+test('«Добавить организацию»: checks the form, sends a draft with the point and thanks the sender', async ({ page }, info) => {
+  await setup(page);
+  const sent: Record<string, unknown>[] = [];
+  await page.route('**/api/v1/entities/directory_entries/suggest', async (route) => { sent.push(route.request().postDataJSON()); await route.fulfill({ status: 201, json: { success: true } }); });
+  await page.goto('/map');
+  await page.getByRole('link', { name: 'Добавить организацию' }).click();
+  await expect(page).toHaveURL(/\/map\/add$/);
+  await page.getByRole('button', { name: 'Отправить на проверку' }).click();
+  await expect(page.getByRole('alert')).toContainText('Укажите название');
+  await page.getByLabel('Название *').fill('Магазин «Берёзка»');
+  await page.getByLabel('Раздел *').selectOption('Продукты');
+  await page.getByRole('button', { name: 'Отправить на проверку' }).click();
+  await expect(page.getByRole('alert')).toContainText('телефон, адрес или поставьте точку');
+  await page.getByLabel('Телефон', { exact: true }).fill('102, 103');
+  await page.getByRole('button', { name: 'Отправить на проверку' }).click();
+  await expect(page.getByRole('alert')).toContainText('один номер');
+  expect(sent).toHaveLength(0);
+  await page.getByLabel('Телефон', { exact: true }).fill('+7 701 111 22 33');
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await page.getByTestId('map-point-picker').click();
+  await expect(page.getByText('Точка поставлена')).toBeVisible();
+  await page.getByRole('checkbox').check();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.screenshot({ path: info.outputPath('district-map-add.png'), fullPage: true });
+  await page.getByRole('button', { name: 'Отправить на проверку' }).click();
+  await expect(page.getByRole('status')).toContainText('Заявка отправлена');
+  expect(sent).toHaveLength(1);
+  expect(sent[0]).toMatchObject({ entry_name: 'Магазин «Берёзка»', category: 'Продукты', phone: '+7 701 111 22 33', address: null, is_owner: true });
+  expect(typeof sent[0].latitude).toBe('number');
+  expect(sent[0]).not.toHaveProperty('is_published');
+});

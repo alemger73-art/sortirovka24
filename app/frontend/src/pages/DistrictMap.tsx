@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { MapContainer, Marker, TileLayer, useMap } from 'react-leaflet';
 import 'leaflet/dist/leaflet.css';
-import { ChevronLeft, LocateFixed, Search, X } from 'lucide-react';
+import { ChevronLeft, LocateFixed, Plus, Search, X } from 'lucide-react';
 import { toast } from 'sonner';
 import Layout from '@/components/Layout';
 import PlaceCard from '@/components/districtMap/PlaceCard';
@@ -102,7 +102,10 @@ export default function DistrictMap() {
       <div className="dir dmap">
         <div className="dmap-top dir-w">
           <Link to="/directory" className="dmap-back"><ChevronLeft size={18} aria-hidden="true" />{say('Справочник', 'Анықтамалық')}</Link>
-          <h1>{say('Карта Сортировки', 'Сортировка картасы')}</h1>
+          <div className="dmap-top-row">
+            <h1>{say('Карта Сортировки', 'Сортировка картасы')}</h1>
+            <Link to="/map/add" className="dmap-add-link"><Plus size={16} aria-hidden="true" />{say('Добавить организацию', 'Ұйым қосу')}</Link>
+          </div>
           <label className="dir-search dmap-search">
             <Search size={18} aria-hidden="true" />
             <input value={query} onChange={(event) => set('q', event.target.value)} aria-label={say('Поиск по карте', 'Картадан іздеу')} placeholder={say('Аптека, банкомат, кафе…', 'Дәріхана, банкомат, кафе…')} />
