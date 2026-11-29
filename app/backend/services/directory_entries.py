@@ -13,6 +13,11 @@ logger = logging.getLogger(__name__)
 
 
 # ------------------ Service Layer ------------------
+def has_point(data) -> bool:
+    """An organisation placed on the map is useful even without a phone (a shop, an ATM)."""
+    return data.get('latitude') is not None and data.get('longitude') is not None
+
+
 def validate_publication(data):
     if data.get('is_published') is False:
         return
@@ -23,8 +28,8 @@ def validate_publication(data):
         valid_date = bool(checked) and date.fromisoformat(checked) <= date.today()
     except ValueError:
         valid_date = False
-    if not (data.get('entry_name') or '').strip() or not (data.get('category') or '').strip() or url.scheme != 'https' or not url.hostname or url.username or url.password or not valid_date or not (data.get('phone') or data.get('website')):
-        raise HTTPException(status_code=422, detail='Для публикации нужны источник, дата проверки и телефон или сайт. Сохраните черновик, если данные не готовы.')
+    if not (data.get('entry_name') or '').strip() or not (data.get('category') or '').strip() or url.scheme != 'https' or not url.hostname or url.username or url.password or not valid_date or not (data.get('phone') or data.get('website') or has_point(data)):
+        raise HTTPException(status_code=422, detail='Для публикации нужны источник, дата проверки и телефон, сайт или точка на карте. Сохраните черновик, если данные не готовы.')
 
 
 class Directory_entriesService:

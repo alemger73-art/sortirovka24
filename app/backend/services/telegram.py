@@ -853,3 +853,19 @@ async def notify_new_business_partner(data: dict) -> bool:
         "⏳ Связаться с заявителем"
     )
     return await send_telegram_message(text, category=CATEGORY_BUSINESS)
+
+
+async def notify_new_directory_suggestion(data: dict) -> bool:
+    """A resident or an owner proposed an organisation for the district map."""
+    sender = "владелец или сотрудник" if data.get("suggested_by") == "owner" else "житель"
+    text = (
+        "📍 <b>Новая организация для карты Сортировки</b>\n\n"
+        f"<b>Название:</b> {_escape_html(data.get('entry_name') or '—')}\n"
+        f"<b>Раздел:</b> {_escape_html(data.get('category') or '—')}\n"
+        f"<b>Адрес:</b> {_escape_html(data.get('address') or '—')}\n"
+        f"<b>Телефон:</b> {_escape_html(data.get('phone') or '—')}\n"
+        f"<b>Прислал:</b> {sender}\n"
+        f"<b>Дата:</b> {_format_date()}\n\n"
+        "⏳ Проверьте и опубликуйте: админка → Справочник → «Заявки с сайта»"
+    )
+    return await send_telegram_message(text, category=CATEGORY_BUSINESS)
