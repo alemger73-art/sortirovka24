@@ -46,7 +46,7 @@ SOON_DAYS = 14   # the burn date is mentioned only when it is this close
 REVIEW_BONUS = int(os.getenv("POS_REVIEW_BONUS", "200"))
 REVIEW_DAYS = 7          # a review earns only for an order this fresh
 REVIEW_MIN_WORDS = 3     # «ок» is not a review
-# The receipt's QR opens WhatsApp with «Отзыв DAM ALEM 2.0 · заказ № 1012: » already typed.
+# The receipt's QR opens WhatsApp with «Отзыв № 1012: » already typed; longer wordings are understood too.
 _REVIEW = re.compile(r"^\W*отзыв\b(?:\s*DAM\s*ALEM\s*2\.0)?[^\d:]{0,40}?(\d{3,6})\s*[:.\-—]?\s*(.*)$", re.IGNORECASE | re.DOTALL)
 
 
@@ -121,7 +121,7 @@ async def answer_stop(db, phone: str, out: bool) -> str:
 
 
 def review_of(body: str) -> tuple[int, str] | None:
-    """«Отзыв DAM ALEM 2.0 · заказ № 1012: всё вкусно» → (1012, «всё вкусно»); None for any other message."""
+    """«Отзыв № 1012: всё вкусно» → (1012, «всё вкусно»); None for any other message."""
     m = _REVIEW.match((body or "").strip())
     return (int(m.group(1)), m.group(2).strip()) if m else None
 

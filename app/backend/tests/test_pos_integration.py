@@ -266,7 +266,8 @@ async def test_spent_cashback_is_taken_from_the_balance(till, sent):
 
 
 async def test_a_review_from_the_receipt_earns_once_and_only_for_its_own_phone(till):
-    assert pos_bonus.review_of("Отзыв DAM ALEM 2.0 · заказ № 1001: всё было очень вкусно") == (1001, "всё было очень вкусно")
+    assert pos_bonus.review_of("Отзыв № 1001: всё было очень вкусно") == (1001, "всё было очень вкусно")    # as the QR types it
+    assert pos_bonus.review_of("Отзыв DAM ALEM 2.0 · заказ № 1001: вкусно") == (1001, "вкусно")
     assert pos_bonus.review_of("Хочу оставить отзыв") is None and pos_bonus.review_of("отзывы где?") is None
     await _earn(till, number=1001)                                      # 300 cashback on PHONE
     async with till.store() as db:
