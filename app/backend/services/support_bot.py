@@ -34,6 +34,7 @@ SITE = "https://www.sortirovka24.kz"
 HISTORY_TURNS = 12
 HISTORY_TTL = 24 * 3600
 MUTE_AFTER_OWNER = 12 * 3600
+HANDOFF_REPEAT = 6 * 3600   # «Передал ваш вопрос оператору» once per chat in this time, never after every word
 # The bot waits this long before answering, so the owner can reply first (then the bot stays silent),
 # and a burst of several messages gets one answer.
 REPLY_GRACE_SECONDS = float(os.getenv("SUPPORT_BOT_REPLY_GRACE", "45"))
@@ -106,6 +107,22 @@ def _chat_key(p: dict[str, Any]) -> str:
     for i in ids:
         _aliases[i] = key
     return key
+
+
+_muted_phones: dict[str, float] = {}   # the owner wrote to this phone: whatever id WhatsApp uses for the chat
+
+
+def _peer_phone(p: dict[str, Any]) -> str:
+    """The other person's phone, from any of the ids WhatsApp gives (never our own number)."""
+    from services.dam_wa_bot import _kz_phone
+    info = (p.get("_data") or {}).get("Info") or {}
+    cands = ([p.get("to"), info.get("RecipientAlt"), info.get("ChatAlt"), info.get("Chat")] if p.get("fromMe")
+             else [p.get("from"), info.get("SenderAlt"), info.get("Sender"), info.get("ChatAlt"), info.get("Chat")])
+    return next((ph for ph in (_kz_phone(str(c or "")) for c in cands) if ph), "")
+
+
+def _muted(chat: Chat, p: dict[str, Any], now: float) -> bool:
+    return now < max(chat.muted_until, _muted_phones.get(_peer_phone(p), 0.0))
 
 
 def _chat(chat_id: str) -> Chat:
@@ -488,10 +505,12 @@ async def handle_event(event: dict[str, Any], client: httpx.AsyncClient, modules
             return Outcome("ignored")  # our own login code or bot reply echoed back
         # The owner wrote from the phone: the human takes over this chat for a while.
         chat.muted_until = now + MUTE_AFTER_OWNER
+        if _peer_phone(p):
+            _muted_phones[_peer_phone(p)] = now + MUTE_AFTER_OWNER
         if body:
             chat.turns.append({"role": "assistant", "content": body})
         return Outcome("muted")
-    if now < chat.muted_until:
+    if _muted(chat, p, now):
         if p.get("body"):
             chat.turns.append({"role": "user", "content": str(p.get("body"))})
         return Outcome("muted")
@@ -534,7 +553,7 @@ async def handle_event(event: dict[str, Any], client: httpx.AsyncClient, modules
     arrived = chat.last_user_at = time.time()
     if REPLY_GRACE_SECONDS > 0:
         await asyncio.sleep(REPLY_GRACE_SECONDS)
-        if time.time() < chat.muted_until:
+        if _muted(chat, p, time.time()):
             return Outcome("muted")  # the owner answered while the bot was waiting
         if chat.last_user_at != arrived:
             return Outcome("ignored")  # a newer message came in; that one gets the answer
@@ -552,6 +571,8 @@ async def handle_event(event: dict[str, Any], client: httpx.AsyncClient, modules
         await report_ai_failure(client, "«Сортировка 24»", exc)
     if reply is None:
         reply, handoff = fallback_reply(text)
+        if handoff and now - chat.handed_off_at < HANDOFF_REPEAT:
+            return Outcome("muted")   # already told this person the owner will answer: no reply to every word
     if HANDOFF_TAG in reply:
         handoff = True
         reply = reply.replace(HANDOFF_TAG, "").strip()

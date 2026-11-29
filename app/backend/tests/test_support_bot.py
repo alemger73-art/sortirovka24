@@ -26,7 +26,7 @@ DIRECTORY = [{"category": "Экстренные", "name": "Скорая помо
 
 @pytest.fixture(autouse=True)
 def clean(monkeypatch):
-    support_bot._chats.clear(); support_bot._seen_ids.clear(); support_bot._aliases.clear()
+    support_bot._chats.clear(); support_bot._seen_ids.clear(); support_bot._aliases.clear(); support_bot._muted_phones.clear()
     monkeypatch.setattr(support_bot, "REPLY_GRACE_SECONDS", 0)
     monkeypatch.setattr(support_bot, "_directory_cache", (float("inf"), DIRECTORY))
     monkeypatch.setattr(support_bot, "_menu_cache", (float("inf"), MENU))
@@ -247,3 +247,25 @@ async def test_photo_then_text_burst_keeps_the_photo(monkeypatch):
 async def test_prompt_asks_for_plain_words_and_reads_the_photo():
     system = support_bot.system_prompt(MODULES)
     assert "простыми словами" in system and "Фото ты видишь сам" in system
+
+
+async def test_without_the_ai_the_handoff_is_said_once_not_after_every_word():
+    """The AI key broke: «Передал ваш вопрос оператору» once, then silence — the owner already got the question."""
+    log = []
+    async with httpx.AsyncClient(transport=transport(log)) as client:
+        first = await support_bot.handle_event(msg("где мой заказ?"), client, MODULES)
+        second = await support_bot.handle_event(msg("Хорошо"), client, MODULES)
+        third = await support_bot.handle_event(msg("ок", mid="m3"), client, MODULES)
+    assert first.action == "handed_off" and second.action == third.action == "muted"
+    assert sum(url.endswith("/sendText") for url, _ in log) == 1
+
+
+async def test_owner_writing_first_to_a_lid_mutes_the_customers_phone_chat():
+    """The owner starts the chat («Доставка подъехала») to a lid; the customer answers «Хорошо» from the phone id."""
+    log = []
+    owner = msg("Доставка подъехала", from_me=True, chat="555000111@lid",
+                _data={"Info": {"Chat": "555000111@lid", "RecipientAlt": "77057129274@s.whatsapp.net"}})
+    async with httpx.AsyncClient(transport=transport(log)) as client:
+        assert (await support_bot.handle_event(owner, client, MODULES)).action == "muted"
+        answer = await support_bot.handle_event(msg("Хорошо", chat="77057129274@c.us"), client, MODULES)
+    assert answer.action == "muted" and not any(url.endswith("/sendText") for url, _ in log)
