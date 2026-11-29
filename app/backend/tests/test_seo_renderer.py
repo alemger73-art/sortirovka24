@@ -44,6 +44,15 @@ async def test_public_forms_are_valid_but_not_indexed(monkeypatch):
     assert malformed_detail.status_code == 404
 
 
+@pytest.mark.asyncio
+async def test_district_map_is_a_real_page_and_its_form_is_not_indexed(monkeypatch):
+    monkeypatch.setattr(seo_renderer.db_manager, "async_session_maker", None)
+    district_map = await seo_renderer.build_seo_page("/map")
+    add_form = await seo_renderer.build_seo_page("/map/add")
+    assert district_map.status_code == 200 and district_map.robots.startswith("index") and "Карта Сортировки" in district_map.title
+    assert add_form.status_code == 200 and add_form.robots.startswith("noindex")
+
+
 def test_html_renderer_replaces_metadata_and_adds_visible_content():
     template = """<html><head><title>Old</title>
     <meta name="description" content="old" /><meta name="robots" content="index" />
