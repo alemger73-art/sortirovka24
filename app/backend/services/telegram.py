@@ -869,3 +869,18 @@ async def notify_new_directory_suggestion(data: dict) -> bool:
         "⏳ Проверьте и опубликуйте: админка → Справочник → «Заявки с сайта»"
     )
     return await send_telegram_message(text, category=CATEGORY_BUSINESS)
+
+
+async def notify_new_directory_review(data: dict) -> bool:
+    """A resident rated a place on the district map; the review waits for the owner."""
+    stars = "★" * int(data.get("rating") or 0) + "☆" * (5 - int(data.get("rating") or 0))
+    text = (
+        "⭐ <b>Новый отзыв на карте Сортировки</b>\n\n"
+        f"<b>Место:</b> {_escape_html(data.get('place') or '—')}\n"
+        f"<b>Оценка:</b> {stars}\n"
+        f"<b>Автор:</b> {_escape_html(data.get('author') or '—')}\n"
+        f"<b>Текст:</b> {_escape_html((data.get('text') or '—')[:500])}\n"
+        f"<b>Дата:</b> {_format_date()}\n\n"
+        "⏳ Опубликуйте или скройте: админка → Справочник → «Отзывы»"
+    )
+    return await send_telegram_message(text, category=CATEGORY_BUSINESS)

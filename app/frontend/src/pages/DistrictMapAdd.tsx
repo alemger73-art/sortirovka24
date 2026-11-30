@@ -51,7 +51,7 @@ export default function DistrictMapAdd() {
 
   return (
     <Layout>
-      <div className="dir dmap">
+      <div className="dir dmap-page">
         <div className="dir-w dmap-add">
           <Link to="/map" className="dmap-back"><ChevronLeft size={18} aria-hidden="true" />{say('Карта Сортировки', 'Сортировка картасы')}</Link>
           <h1>{say('Добавить организацию', 'Ұйым қосу')}</h1>

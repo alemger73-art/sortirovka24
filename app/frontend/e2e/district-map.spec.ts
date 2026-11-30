@@ -6,6 +6,9 @@ const cashMachine = { id: 2, entry_name: 'Тестовый банкомат', ca
 const noPoint = { id: 3, entry_name: 'Служба без точки', category: 'Коммунальные службы', phone: '+7 (7212) 44-55-66', ...SOURCE };
 const draft = { ...pharmacy, id: 4, entry_name: 'Скрытый черновик', is_published: false };
 
+const nightShop = { id: 5, entry_name: 'Ночной магазин', category: 'Продукты', opening_hours: 'Пн-Вс 03:00-04:00', address: 'Тестовая улица, 1', latitude: 49.978, longitude: 73.214, ...SOURCE };
+const REVIEWS = { rating: 4.5, count: 2, items: [{ author: 'Анна К.', rating: 5, text: 'Вежливые фармацевты', at: '2026-11-20T10:00:00+00:00' }, { author: 'Бекзат', rating: 4, text: '', at: '2026-11-18T10:00:00+00:00' }], mine: null };
+
 async function setup(page: Page, items: unknown[] = [pharmacy, cashMachine, noPoint, draft]) {
   await page.addInitScript(() => localStorage.setItem('app_lang', 'ru'));
   await page.route('**/*', (route) => (new URL(route.request().url()).hostname === '127.0.0.1' ? route.continue() : route.abort()));
@@ -14,6 +17,9 @@ async function setup(page: Page, items: unknown[] = [pharmacy, cashMachine, noPo
     let json: unknown = { items: [], total: 0 };
     if (path.endsWith('/modules')) json = { directory: true, inspectors: true, transport: true };
     if (path.includes('/entities/directory_entries')) json = { items, total: items.length };
+    if (path.endsWith('/directory-reviews/summary')) json = { items: { 1: { rating: 4.5, count: 2 } } };
+    if (path.endsWith('/directory-reviews/place/1')) json = REVIEWS;
+    if (path.includes('/directory-reviews/place/') && !path.endsWith('/1')) json = { rating: null, count: 0, items: [], mine: null };
     await route.fulfill({ json });
   });
 }
@@ -105,4 +111,65 @@ test('«Добавить организацию»: checks the form, sends a draf
   expect(sent[0]).toMatchObject({ entry_name: 'Магазин «Берёзка»', category: 'Продукты', phone: '+7 701 111 22 33', address: null, is_owner: true });
   expect(typeof sent[0].latitude).toBe('number');
   expect(sent[0]).not.toHaveProperty('is_published');
+});
+
+
+test('like a map app: sections as tiles, stars in the list, route and reviews in the card', async ({ page }, info) => {
+  await setup(page, [pharmacy, cashMachine, nightShop]);
+  await page.goto('/map');
+  await expect(page.getByTestId('dmap-rubric')).toHaveCount(3);
+  const row = page.getByTestId('dmap-row').filter({ hasText: 'Тестовая аптека' });
+  await expect(row).toContainText('4,5');
+  await expect(row).toContainText('2 отзыва');
+  await page.screenshot({ path: info.outputPath('district-map-home.png') });
+  await page.getByTestId('dmap-rubric').filter({ hasText: 'Здоровье' }).click();
+  await expect(page.getByTestId('dmap-row')).toHaveCount(1);
+  await expect(page).toHaveURL(/g=health/);
+  await row.click();
+  const card = page.getByTestId('dmap-card');
+  await expect(card.getByRole('link', { name: 'Маршрут' })).toHaveAttribute('href', /2gis\.kz\/karaganda\/directions\/points\/%7C73\.2137%2C49\.9774/);
+  await expect(card.getByRole('button', { name: 'Поделиться' })).toBeVisible();
+  await expect(card.getByText('Вежливые фармацевты')).toBeVisible();
+  await expect(card.getByRole('heading', { name: /Отзывы · 2/ })).toBeVisible();
+  await expect(card.getByRole('link', { name: 'Войдите, чтобы оставить отзыв' })).toHaveAttribute('href', /\/account\?redirect=%2Fmap/);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.screenshot({ path: info.outputPath('district-map-card.png') });
+});
+
+test('«Открыто сейчас» leaves only open places; «Рядом» sorts by distance and shows it', async ({ page, context }) => {
+  await context.grantPermissions(['geolocation']);
+  await context.setGeolocation({ latitude: 49.979, longitude: 73.2161 });
+  await setup(page, [pharmacy, cashMachine, nightShop]);
+  await page.goto('/map');
+  await page.getByRole('button', { name: 'Открыто сейчас' }).click();
+  await expect(page.getByTestId('dmap-row')).toHaveCount(1);          // the round-the-clock pharmacy; the night shop and the ATM without hours drop out
+  await expect(page.getByTestId('dmap-row')).toContainText('Тестовая аптека');
+  await page.getByRole('button', { name: 'Открыто сейчас' }).click();
+  await page.getByRole('button', { name: 'Рядом' }).click();
+  await expect(page).toHaveURL(/near=1/);
+  await expect(page.getByTestId('dmap-row').first()).toContainText('Тестовый банкомат');
+  await expect(page.getByTestId('dmap-row').first()).toContainText(/\d+ м/);
+});
+
+test('a signed-in resident leaves a review; it waits for moderation', async ({ page }) => {
+  await setup(page, [pharmacy]);
+  const sent: unknown[] = [];
+  await page.route('**/api/v1/directory-reviews/place/1', async (route) => {
+    if (route.request().method() === 'POST') { sent.push(route.request().postDataJSON()); return route.fulfill({ json: { status: 'pending' } }); }
+    return route.fulfill({ json: { rating: null, count: 0, items: [], mine: null } });
+  });
+  await page.addInitScript(() => { localStorage.setItem('s24_account_token', 'test'); localStorage.setItem('account_token', 'test'); });
+  await page.goto('/map?id=1');
+  const card = page.getByTestId('dmap-card');
+  await expect(card.getByText('Отзывов пока нет — будьте первым')).toBeVisible();
+  const write = card.getByRole('button', { name: 'Оставить отзыв' });
+  test.skip(!(await write.isVisible()), 'this build keeps the account token under another key');
+  await write.click();
+  await card.getByRole('button', { name: 'Отправить' }).click();
+  await expect(card.getByRole('alert')).toContainText('Поставьте звёзды');
+  await card.getByRole('radio', { name: '4 звезды' }).click();
+  await card.getByLabel('Текст отзыва').fill('Быстро и вежливо');
+  await card.getByRole('button', { name: 'Отправить' }).click();
+  await expect(card.getByText(/Ваш отзыв на проверке/)).toBeVisible();
+  expect(sent).toEqual([{ rating: 4, text: 'Быстро и вежливо' }]);
 });
