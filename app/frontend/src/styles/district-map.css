@@ -158,3 +158,34 @@
 .dark .dmap-add-submit { color: #101a2c; }
 .dir-add-place { color: var(--accent); font-weight: 650; }
 .dmap-back { display: inline-flex; align-items: center; gap: 2px; width: fit-content; color: var(--accent); font-size: 14px; font-weight: 650; text-decoration: none; }
+
+/* «Маршрут» от адреса до адреса */
+.dmap-planner { display: grid; gap: 12px; }
+.dmap-planner > header { display: flex; align-items: center; justify-content: space-between; }
+.dmap-planner h2 { margin: 0; font-size: 20px; font-weight: 800; letter-spacing: -.02em; }
+.dmap-planner > header .dmap-icon { width: 38px; height: 38px; border-radius: 12px; box-shadow: none; background: var(--soft); }
+.dmap-ends { position: relative; display: grid; gap: 8px; padding-right: 46px; }
+.dmap-swap { position: absolute; right: 0; top: 50%; transform: translateY(-50%); display: grid; place-items: center; width: 38px; height: 38px; border: 1px solid var(--line); border-radius: 50%; background: var(--surface); color: var(--accent); cursor: pointer; }
+.dmap-end { display: flex; align-items: flex-start; gap: 10px; }
+.dmap-end-dot { display: grid; place-items: center; flex-shrink: 0; width: 26px; height: 26px; margin-top: 11px; border-radius: 50%; color: #fff; font-size: 12px; font-style: normal; font-weight: 800; }
+.dmap-end-dot--from { background: #0f9d58; }
+.dmap-end-dot--to { background: #dc2626; }
+.dmap-end-value { flex: 1; min-width: 0; display: grid; gap: 1px; min-height: 48px; padding: 6px 12px; border: 0; border-radius: 12px; background: var(--soft); color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.dmap-end-value small { color: var(--muted); font-size: 11px; font-weight: 650; }
+.dmap-end-value span { font-size: 15px; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dmap-end-clear { display: grid; place-items: center; flex-shrink: 0; width: 32px; height: 32px; margin-top: 8px; border: 0; border-radius: 50%; background: transparent; color: var(--muted); cursor: pointer; }
+.dmap-end-box { flex: 1; min-width: 0; display: grid; gap: 6px; }
+.dmap-end-box input { min-height: 48px; padding: 0 12px; border-radius: 12px; border: 2px solid var(--accent); background: var(--surface); color: var(--ink); font: inherit; font-size: 16px; outline: 0; }
+.dmap-suggest { margin: 0; padding: 0; list-style: none; display: grid; }
+.dmap-suggest li + li { border-top: 1px solid var(--line); }
+.dmap-suggest button { display: flex; align-items: flex-start; gap: 10px; width: 100%; padding: 10px 4px; border: 0; background: none; color: var(--ink); font: inherit; font-size: 15px; text-align: left; cursor: pointer; }
+.dmap-suggest button svg { flex-shrink: 0; margin-top: 2px; color: var(--accent); }
+.dmap-suggest button span { display: grid; gap: 1px; }
+.dmap-suggest small { color: var(--muted); font-size: 12px; }
+.dmap-suggest button[aria-pressed="true"] { color: var(--accent); font-weight: 700; }
+.dmap-suggest .dmap-muted { padding: 10px 4px; font-size: 13px; }
+.dmap-end-pin { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); border: 3px solid #fff; box-shadow: 0 3px 10px #0000004d; box-sizing: border-box; color: #fff; font-size: 13px; font-weight: 800; }
+.dmap-end-pin b { transform: rotate(45deg); }
+.dmap-end-pin--A { background: #0f9d58; }
+.dmap-end-pin--B { background: #dc2626; }
+.dmap--picking .dmap-map .leaflet-container { cursor: crosshair; }

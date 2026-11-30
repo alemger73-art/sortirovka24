@@ -15,6 +15,7 @@ export function distanceText(meters: number, kz = false): string {
 }
 
 /** A route in 2GIS — the map app most residents of Karaganda have. */
-export function routeLink([lat, lon]: Point): string {
-  return `https://2gis.kz/karaganda/directions/points/%7C${lon}%2C${lat}`;
+export function routeLink([lat, lon]: Point, from?: Point | null): string {
+  const start = from ? `${from[1]}%2C${from[0]}` : '';   // empty start = where the phone is
+  return `https://2gis.kz/karaganda/directions/points/${start}%7C${lon}%2C${lat}`;
 }

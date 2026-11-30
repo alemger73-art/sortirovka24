@@ -174,31 +174,67 @@ test('a signed-in resident leaves a review; it waits for moderation', async ({ p
 });
 
 
-test('«Маршрут» draws the way from the resident on our map: on foot and by car, with time and distance', async ({ page, context }, info) => {
+const ROUTE = (url: string) => {
+  const foot = url.includes('/routed-foot/');
+  return { code: 'Ok', routes: [{ distance: foot ? 420 : 900, duration: foot ? 330 : 120, geometry: { coordinates: [[73.2161, 49.979], [73.215, 49.9785], [73.2137, 49.9774]] } }] };
+};
+async function routing(page: Page, asked: string[] = []) {
+  await page.route('https://routing.openstreetmap.de/**', async (route) => { asked.push(route.request().url()); await route.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: ROUTE(route.request().url()) }); });
+  await page.route('https://photon.komoot.io/**', async (route) => {
+    const url = new URL(route.request().url());
+    const house = { geometry: { coordinates: [73.2201, 49.9811] }, properties: { street: 'Серова улица', housenumber: '75', locality: 'Сұрыптау', city: 'Караганда' } };
+    const json = url.pathname.startsWith('/reverse')
+      ? { features: [{ geometry: { coordinates: [73.21, 49.976] }, properties: { street: 'улица Жекибаева', housenumber: '129', city: 'Караганда' } }] }
+      : { features: url.searchParams.get('q')?.includes('Серова') ? [house] : [] };
+    await route.fulfill({ headers: { 'access-control-allow-origin': '*' }, json });
+  });
+  return asked;
+}
+
+test('«Маршрут» from a place card: from where I stand to the place, on foot and by car', async ({ page, context }, info) => {
   await context.grantPermissions(['geolocation']);
   await context.setGeolocation({ latitude: 49.979, longitude: 73.2161 });
   await setup(page, [pharmacy]);
-  const asked: string[] = [];
-  await page.route('https://routing.openstreetmap.de/**', async (route) => {
-    const url = route.request().url(); asked.push(url);
-    const foot = url.includes('/routed-foot/');
-    await route.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: { code: 'Ok', routes: [{ distance: foot ? 420 : 900, duration: foot ? 330 : 120,
-      geometry: { coordinates: [[73.2161, 49.979], [73.215, 49.9785], [73.2137, 49.9774]] } }] } });
-  });
+  const asked = await routing(page);
   await page.goto('/map?id=1');
-  const card = page.getByTestId('dmap-card');
-  await card.getByRole('button', { name: 'Маршрут' }).click();
-  const panel = page.getByTestId('dmap-route');
-  await expect(panel.getByRole('button', { name: /6 мин.*Пешком · 420 м/ })).toHaveAttribute('aria-pressed', 'true');
-  await expect(panel.getByRole('button', { name: /2 мин.*На машине · 900 м/ })).toBeVisible();
+  await page.getByTestId('dmap-card').getByRole('button', { name: 'Маршрут' }).click();
+  const planner = page.getByTestId('dmap-planner');
+  await expect(planner.getByRole('button', { name: /Откуда: Моё местоположение/ })).toBeVisible();
+  await expect(planner.getByRole('button', { name: /Куда: Тестовая аптека/ })).toBeVisible();
+  await expect(planner.getByRole('button', { name: /6 мин.*Пешком · 420 м/ })).toHaveAttribute('aria-pressed', 'true');
+  await expect(planner.getByRole('button', { name: /2 мин.*На машине · 900 м/ })).toBeVisible();
   await expect(page.locator('.leaflet-overlay-pane path')).toHaveCount(1);
   expect(asked.some((u) => u.includes('/routed-foot/route/v1/driving/73.2161,49.979;73.2137,49.9774'))).toBe(true);
-  await panel.getByRole('button', { name: /На машине/ }).click();
-  await expect(panel.getByRole('button', { name: /На машине/ })).toHaveAttribute('aria-pressed', 'true');
-  await expect(panel.getByRole('link', { name: 'Вести по маршруту в 2ГИС' })).toHaveAttribute('href', /2gis\.kz\/karaganda\/directions\/points\/%7C73\.2137%2C49\.9774/);
+  await expect(planner.getByRole('link', { name: 'Вести по маршруту в 2ГИС' })).toHaveAttribute('href', /2gis\.kz\/karaganda\/directions\/points\/%7C73\.2137%2C49\.9774/);
   await page.waitForTimeout(900);
   await page.screenshot({ path: info.outputPath('district-map-route.png') });
-  await card.getByRole('button', { name: 'Маршрут' }).click();
-  await expect(page.getByTestId('dmap-route')).toHaveCount(0);
+  await planner.getByRole('button', { name: 'Закрыть маршрут' }).click();
   await expect(page.locator('.leaflet-overlay-pane path')).toHaveCount(0);
+});
+
+test('«Маршрут» from address to address: typed address, a place of the directory, a point on the map, swap', async ({ page }, info) => {
+  await setup(page, [pharmacy, cashMachine]);
+  const asked = await routing(page);
+  await page.goto('/map');
+  await page.getByRole('button', { name: 'Маршрут от адреса до адреса' }).click();
+  const planner = page.getByTestId('dmap-planner');
+  await planner.getByRole('textbox', { name: 'Откуда' }).fill('Серова 75');
+  await planner.getByRole('option', { name: /Серова улица, 75/ }).click();
+  await expect(planner.getByRole('button', { name: /Откуда: Серова улица, 75/ })).toBeVisible();
+  await planner.getByRole('textbox', { name: 'Куда' }).fill('аптека');
+  await planner.getByRole('option', { name: /Тестовая аптека/ }).click();
+  await expect(planner.getByRole('button', { name: /6 мин.*Пешком/ })).toBeVisible();
+  expect(asked.some((u) => u.includes('73.2201,49.9811;73.2137,49.9774'))).toBe(true);
+  await expect(page.locator('.dmap-end-pin')).toHaveCount(2);
+  await expect(planner.getByRole('link', { name: 'Вести по маршруту в 2ГИС' })).toHaveAttribute('href', /points\/73\.2201%2C49\.9811%7C73\.2137%2C49\.9774/);
+  await page.screenshot({ path: info.outputPath('district-map-a-b.png') });
+  await planner.getByRole('button', { name: 'Поменять местами' }).click();
+  await expect(planner.getByRole('button', { name: /Откуда: Тестовая аптека/ })).toBeVisible();
+  // «Указать на карте»: the next tap on the map becomes the point, named by its address
+  await planner.getByRole('button', { name: /Очистить «Куда»/ }).click();
+  await planner.getByRole('option', { name: 'Указать на карте' }).click();
+  const box = await page.locator('.leaflet-container').boundingBox();
+  await page.mouse.click(box!.x + box!.width / 2, box!.y + 140);
+  await expect(page.getByTestId('dmap-planner').getByRole('button', { name: /Куда: улица Жекибаева, 129/ })).toBeVisible();
+  await expect(page.getByTestId('dmap-planner').getByRole('button', { name: /Пешком/ })).toBeVisible();
 });
