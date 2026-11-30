@@ -9,11 +9,12 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { MapContainer, Marker, Polyline, TileLayer, useMap, useMapEvents } from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { ChevronLeft, Clock, LocateFixed, Navigation, Navigation2, Plus, Search, X } from 'lucide-react';
+import { Briefcase, ChevronLeft, Clock, Heart, Home, LocateFixed, MapPin, Navigation, Navigation2, Plus, Search, X } from 'lucide-react';
 import { toast } from 'sonner';
 import Layout from '@/components/Layout';
 import PlaceCard from '@/components/districtMap/PlaceCard';
 import RoutePlanner, { type End, type Trip } from '@/components/districtMap/RoutePlanner';
+import SpotCard, { type Spot } from '@/components/districtMap/SpotCard';
 import RubricGrid from '@/components/districtMap/RubricGrid';
 import StarsLine from '@/components/districtMap/StarsLine';
 import { DISTRICT_CENTER, DISTRICT_ZOOM, PLACE_ZOOM, TILE_ATTRIBUTION, TILE_URL, placeIcon, youAreHereIcon } from '@/components/districtMap/markers';
@@ -26,7 +27,8 @@ import { openStatus } from '@/lib/openingHours';
 import { reviewsApi, type Stars } from '@/lib/directoryReviews';
 import { distanceText, metersBetween, type Point } from '@/lib/geo';
 import { route as buildRoute, type Mode } from '@/lib/routing';
-import { nameOfPoint } from '@/lib/geocode';
+import { findAddress, nameOfPoint, type Spot as Address } from '@/lib/geocode';
+import { readFavorites, togglePlace, writeFavorites, type Favorites } from '@/lib/mapFavorites';
 import '@/styles/dir.css';
 import '@/styles/district-map.css';
 
@@ -48,14 +50,17 @@ function FitRoute({ line }: { line: Point[] | null }) {
   return null;
 }
 
-/** While the resident chooses «Откуда»/«Куда» on the map, the next tap sets the point. */
-function PickOnMap({ onPick }: { onPick: (point: Point) => void }) {
+/** A tap on the map: sets «Откуда»/«Куда» while choosing a route, otherwise asks «что здесь?». */
+function TapOnMap({ onPick }: { onPick: (point: Point) => void }) {
   useMapEvents({ click: (e) => onPick([e.latlng.lat, e.latlng.lng]) });
   return null;
 }
 
 const endIcon = (letter: 'A' | 'B') => L.divIcon({ className: '', html: `<span class="dmap-end-pin dmap-end-pin--${letter}"><b>${letter}</b></span>`, iconSize: [30, 30], iconAnchor: [15, 36] });   // the tip of the pin sits on the point
 const END_ICONS = { from: endIcon('A'), to: endIcon('B') };
+const spotIcon = L.divIcon({ className: '', html: '<span class="dmap-end-pin dmap-end-pin--spot"><b></b></span>', iconSize: [30, 30], iconAnchor: [15, 36] });
+const ADDRESS_DELAY_MS = 400;
+const NEARBY_METERS = 200;
 
 function FlyTo({ target }: { target: Point | null }) {
   const map = useMap();
@@ -108,6 +113,9 @@ export default function DistrictMap() {
   const [picking, setPicking] = useState<'from' | 'to' | null>(null);
   const [mode, setMode] = useState<Mode>('foot');
   const [trip, setTrip] = useState<Trip | null>(null);
+  const [spot, setSpot] = useState<Spot | null>(null);
+  const [addresses, setAddresses] = useState<Address[]>([]);
+  const [favorites, setFavorites] = useState<Favorites>(() => readFavorites());
   const generation = useRef(0);
   const shell = useRef<HTMLDivElement>(null);
   const drag = useRef<{ y: number; sheet: Sheet } | null>(null);
@@ -199,6 +207,37 @@ export default function DistrictMap() {
   }, [planning, ends.from?.point, ends.to?.point]); // eslint-disable-line react-hooks/exhaustive-deps
   const tripLine = planning && trip && !trip.loading ? trip[mode]?.line ?? null : null;
 
+  // one search box for places and addresses, like a map app
+  useEffect(() => {
+    const text = query.trim();
+    if (text.length < 3) { setAddresses([]); return; }
+    const abort = new AbortController();
+    const timer = window.setTimeout(() => { findAddress(text, me || undefined, abort.signal).then(setAddresses).catch(() => setAddresses([])); }, ADDRESS_DELAY_MS);
+    return () => { window.clearTimeout(timer); abort.abort(); };
+  }, [query]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  function showSpot(next: Spot) {
+    setSpot(next); setFlyTarget(next.point); setSheet('half');
+    if (selectedId) set({ id: '' });
+  }
+  async function tapMap(point: Point) {
+    if (planning && picking) return void pickPoint(point);
+    if (planning) return;
+    const label = say('Точка на карте', 'Картадағы нүкте');
+    setSpot({ label, point }); setSheet('half'); if (selectedId) set({ id: '' });
+    const named = await nameOfPoint(point);
+    setSpot((s) => (s?.point === point ? { ...s, label: named } : s));
+  }
+  const spotNearby = spot ? places.map((p) => ({ id: p.id, entry_name: p.entry_name, group: groupLabel(groupOf(p.category)), meters: metersBetween(spot.point, [p.latitude, p.longitude]) }))
+    .filter((p) => p.meters <= NEARBY_METERS).sort((a, b) => a.meters - b.meters).slice(0, 8) : [];
+  const sameSpot = (saved: { point: Point } | null) => !!(saved && spot && metersBetween(saved.point, spot.point) < 15);
+  function saveAs(kind: 'home' | 'work') {
+    if (!spot) return;
+    setFavorites((f) => writeFavorites({ ...f, [kind]: sameSpot(f[kind]) ? null : { label: spot.label, point: spot.point } }));
+  }
+  function routeTo(end: End) { openPlanner(); setEnds((e) => ({ ...e, to: end })); setSpot(null); }
+  const favPlaces = favorites.places.map((id) => places.find((p) => p.id === id)).filter((p): p is Place => !!p);
+
   const toggleNearby = () => {
     if (nearby) return set({ near: '' });
     if (me) set({ near: '1' }); else locateMe(() => set({ near: '1' }));
@@ -281,7 +320,8 @@ export default function DistrictMap() {
             <FlyTo target={flyTarget} />
             <FitRoute line={tripLine} />
             {tripLine && <Polyline positions={tripLine} pathOptions={{ color: mode === 'car' ? '#3864ed' : '#0f9d58', weight: 6, opacity: 0.85, dashArray: mode === 'foot' ? '2 10' : undefined, lineCap: 'round' }} />}
-            {planning && picking && <PickOnMap onPick={(point) => void pickPoint(point)} />}
+            <TapOnMap onPick={(point) => void tapMap(point)} />
+            {spot && !planning && !selected && <Marker position={spot.point} icon={spotIcon} interactive={false} />}
             {planning && ends.from && !ends.from.mine && <Marker position={ends.from.point} icon={END_ICONS.from} interactive={false} />}
             {planning && ends.to && <Marker position={ends.to.point} icon={END_ICONS.to} interactive={false} />}
             {shown.map((place) => (
@@ -300,17 +340,46 @@ export default function DistrictMap() {
           <div className="dmap-sheet-body" aria-live="polite">
             {planning ? (
               <RoutePlanner from={ends.from} to={ends.to} trip={trip} mode={mode} picking={picking} kz={kz} places={places} near={me}
+                saved={[...(favorites.home ? [{ label: say('Дом', 'Үй'), point: favorites.home.point }] : []), ...(favorites.work ? [{ label: say('Работа', 'Жұмыс'), point: favorites.work.point }] : [])]}
                 onSet={setEnd} onPick={(which) => { setPicking(which); if (which) setSheet('peek'); }}
                 onMine={(which) => (me ? setEnd(which, mine(me)) : locateMe(undefined, (point) => setEnd(which, mine(point))))}
                 onSwap={() => setEnds((e) => ({ from: e.to, to: e.from }))} onMode={setMode} onClose={closePlanner} />
+            ) : spot && !selected ? (
+              <SpotCard spot={spot} kz={kz} nearby={spotNearby} isHome={sameSpot(favorites.home)} isWork={sameSpot(favorites.work)}
+                onClose={() => setSpot(null)} onRoute={() => routeTo({ label: spot.label, point: spot.point })}
+                onOpen={(id) => { setSpot(null); set({ id: String(id) }); }} onHome={() => saveAs('home')} onWork={() => saveAs('work')} />
             ) : selected ? (
               <PlaceCard place={selected} groupLabel={groupLabel(groupOf(selected.category))} kz={kz} onClose={() => set({ id: '' })}
-                stars={stars[String(selected.id)]} meters={distance(selected)} onRoute={() => openPlanner(selected)} />
+                stars={stars[String(selected.id)]} meters={distance(selected)} onRoute={() => openPlanner(selected)}
+                saved={favorites.places.includes(selected.id)} onSave={() => setFavorites((f) => togglePlace(f, selected.id))} />
             ) : (
               <>
                 <h1>{say('Карта Сортировки', 'Сортировка картасы')}</h1>
+                {browsing && (favorites.home || favorites.work || favPlaces.length > 0) && (
+                  <section className="dmap-mine" aria-label={say('Мои места', 'Менің орындарым')}>
+                    <h2>{say('Мои места', 'Менің орындарым')}</h2>
+                    <div>
+                      {favorites.home && <button type="button" onClick={() => routeTo({ label: say('Дом', 'Үй'), point: favorites.home!.point })}><Home size={16} aria-hidden="true" />{say('Домой', 'Үйге')}</button>}
+                      {favorites.work && <button type="button" onClick={() => routeTo({ label: say('Работа', 'Жұмыс'), point: favorites.work!.point })}><Briefcase size={16} aria-hidden="true" />{say('На работу', 'Жұмысқа')}</button>}
+                      {favPlaces.map((p) => <button key={p.id} type="button" onClick={() => set({ id: String(p.id) })}><Heart size={16} aria-hidden="true" />{p.entry_name}</button>)}
+                    </div>
+                  </section>
+                )}
                 {browsing && rubrics.length > 1 && <RubricGrid rubrics={rubrics} kz={kz} onPick={(id) => { set({ g: id }); setSheet('half'); }} />}
                 {list}
+                {addresses.length > 0 && (
+                  <section className="dmap-addresses" aria-label={say('Адреса', 'Мекенжайлар')}>
+                    <h2>{say('Адреса', 'Мекенжайлар')}</h2>
+                    <ul className="dmap-results">
+                      {addresses.map((a) => (
+                        <li key={`${a.point}`}><button type="button" data-testid="dmap-address" onClick={() => showSpot({ label: a.label, sub: a.sub, point: a.point })}>
+                          <span className="dmap-row-top"><b><MapPin size={14} aria-hidden="true" /> {a.label}</b>{me && <em>{distanceText(metersBetween(me, a.point), kz)}</em>}</span>
+                          {a.sub && <span>{a.sub}</span>}
+                        </button></li>
+                      ))}
+                    </ul>
+                  </section>
+                )}
               </>
             )}
           </div>

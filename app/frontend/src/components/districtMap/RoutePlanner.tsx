@@ -11,14 +11,14 @@ interface PlaceLike { id: number; entry_name: string; address?: string; latitude
 type Which = 'from' | 'to';
 
 interface FieldProps {
-  which: Which; end: End | null; kz: boolean; places: PlaceLike[]; near: Point | null;
+  which: Which; end: End | null; kz: boolean; places: PlaceLike[]; near: Point | null; saved: End[];
   onSet: (end: End | null) => void; onMine: () => void; onPickOnMap: () => void; picking: boolean;
 }
 
 const SEARCH_DELAY_MS = 350;
 
 /** «Откуда» or «Куда»: my place, a point on the map, a place of the directory or any address of Karaganda. */
-function EndField({ which, end, kz, places, near, onSet, onMine, onPickOnMap, picking }: FieldProps) {
+function EndField({ which, end, kz, places, near, saved, onSet, onMine, onPickOnMap, picking }: FieldProps) {
   const say = (ru: string, kk: string) => (kz ? kk : ru);
   const [text, setText] = useState('');
   const [editing, setEditing] = useState(!end);
@@ -60,6 +60,9 @@ function EndField({ which, end, kz, places, near, onSet, onMine, onPickOnMap, pi
         <ul className="dmap-suggest" role="listbox" aria-label={say('Варианты', 'Нұсқалар')}>
           <li><button type="button" role="option" onClick={onMine}><LocateFixed size={16} aria-hidden="true" />{say('Моё местоположение', 'Менің орным')}</button></li>
           <li><button type="button" role="option" aria-pressed={picking} onClick={onPickOnMap}><MousePointerClick size={16} aria-hidden="true" />{picking ? say('Нажмите на карту…', 'Картаны басыңыз…') : say('Указать на карте', 'Картадан көрсету')}</button></li>
+          {!text.trim() && saved.map((s) => (
+            <li key={s.label}><button type="button" role="option" onClick={() => onSet(s)}><MapPin size={16} aria-hidden="true" />{s.label}</button></li>
+          ))}
           {ours.map((p) => (
             <li key={`p${p.id}`}><button type="button" role="option" onClick={() => onSet({ label: p.entry_name, point: [p.latitude, p.longitude] })}>
               <MapPin size={16} aria-hidden="true" /><span>{p.entry_name}{p.address && <small>{p.address}</small>}</span></button></li>
@@ -79,16 +82,16 @@ function EndField({ which, end, kz, places, near, onSet, onMine, onPickOnMap, pi
 
 interface Props {
   from: End | null; to: End | null; trip: Trip | null; mode: Mode; picking: Which | null; kz: boolean;
-  places: PlaceLike[]; near: Point | null;
+  places: PlaceLike[]; near: Point | null; saved: End[];
   onSet: (which: Which, end: End | null) => void; onMine: (which: Which) => void; onPick: (which: Which | null) => void;
   onSwap: () => void; onMode: (mode: Mode) => void; onClose: () => void;
 }
 
 /** «Маршрут» from any address to any address, on foot or by car, drawn on the district map. */
-export default function RoutePlanner({ from, to, trip, mode, picking, kz, places, near, onSet, onMine, onPick, onSwap, onMode, onClose }: Props) {
+export default function RoutePlanner({ from, to, trip, mode, picking, kz, places, near, saved, onSet, onMine, onPick, onSwap, onMode, onClose }: Props) {
   const say = (ru: string, kk: string) => (kz ? kk : ru);
   const field = (which: Which) => (
-    <EndField which={which} end={which === 'from' ? from : to} kz={kz} places={places} near={near} picking={picking === which}
+    <EndField which={which} end={which === 'from' ? from : to} kz={kz} places={places} near={near} saved={saved} picking={picking === which}
       onSet={(end) => onSet(which, end)} onMine={() => onMine(which)} onPickOnMap={() => onPick(picking === which ? null : which)} />
   );
   return (

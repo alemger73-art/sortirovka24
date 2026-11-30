@@ -182,7 +182,7 @@ async function routing(page: Page, asked: string[] = []) {
   await page.route('https://routing.openstreetmap.de/**', async (route) => { asked.push(route.request().url()); await route.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: ROUTE(route.request().url()) }); });
   await page.route('https://photon.komoot.io/**', async (route) => {
     const url = new URL(route.request().url());
-    const house = { geometry: { coordinates: [73.2201, 49.9811] }, properties: { street: 'Серова улица', housenumber: '75', locality: 'Сұрыптау', city: 'Караганда' } };
+    const house = { geometry: { coordinates: [73.2163, 49.9796] }, properties: { street: 'Серова улица', housenumber: '75', locality: 'Сұрыптау', city: 'Караганда' } };
     const json = url.pathname.startsWith('/reverse')
       ? { features: [{ geometry: { coordinates: [73.21, 49.976] }, properties: { street: 'улица Жекибаева', housenumber: '129', city: 'Караганда' } }] }
       : { features: url.searchParams.get('q')?.includes('Серова') ? [house] : [] };
@@ -224,9 +224,9 @@ test('«Маршрут» from address to address: typed address, a place of the 
   await planner.getByRole('textbox', { name: 'Куда' }).fill('аптека');
   await planner.getByRole('option', { name: /Тестовая аптека/ }).click();
   await expect(planner.getByRole('button', { name: /6 мин.*Пешком/ })).toBeVisible();
-  expect(asked.some((u) => u.includes('73.2201,49.9811;73.2137,49.9774'))).toBe(true);
+  expect(asked.some((u) => u.includes('73.2163,49.9796;73.2137,49.9774'))).toBe(true);
   await expect(page.locator('.dmap-end-pin')).toHaveCount(2);
-  await expect(planner.getByRole('link', { name: 'Вести по маршруту в 2ГИС' })).toHaveAttribute('href', /points\/73\.2201%2C49\.9811%7C73\.2137%2C49\.9774/);
+  await expect(planner.getByRole('link', { name: 'Вести по маршруту в 2ГИС' })).toHaveAttribute('href', /points\/73\.2163%2C49\.9796%7C73\.2137%2C49\.9774/);
   await page.screenshot({ path: info.outputPath('district-map-a-b.png') });
   await planner.getByRole('button', { name: 'Поменять местами' }).click();
   await expect(planner.getByRole('button', { name: /Откуда: Тестовая аптека/ })).toBeVisible();
@@ -237,4 +237,39 @@ test('«Маршрут» from address to address: typed address, a place of the 
   await page.mouse.click(box!.x + box!.width / 2, box!.y + 140);
   await expect(page.getByTestId('dmap-planner').getByRole('button', { name: /Куда: улица Жекибаева, 129/ })).toBeVisible();
   await expect(page.getByTestId('dmap-planner').getByRole('button', { name: /Пешком/ })).toBeVisible();
+});
+
+test('one search for places and addresses; a tap on the map asks «что здесь» and shows what is near', async ({ page }, info) => {
+  await setup(page, [pharmacy, cashMachine]);
+  await routing(page);
+  await page.goto('/map');
+  await page.getByRole('textbox', { name: 'Поиск по карте' }).fill('Серова 75');
+  const address = page.getByTestId('dmap-address').filter({ hasText: 'Серова улица, 75' });
+  await expect(address).toBeVisible();
+  await address.click();
+  const spot = page.getByTestId('dmap-spot');
+  await expect(spot.getByRole('heading', { name: /Серова улица, 75/ })).toBeVisible();
+  await expect(spot.getByRole('button', { name: /Тестовый банкомат/ })).toBeVisible();   // ~70 m away from the house
+  await spot.getByRole('button', { name: 'Мой дом' }).click();
+  await expect(spot.getByRole('button', { name: 'Это дом' })).toHaveAttribute('aria-pressed', 'true');
+  await spot.getByRole('button', { name: 'Маршрут сюда' }).click();
+  await expect(page.getByTestId('dmap-planner').getByRole('button', { name: /Куда: Серова улица, 75/ })).toBeVisible();
+  await page.getByTestId('dmap-planner').getByRole('button', { name: 'Закрыть маршрут' }).click();
+  await page.getByRole('textbox', { name: 'Поиск по карте' }).fill('');
+  // home is remembered on this phone: «Домой» builds the route in one tap
+  await expect(page.getByRole('button', { name: 'Домой' })).toBeVisible();
+  const box = await page.locator('.leaflet-container').boundingBox();
+  await page.mouse.click(box!.x + box!.width / 2, box!.y + 140);
+  await expect(page.getByTestId('dmap-spot').getByRole('heading', { name: /улица Жекибаева, 129/ })).toBeVisible();
+  await page.screenshot({ path: info.outputPath('district-map-spot.png') });
+});
+
+test('a place saved with the heart shows in «Мои места» after a reload', async ({ page }) => {
+  await setup(page, [pharmacy]);
+  await page.goto('/map?id=1');
+  await page.getByTestId('dmap-card').getByRole('button', { name: 'Сохранить' }).click();
+  await expect(page.getByTestId('dmap-card').getByRole('button', { name: 'Сохранено' })).toHaveAttribute('aria-pressed', 'true');
+  await page.goto('/map');
+  await page.getByRole('region', { name: 'Мои места' }).getByRole('button', { name: 'Тестовая аптека' }).click();
+  await expect(page.getByTestId('dmap-card').getByRole('heading', { name: 'Тестовая аптека' })).toBeVisible();
 });

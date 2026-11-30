@@ -1,0 +1,57 @@
+import { test, expect, type Page } from '@playwright/test';
+
+const draft = { id: 9, entry_name: 'Магнум (OSM)', category: 'Продукты', latitude: 49.979, longitude: 73.216, source_url: 'https://www.openstreetmap.org/node/1', is_published: false };
+
+async function setup(page: Page) {
+  const writes: { method: string; path: string; body: unknown }[] = [];
+  await page.addInitScript(() => { localStorage.setItem('_sp924_token', 'test-admin'); localStorage.setItem('token', 'test-admin'); localStorage.setItem('app_lang', 'ru'); });
+  await page.route('**/*', (r) => (new URL(r.request().url()).hostname === '127.0.0.1' ? r.continue() : r.abort()));
+  await page.routeWebSocket('**/ws/**', (ws) => ws.close());
+  await page.route('**/api/**', async (r) => {
+    const path = new URL(r.request().url()).pathname; const method = r.request().method();
+    if (!['GET', 'OPTIONS'].includes(method) && !path.includes('verify-session') && !path.includes('/site-analytics/')) writes.push({ method, path, body: r.request().postDataJSON() });
+    let json: unknown = { items: [], total: 0 };
+    if (path.includes('verify-session')) json = { valid: true, username: 'test' };
+    if (path.endsWith('/admin/summary')) json = { total_pending: 0, recent: [] };
+    if (path.includes('/modules')) json = {};
+    if (path.endsWith('/entities/directory_entries')) json = { items: [draft], total: 1 };
+    if (path.endsWith('/directory-reviews/admin')) json = { items: [], pending: 0 };
+    if (path.endsWith('/directory-field/nearby')) json = { items: [{ id: 9, entry_name: 'Магнум (OSM)', category: 'Продукты', is_published: false }] };
+    if (path.endsWith('/directory-field/places')) json = { id: 10, entry_name: 'Магазин «Берёзка»', is_published: true };
+    if (path.includes(`/entities/directory_entries/${draft.id}`)) json = { ...draft, is_published: true };
+    await r.fulfill({ status: path.endsWith('/directory-field/places') ? 201 : 200, json });
+  });
+  return writes;
+}
+
+test('«Обход района»: GPS point, warning about a place nearby, the sign added in one tap', async ({ page, context }, info) => {
+  await context.grantPermissions(['geolocation']);
+  await context.setGeolocation({ latitude: 49.97905, longitude: 73.21602, accuracy: 8 });
+  const writes = await setup(page);
+  await page.goto('/admin?tab=directory');
+  await page.getByRole('button', { name: 'Обход района' }).click();
+  const round = page.getByRole('dialog', { name: 'Обход района' });
+  await expect(round.getByText(/Точка по GPS · точность ±8 м/)).toBeVisible();
+  await expect(round.getByText(/Рядом уже есть:.*Магнум \(OSM\) \(черновик\)/)).toBeVisible();
+  await round.getByRole('button', { name: 'Добавить на карту' }).click();
+  await expect(round.getByRole('alert')).toContainText('Впишите название');
+  await round.getByLabel('Название с вывески *').fill('Магазин «Берёзка»');
+  await round.getByLabel('Раздел *').selectOption('Продукты');
+  await round.getByLabel('Телефон').fill('+7 701 111 22 33');
+  await round.getByRole('button', { name: 'Добавить на карту' }).click();
+  await expect(round.getByText('Добавлено: 1')).toBeVisible();
+  const sent = writes.find((w) => w.path.endsWith('/directory-field/places'))!.body as Record<string, unknown>;
+  expect(sent).toMatchObject({ entry_name: 'Магазин «Берёзка»', category: 'Продукты', phone: '+7 701 111 22 33', publish: true, latitude: 49.97905, longitude: 73.21602 });
+  await expect(round.getByLabel('Название с вывески *')).toHaveValue('');     // ready for the next sign
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.screenshot({ path: info.outputPath('field-round.png'), fullPage: true });
+});
+
+test('a draft is published in one tap, checked today', async ({ page }) => {
+  const writes = await setup(page);
+  await page.goto('/admin?tab=directory');
+  await page.getByRole('button', { name: 'Опубликовать «Магнум (OSM)»' }).click();
+  await expect(page.getByText('Опубликовано: Магнум (OSM)')).toBeVisible();
+  const update = writes.find((w) => w.path.includes('/entities/directory_entries/9'))!;
+  expect(update.body).toMatchObject({ is_published: true, verified_at: new Date().toLocaleDateString('sv-SE') });
+});

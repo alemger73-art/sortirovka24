@@ -189,3 +189,15 @@
 .dmap-end-pin--A { background: #0f9d58; }
 .dmap-end-pin--B { background: #dc2626; }
 .dmap--picking .dmap-map .leaflet-container { cursor: crosshair; }
+
+/* «Мои места», адреса и «Что здесь» */
+.dmap-mine h2, .dmap-addresses h2, .dmap-nearby h3 { margin: 0 0 8px; color: var(--muted); font-size: 14px; font-weight: 700; }
+.dmap-mine > div { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; margin-bottom: 14px; padding-bottom: 2px; }
+.dmap-mine button { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; max-width: 220px; height: 40px; padding: 0 14px; border: 0; border-radius: 20px; background: var(--soft); color: var(--ink); font: inherit; font-size: 14px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+.dmap-mine button svg { flex-shrink: 0; color: var(--accent); }
+.dmap-addresses { margin-top: 14px; }
+.dmap-addresses .dmap-row-top b { display: inline-flex; align-items: center; gap: 4px; }
+.dmap-spot h2 { display: flex; align-items: flex-start; gap: 6px; }
+.dmap-spot h2 svg { flex-shrink: 0; margin-top: 3px; color: #dc2626; }
+.dmap-nearby { border-top: 1px solid var(--line); padding-top: 12px; }
+.dmap-end-pin--spot { background: #dc2626; }

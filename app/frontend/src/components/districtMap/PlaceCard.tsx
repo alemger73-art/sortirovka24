@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { ArrowLeft, Clock, Globe, MapPin, MessageCircle, Navigation, Phone, Share2, X } from 'lucide-react';
+import { ArrowLeft, Clock, Globe, Heart, MapPin, MessageCircle, Navigation, Phone, Share2, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { httpsLink, phoneLink, whatsappLink, type DirectoryEntry } from '@/lib/directoryContent';
 import { openStatus } from '@/lib/openingHours';
@@ -12,11 +12,11 @@ interface Props {
   place: DirectoryEntry & { latitude: number; longitude: number };
   groupLabel: string; kz: boolean; onClose: () => void;
   stars?: Stars | null; meters?: number | null;
-  onRoute: () => void;
+  onRoute: () => void; saved: boolean; onSave: () => void;
 }
 
 /** The organisation card: who, is it open, how far — then call, route, WhatsApp, share; reviews below. */
-export default function PlaceCard({ place, groupLabel, kz, onClose, stars, meters, onRoute }: Props) {
+export default function PlaceCard({ place, groupLabel, kz, onClose, stars, meters, onRoute, saved, onSave }: Props) {
   const say = (ru: string, kk: string) => (kz ? kk : ru);
   const phone = phoneLink(place.phone);
   const whatsapp = whatsappLink(place.whatsapp);
@@ -55,6 +55,7 @@ export default function PlaceCard({ place, groupLabel, kz, onClose, stars, meter
         {phone && <a className="dmap-primary" href={phone}><Phone size={18} aria-hidden="true" />{say('Позвонить', 'Қоңырау шалу')}</a>}
         <button type="button" onClick={onRoute}><Navigation size={18} aria-hidden="true" />{say('Маршрут', 'Бағыт')}</button>
         {whatsapp && <a href={whatsapp} target="_blank" rel="noopener noreferrer"><MessageCircle size={18} aria-hidden="true" />WhatsApp</a>}
+        <button type="button" aria-pressed={saved} onClick={onSave}><Heart size={18} aria-hidden="true" fill={saved ? 'currentColor' : 'none'} />{saved ? say('Сохранено', 'Сақталды') : say('Сохранить', 'Сақтау')}</button>
         <button type="button" onClick={() => void share()}><Share2 size={18} aria-hidden="true" />{say('Поделиться', 'Бөлісу')}</button>
       </div>
 
