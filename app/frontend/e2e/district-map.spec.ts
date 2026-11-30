@@ -295,3 +295,39 @@ test('filters like a map app: «Акции», «Рейтинг 4+», «Дост�
   await expect(card.getByRole('listitem').filter({ hasText: 'Kaspi QR' })).toBeVisible();
   await expect(card.getByRole('link', { name: 'Добавить фото' })).toHaveAttribute('href', /\/account\?redirect=/);
 });
+
+test('the owner of a place: claims it, and once confirmed keeps the card and answers a review', async ({ page }) => {
+  await setup(page, [pharmacy]);
+  const sent: { path: string; body: unknown }[] = [];
+  let status: Record<string, string> = {};
+  await page.route('**/api/v1/directory-owners/**', async (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (route.request().method() !== 'GET') sent.push({ path, body: route.request().postDataJSON() });
+    if (path.endsWith('/mine')) return route.fulfill({ json: { items: status } });
+    if (path.endsWith('/claim/1')) return route.fulfill({ json: { status: 'pending' } });
+    if (path.includes('/reply/')) return route.fulfill({ json: { reply: 'Спасибо, ждём снова!' } });
+    return route.fulfill({ json: { id: 1 } });
+  });
+  await page.addInitScript(() => localStorage.setItem('account_token', 'test'));
+  await page.goto('/map?id=1');
+  const card = page.getByTestId('dmap-card');
+  await card.getByRole('button', { name: 'Это ваш бизнес? Управляйте карточкой' }).click();
+  await card.getByLabel('Кто вы в этой организации?').fill('Заведующая');
+  await card.getByRole('button', { name: 'Отправить заявку' }).click();
+  await expect(card.getByText(/Заявка владельца на проверке/)).toBeVisible();
+  expect(sent[0]).toEqual({ path: '/api/v1/directory-owners/claim/1', body: { note: 'Заведующая' } });
+
+  status = { 1: 'approved' };
+  await page.reload();
+  await card.getByRole('button', { name: 'Управлять карточкой' }).click();
+  const owner = page.getByTestId('dmap-owner');
+  await owner.getByLabel('Часы работы').fill('Ежедневно 8:00–22:00');
+  await owner.getByLabel('Доставка').check();
+  await owner.getByRole('button', { name: 'Сохранить' }).click();
+  await expect(owner.getByText('Сохранено — уже на карте')).toBeVisible();
+  expect(sent.at(-1)).toMatchObject({ path: '/api/v1/directory-owners/place/1', body: { opening_hours: 'Ежедневно 8:00–22:00', features: ['delivery', 'kaspi'] } });
+  await card.getByRole('button', { name: 'Ответить' }).first().click();
+  await card.getByLabel('Ответ владельца').fill('Спасибо, ждём снова!');
+  await card.getByRole('button', { name: 'Ответить' }).first().click();
+  await expect(card.getByText('Спасибо, ждём снова!')).toBeVisible();
+});

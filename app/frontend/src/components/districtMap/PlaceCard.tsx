@@ -8,6 +8,8 @@ import type { Stars } from '@/lib/directoryReviews';
 import StarsLine from './StarsLine';
 import ReviewsBlock from './ReviewsBlock';
 import PhotoStrip from './PhotoStrip';
+import OwnerBox from './OwnerBox';
+import type { ClaimStatus } from '@/lib/directoryOwners';
 import { FEATURE_LABELS, type Extras } from '@/lib/directoryExtras';
 import { Tag } from 'lucide-react';
 
@@ -16,10 +18,11 @@ interface Props {
   groupLabel: string; kz: boolean; onClose: () => void;
   stars?: Stars | null; meters?: number | null;
   onRoute: () => void; saved: boolean; onSave: () => void; extras?: Extras;
+  ownerStatus?: ClaimStatus; onOwnerStatus: (s: ClaimStatus) => void; onOwnerSaved: () => void;
 }
 
 /** The organisation card: who, is it open, how far — then call, route, WhatsApp, share; reviews below. */
-export default function PlaceCard({ place, groupLabel, kz, onClose, stars, meters, onRoute, saved, onSave, extras }: Props) {
+export default function PlaceCard({ place, groupLabel, kz, onClose, stars, meters, onRoute, saved, onSave, extras, ownerStatus, onOwnerStatus, onOwnerSaved }: Props) {
   const say = (ru: string, kk: string) => (kz ? kk : ru);
   const phone = phoneLink(place.phone);
   const whatsapp = whatsappLink(place.whatsapp);
@@ -71,7 +74,8 @@ export default function PlaceCard({ place, groupLabel, kz, onClose, stars, meter
         {place.description && <p className="dmap-about">{place.description}</p>}
       </div>
 
-      <ReviewsBlock placeId={place.id} kz={kz} />
+      <ReviewsBlock placeId={place.id} kz={kz} canReply={ownerStatus === 'approved'} />
+      <OwnerBox key={place.id} place={place} status={ownerStatus} extras={extras} kz={kz} onStatus={onOwnerStatus} onSaved={onOwnerSaved} />
       <Link className="dmap-report" to="/report-problem">{say('Нашли ошибку? Сообщите нам', 'Қате таптыңыз ба? Бізге хабарлаңыз')}</Link>
     </article>
   );

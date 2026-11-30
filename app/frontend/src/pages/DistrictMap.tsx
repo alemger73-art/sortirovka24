@@ -30,6 +30,8 @@ import { route as buildRoute, type Mode } from '@/lib/routing';
 import { findAddress, nameOfPoint, type Spot as Address } from '@/lib/geocode';
 import { readFavorites, togglePlace, writeFavorites, type Favorites } from '@/lib/mapFavorites';
 import { extrasApi, type ExtrasMap } from '@/lib/directoryExtras';
+import { ownersApi, type ClaimStatus } from '@/lib/directoryOwners';
+import { getAccountToken } from '@/lib/accountApi';
 import '@/styles/dir.css';
 import '@/styles/district-map.css';
 
@@ -106,6 +108,7 @@ export default function DistrictMap() {
   const [places, setPlaces] = useState<Place[]>([]);
   const [stars, setStars] = useState<Record<string, Stars>>({});
   const [extras, setExtras] = useState<ExtrasMap>({});
+  const [owned, setOwned] = useState<Record<string, ClaimStatus>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
   const [me, setMe] = useState<Point | null>(null);
@@ -140,6 +143,7 @@ export default function DistrictMap() {
     void load();
     reviewsApi.summary().then((r) => setStars(r.items || {})).catch(() => { /* the map works without stars */ });
     extrasApi.all().then((r) => setExtras(r.items || {})).catch(() => { /* and without features */ });
+    if (getAccountToken()) ownersApi.mine().then((r) => setOwned(r.items || {})).catch(() => { /* not an owner */ });
     return () => { generation.current++; };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -368,7 +372,9 @@ export default function DistrictMap() {
             ) : selected ? (
               <PlaceCard place={selected} groupLabel={groupLabel(groupOf(selected.category))} kz={kz} onClose={() => set({ id: '' })}
                 stars={stars[String(selected.id)]} meters={distance(selected)} onRoute={() => openPlanner(selected)}
-                saved={favorites.places.includes(selected.id)} onSave={() => setFavorites((f) => togglePlace(f, selected.id))} extras={extras[String(selected.id)]} />
+                saved={favorites.places.includes(selected.id)} onSave={() => setFavorites((f) => togglePlace(f, selected.id))} extras={extras[String(selected.id)]}
+                ownerStatus={owned[String(selected.id)]} onOwnerStatus={(st) => setOwned((o) => ({ ...o, [String(selected.id)]: st }))}
+                onOwnerSaved={() => { void load(); extrasApi.all().then((r) => setExtras(r.items || {})).catch(() => undefined); }} />
             ) : (
               <>
                 <h1>{say('Карта Сортировки', 'Сортировка картасы')}</h1>

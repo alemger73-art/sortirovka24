@@ -15,6 +15,7 @@ import DirectoryReviews from '@/components/admin/DirectoryReviews';
 import FieldRound from '@/components/admin/FieldRound';
 import DirectoryPhotos from '@/components/admin/DirectoryPhotos';
 import PlaceExtras from '@/components/admin/PlaceExtras';
+import OwnerClaims from '@/components/admin/OwnerClaims';
 import { apiUrl } from '@/lib/config';
 
 const categories = [...DIRECTORY_CATEGORIES, 'Государственные услуги', 'Социальная помощь', 'Продукты', 'Магазины', 'Аптеки', 'Медицина', 'Кафе и рестораны', 'Банки и банкоматы', 'Красота', 'Авто', 'Досуг и спорт', 'Прочее'];
@@ -108,6 +109,7 @@ export default function AdminDirectory() {
     {walking && <FieldRound onClose={() => { setWalking(false); invalidateAllCaches(); void load(); }} />}
     <DirectoryReviews />
     <DirectoryPhotos />
+    <OwnerClaims />
     {notice && <p role="status" className="rounded-lg bg-slate-100 dark:bg-slate-800 p-3 text-sm">{notice}</p>}
     {loading ? <p role="status">{adminT("admin.ui.0443")}</p> : loadError ? <div role="alert" className="rounded-lg border border-red-200 p-4">{adminT("admin.ui.0444")} <Button variant="outline" onClick={() => void load()}>{adminT("admin.ui.0445")}</Button></div> : <><p className="text-sm text-slate-500">{adminT("admin.ui.0446")} {visible.length} {adminT("admin.ui.0447")} {items.length}</p>{!visible.length && <p className="p-6 text-center">{adminT("admin.ui.0448")}</p>}{visible.map(item => <article key={item.id} className="rounded-xl border p-4 flex items-start gap-3">
       <div className="min-w-0 flex-1 break-words"><div className="text-xs text-slate-500 mb-1">{item.category || adminT("admin.ui.0420")} · {item.is_published === false ? adminT("admin.ui.0289") : readyForDirectory(item) ? adminT("admin.ui.0041") : adminT("admin.ui.0449")}</div><h3 className="font-semibold">{item.entry_name || adminT("admin.ui.0450")}</h3>{item.suggested_by && <p className="text-xs font-medium text-teal-700 dark:text-teal-300">{item.suggested_by === 'owner' ? say('Заявка от владельца', 'Иесінен түскен өтінім') : say('Заявка от жителя', 'Тұрғыннан түскен өтінім')}</p>}<p className="text-sm mt-1">{item.phone || adminT("admin.ui.0451")}{item.address && ` · ${item.address}`}</p>{isLegacyDemo(item) ? <p className="text-sm text-amber-700 mt-2">{adminT("admin.ui.0452")}</p> : isNationalEmergency(item) ? <p className="text-sm text-amber-700 mt-2">{adminT("admin.ui.0453")}</p> : (!item.source_url || !item.verified_at) && <p className="text-sm text-amber-700 mt-2">{adminT("admin.ui.0454")}</p>}</div>

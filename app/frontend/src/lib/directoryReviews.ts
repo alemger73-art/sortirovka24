@@ -3,7 +3,7 @@ import { getAPIBaseURL } from '@/lib/config';
 import { getAccountToken } from '@/lib/accountApi';
 
 export type Stars = { rating: number; count: number };
-export type Review = { author: string; rating: number; text: string; at: string };
+export type Review = { id: number; author: string; rating: number; text: string; at: string; reply?: string | null };
 export type PlaceReviews = { rating: number | null; count: number; items: Review[]; mine: { rating: number; text: string; status: string } | null };
 export type ReviewStatus = 'pending' | 'published' | 'hidden';
 export type AdminReview = { id: number; entry_id: number; place: string; author: string; rating: number; text: string; status: ReviewStatus; at: string };

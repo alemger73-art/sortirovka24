@@ -896,3 +896,27 @@ async def notify_new_directory_photo(data: dict) -> bool:
         "⏳ Опубликуйте или скройте: админка → Справочник → «Фото на проверке»"
     )
     return await send_telegram_message(text, category=CATEGORY_BUSINESS)
+
+
+async def notify_new_directory_owner(data: dict) -> bool:
+    """Someone says a place on the district map is his business."""
+    text = (
+        "🏪 <b>Владелец просит доступ к карточке</b>\n\n"
+        f"<b>Место:</b> {_escape_html(data.get('place') or '—')}\n"
+        f"<b>Кто:</b> {_escape_html(data.get('name') or '—')}, {_escape_html(data.get('phone') or '—')}\n"
+        f"<b>Комментарий:</b> {_escape_html(data.get('note') or '—')}\n"
+        f"<b>Дата:</b> {_format_date()}\n\n"
+        "⏳ Позвоните и подтвердите: админка → Справочник → «Владельцы бизнеса»"
+    )
+    return await send_telegram_message(text, category=CATEGORY_BUSINESS)
+
+
+async def notify_directory_owner_change(data: dict) -> bool:
+    """A confirmed owner changed his card on the district map."""
+    text = (
+        "✏️ <b>Владелец обновил карточку на карте</b>\n\n"
+        f"<b>Место:</b> {_escape_html(data.get('place') or '—')}\n"
+        f"<b>Кто:</b> {_escape_html(data.get('name') or '—')}\n"
+        f"<b>Дата:</b> {_format_date()}"
+    )
+    return await send_telegram_message(text, category=CATEGORY_BUSINESS)

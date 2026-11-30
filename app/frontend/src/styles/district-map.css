@@ -218,3 +218,15 @@
 .dmap-features li { padding: 4px 10px; border-radius: 14px; background: var(--soft); font-size: 12px; font-weight: 650; }
 .dmap-results .dmap-row-promo { display: inline-flex; align-items: center; gap: 4px; width: fit-content; padding: 2px 8px; border-radius: 10px; background: #fff3e0; color: #9a3412 !important; font-size: 12px; font-weight: 700; }
 .dark .dmap-results .dmap-row-promo { background: #3a2410; color: #fdba74 !important; }
+
+/* кабинет владельца */
+.dmap-owner-link { display: inline-flex; align-items: center; gap: 6px; margin-top: 12px; padding: 0; border: 0; background: none; color: var(--accent); font: inherit; font-size: 14px; font-weight: 700; text-decoration: none; cursor: pointer; }
+.dmap-owner { display: grid; gap: 10px; margin-top: 12px; padding: 12px; border-radius: 14px; border: 1px solid var(--line); }
+.dmap-owner h3 { margin: 0; font-size: 17px; font-weight: 800; }
+.dmap-owner label { display: grid; gap: 4px; font-size: 13px; font-weight: 650; }
+.dmap-owner :is(input:not([type="checkbox"]), textarea) { min-height: 44px; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font: inherit; font-size: 16px; font-weight: 400; }
+.dmap-owner-features { display: flex; flex-wrap: wrap; gap: 6px 14px; }
+.dmap-owner-features label { display: flex; align-items: center; gap: 6px; font-weight: 500; }
+.dmap-reply { margin-top: 8px; padding: 8px 10px; border-left: 3px solid var(--accent); border-radius: 6px; background: var(--surface); font-size: 13px; }
+.dmap-reply p { margin: 2px 0 0; }
+.dmap-link { padding: 4px 0 0; border: 0; background: none; color: var(--accent); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }

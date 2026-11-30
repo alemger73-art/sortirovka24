@@ -71,3 +71,16 @@ test('features and a promotion are set for a place in its edit form', async ({ p
   const put = writes.find((w) => w.path.endsWith('/directory-extras/9'))!;
   expect(put.body).toMatchObject({ features: ['delivery'], promo_title: 'Скидка 15% по средам' });
 });
+
+test('«Владельцы бизнеса»: the portal owner calls and confirms', async ({ page }) => {
+  const writes = await setup(page);
+  await page.route('**/api/v1/directory-owners/admin**', async (route) => {
+    if (route.request().method() === 'POST') { writes.push({ method: 'POST', path: new URL(route.request().url()).pathname, body: route.request().postDataJSON() }); return route.fulfill({ json: { ok: true } }); }
+    return route.fulfill({ json: { items: writes.some((w) => w.path.includes('/directory-owners/admin/3')) ? [] : [{ id: 3, entry_id: 9, place: 'Магнум (OSM)', name: 'Ерлан', phone: '+77011112233', note: 'Директор', status: 'pending', at: '2026-11-30T05:00:00Z' }], pending: 1 } });
+  });
+  await page.goto('/admin?tab=directory');
+  const box = page.getByRole('region', { name: 'Владельцы бизнеса' });
+  await expect(box.getByRole('link', { name: '+77011112233' })).toHaveAttribute('href', 'tel:+77011112233');
+  await box.getByRole('button', { name: 'Подтвердить' }).click();
+  await expect.poll(() => writes.find((w) => w.path.endsWith('/directory-owners/admin/3/status'))?.body).toEqual({ status: 'approved' });
+});

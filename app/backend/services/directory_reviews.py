@@ -13,6 +13,8 @@ from typing import Any, Optional
 from fastapi import HTTPException
 from sqlalchemy import text
 
+from services.directory_owners import replies
+
 logger = logging.getLogger(__name__)
 
 STATUSES = ("pending", "published", "hidden")
@@ -69,9 +71,10 @@ async def summary(db) -> dict[int, dict[str, float]]:
 async def for_place(db, entry_id: int, user: Any = None) -> dict:
     await ensure_tables(db)
     rows = (await db.execute(text(
-        "SELECT author, rating, body, updated_at FROM directory_reviews WHERE entry_id = :e AND status = 'published' "
+        "SELECT id, author, rating, body, updated_at FROM directory_reviews WHERE entry_id = :e AND status = 'published' "
         "ORDER BY updated_at DESC LIMIT 50"), {"e": entry_id})).all()
-    items = [{"author": a, "rating": r, "text": b or "", "at": at} for a, r, b, at in rows]
+    answered = await replies(db, [r[0] for r in rows])
+    items = [{"id": i, "author": a, "rating": r, "text": b or "", "at": at, "reply": answered.get(i)} for i, a, r, b, at in rows]
     mine = None
     if user is not None:
         own = (await db.execute(text("SELECT rating, body, status FROM directory_reviews WHERE entry_id = :e AND user_id = :u"),
