@@ -18,6 +18,8 @@ async function setup(page: Page) {
     if (path.endsWith('/directory-reviews/admin')) json = { items: [], pending: 0 };
     if (path.endsWith('/directory-field/nearby')) json = { items: [{ id: 9, entry_name: 'Магнум (OSM)', category: 'Продукты', is_published: false }] };
     if (path.endsWith('/directory-field/places')) json = { id: 10, entry_name: 'Магазин «Берёзка»', is_published: true };
+    if (path.endsWith('/directory-extras/9')) json = { features: ['delivery'], promo: { title: 'Скидка 15% по средам', until: null } };
+    if (path.endsWith('/directory-photos/admin')) json = { items: [], pending: 0 };
     if (path.includes(`/entities/directory_entries/${draft.id}`)) json = { ...draft, is_published: true };
     await r.fulfill({ status: path.endsWith('/directory-field/places') ? 201 : 200, json });
   });
@@ -54,4 +56,18 @@ test('a draft is published in one tap, checked today', async ({ page }) => {
   await expect(page.getByText('Опубликовано: Магнум (OSM)')).toBeVisible();
   const update = writes.find((w) => w.path.includes('/entities/directory_entries/9'))!;
   expect(update.body).toMatchObject({ is_published: true, verified_at: new Date().toLocaleDateString('sv-SE') });
+});
+
+
+test('features and a promotion are set for a place in its edit form', async ({ page }) => {
+  const writes = await setup(page);
+  await page.goto('/admin?tab=directory');
+  await page.getByRole('button', { name: /Изменить|Редактировать/ }).first().click();
+  const box = page.getByRole('group', { name: 'Отметки и акция на карте' });
+  await box.getByLabel('Доставка').check();
+  await box.getByLabel('Акция').fill('Скидка 15% по средам');
+  await box.getByRole('button', { name: 'Сохранить отметки' }).click();
+  await expect(box.getByText('Отметки и акция сохранены')).toBeVisible();
+  const put = writes.find((w) => w.path.endsWith('/directory-extras/9'))!;
+  expect(put.body).toMatchObject({ features: ['delivery'], promo_title: 'Скидка 15% по средам' });
 });

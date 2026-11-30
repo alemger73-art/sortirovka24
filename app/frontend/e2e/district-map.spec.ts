@@ -18,6 +18,7 @@ async function setup(page: Page, items: unknown[] = [pharmacy, cashMachine, noPo
     if (path.endsWith('/modules')) json = { directory: true, inspectors: true, transport: true };
     if (path.includes('/entities/directory_entries')) json = { items, total: items.length };
     if (path.endsWith('/directory-reviews/summary')) json = { items: { 1: { rating: 4.5, count: 2 } } };
+    if (path.endsWith('/directory-extras')) json = { items: { 1: { features: ['delivery', 'kaspi'], promo: { title: '−10% на витамины', until: null } } } };
     if (path.endsWith('/directory-reviews/place/1')) json = REVIEWS;
     if (path.includes('/directory-reviews/place/') && !path.endsWith('/1')) json = { rating: null, count: 0, items: [], mine: null };
     await route.fulfill({ json });
@@ -272,4 +273,25 @@ test('a place saved with the heart shows in «Мои места» after a reload
   await page.goto('/map');
   await page.getByRole('region', { name: 'Мои места' }).getByRole('button', { name: 'Тестовая аптека' }).click();
   await expect(page.getByTestId('dmap-card').getByRole('heading', { name: 'Тестовая аптека' })).toBeVisible();
+});
+
+
+test('filters like a map app: «Акции», «Рейтинг 4+», «Доставка»; the card shows the promotion and features', async ({ page }) => {
+  await setup(page, [pharmacy, cashMachine, nightShop]);
+  await page.goto('/map');
+  await page.getByRole('button', { name: 'Акции' }).click();
+  await expect(page.getByTestId('dmap-row')).toHaveCount(1);
+  await expect(page.getByTestId('dmap-row')).toContainText('−10% на витамины');
+  await page.getByRole('button', { name: 'Акции' }).click();
+  await page.getByRole('button', { name: 'Рейтинг 4+' }).click();
+  await expect(page.getByTestId('dmap-row')).toHaveCount(1);
+  await page.getByRole('button', { name: 'Рейтинг 4+' }).click();
+  await page.getByRole('button', { name: 'Доставка', exact: true }).click();
+  await expect(page.getByTestId('dmap-row')).toHaveCount(1);
+  await expect(page).toHaveURL(/f=delivery/);
+  await page.getByTestId('dmap-row').click();
+  const card = page.getByTestId('dmap-card');
+  await expect(card.getByText(/Акция:.*−10% на витамины/)).toBeVisible();
+  await expect(card.getByRole('listitem').filter({ hasText: 'Kaspi QR' })).toBeVisible();
+  await expect(card.getByRole('link', { name: 'Добавить фото' })).toHaveAttribute('href', /\/account\?redirect=/);
 });

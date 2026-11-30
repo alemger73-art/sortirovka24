@@ -85,3 +85,35 @@ async def of_place(db, entry_id: int) -> list[str]:
     keys = (await db.execute(text("SELECT key FROM directory_photos WHERE entry_id = :e AND status = 'published' ORDER BY created_at DESC LIMIT 20"),
                              {"e": entry_id})).scalars().all()
     return [url_of(k) for k in keys]
+
+
+async def admin_list(db, status: str = "pending") -> list[dict]:
+    """Photos waiting for the owner, as small inline images (the files themselves are public only once published)."""
+    await ensure_tables(db)
+    rows = (await db.execute(text(
+        "SELECT p.key, p.entry_id, d.entry_name, p.author, p.status, p.data, p.created_at FROM directory_photos p "
+        "LEFT JOIN directory_entries d ON d.id = p.entry_id WHERE p.status = :s ORDER BY p.created_at DESC LIMIT 40"), {"s": status})).all()
+    return [{"key": k, "entry_id": e, "place": n or "—", "author": a, "status": st, "image": f"data:image/jpeg;base64,{d}", "at": at}
+            for k, e, n, a, st, d, at in rows]
+
+
+async def set_status(db, key: str, status: str) -> None:
+    await ensure_tables(db)
+    if status not in ("published", "hidden") or not KEY_RE.match(key or ""):
+        raise HTTPException(400, "Можно опубликовать или скрыть")
+    done = await db.execute(text("UPDATE directory_photos SET status = :s WHERE key = :k"), {"s": status, "k": key})
+    if not done.rowcount:
+        raise HTTPException(404, "Фото не найдено")
+    await db.commit()
+
+
+async def pending_count(db) -> int:
+    await ensure_tables(db)
+    return int((await db.execute(text("SELECT COUNT(*) FROM directory_photos WHERE status = 'pending'"))).scalar_one())
+
+
+async def resident_photos_today(db, author: str) -> int:
+    await ensure_tables(db)
+    since = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0).isoformat(timespec="seconds")
+    return int((await db.execute(text("SELECT COUNT(*) FROM directory_photos WHERE author = :a AND created_at >= :s"),
+                                 {"a": author, "s": since})).scalar_one())

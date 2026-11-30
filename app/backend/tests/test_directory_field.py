@@ -82,3 +82,56 @@ async def test_bad_input_and_strangers_are_refused(env):
         assert (await db.execute(select(func.count()).select_from(Directory_entries))).scalar_one() == 1      # nothing half-saved
     assert (await client.post(f'{B}/places', headers=owner, json={**base, 'publish': False})).json()['is_published'] is False
     assert (await client.get('/api/v1/directory-photos/zzz.jpg')).status_code == 404
+
+
+@pytest.fixture
+async def with_resident(env, monkeypatch):
+    from datetime import datetime, timedelta, timezone
+    from core.auth import create_access_token
+    from models.auth import User
+    from models.user_management import UserSession
+    client, owner, maker = env
+    now = datetime.now(timezone.utc)
+    async with maker() as db:
+        db.add_all([User(id='ann', name='Анна Ким', phone='+77000000001', role='user', status='active', is_active=True, bonus_balance=0, phone_verified_at=now),
+                    UserSession(user_id='ann', token_jti='ann-s', is_active=True, expires_at=now + timedelta(hours=1))])
+        await db.commit()
+    notes = []
+
+    async def note(data):
+        notes.append(data)
+    monkeypatch.setattr(directory_field, 'notify_new_directory_photo', note)
+    ann = {'Authorization': 'Bearer ' + create_access_token({'sub': 'ann', 'role': 'user', 'jti': 'ann-s'})}
+    return client, owner, ann, notes
+
+
+@pytest.mark.asyncio
+async def test_a_residents_photo_waits_for_the_owner(with_resident):
+    client, owner, ann, notes = with_resident
+    assert (await client.post('/api/v1/directory-photos/place/7', json={'photo': jpeg()})).status_code == 401
+    r = await client.post('/api/v1/directory-photos/place/7', headers=ann, json={'photo': jpeg()})
+    assert r.status_code == 201 and notes == [{'place': 'Аптека у дома', 'author': 'Анна К.'}]
+    assert (await client.get('/api/v1/directory-photos/place/7')).json()['items'] == []          # not public yet
+    queue = (await client.get('/api/v1/directory-photos/admin', headers=owner)).json()
+    assert queue['pending'] == 1 and queue['items'][0]['image'].startswith('data:image/jpeg;base64,')
+    key = queue['items'][0]['key']
+    assert (await client.post(f'/api/v1/directory-photos/admin/{key}/status', headers=owner, json={'status': 'published'})).status_code == 200
+    assert len((await client.get('/api/v1/directory-photos/place/7')).json()['items']) == 1
+    assert (await client.get('/api/v1/directory-photos/admin', headers=ann)).status_code in (401, 403)
+
+
+@pytest.mark.asyncio
+async def test_features_and_a_running_promotion_reach_the_map(env):
+    from services import directory_extras
+    client, owner, _ = env
+    directory_extras._ready.clear()
+    today = directory_extras.today()
+    r = await client.put('/api/v1/directory-extras/7', headers=owner, json={'features': ['delivery', 'kaspi'], 'promo_title': '  −10% на  витамины ', 'promo_until': today})
+    assert r.status_code == 200 and r.json()['promo']['title'] == '−10% на витамины'
+    data = (await client.get('/api/v1/directory-extras')).json()
+    assert data['items'] == {'7': {'features': ['delivery', 'kaspi'], 'promo': {'title': '−10% на витамины', 'until': today}}}
+    assert data['features']['kaspi'] == 'Kaspi QR'
+    assert (await client.put('/api/v1/directory-extras/7', headers=owner, json={'features': ['spa']})).status_code == 400
+    assert (await client.put('/api/v1/directory-extras/7', headers=owner, json={'promo_title': 'x', 'promo_until': '2020-01-01'})).status_code == 400
+    assert (await client.put('/api/v1/directory-extras/99', headers=owner, json={})).status_code == 404
+    assert (await client.put('/api/v1/directory-extras/7', json={})).status_code == 401

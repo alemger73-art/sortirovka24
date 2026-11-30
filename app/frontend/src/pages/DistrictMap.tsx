@@ -9,7 +9,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { MapContainer, Marker, Polyline, TileLayer, useMap, useMapEvents } from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { Briefcase, ChevronLeft, Clock, Heart, Home, LocateFixed, MapPin, Navigation, Navigation2, Plus, Search, X } from 'lucide-react';
+import { Briefcase, ChevronLeft, Clock, Heart, Home, LocateFixed, MapPin, Navigation, Navigation2, Plus, Search, Star, Tag, X } from 'lucide-react';
 import { toast } from 'sonner';
 import Layout from '@/components/Layout';
 import PlaceCard from '@/components/districtMap/PlaceCard';
@@ -29,6 +29,7 @@ import { distanceText, metersBetween, type Point } from '@/lib/geo';
 import { route as buildRoute, type Mode } from '@/lib/routing';
 import { findAddress, nameOfPoint, type Spot as Address } from '@/lib/geocode';
 import { readFavorites, togglePlace, writeFavorites, type Favorites } from '@/lib/mapFavorites';
+import { extrasApi, type ExtrasMap } from '@/lib/directoryExtras';
 import '@/styles/dir.css';
 import '@/styles/district-map.css';
 
@@ -101,8 +102,10 @@ export default function DistrictMap() {
   const openNow = params.get('open') === '1';
   const nearby = params.get('near') === '1';
   const selectedId = Number(params.get('id')) || 0;
+  const filters = new Set((params.get('f') || '').split(',').filter(Boolean));
   const [places, setPlaces] = useState<Place[]>([]);
   const [stars, setStars] = useState<Record<string, Stars>>({});
+  const [extras, setExtras] = useState<ExtrasMap>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
   const [me, setMe] = useState<Point | null>(null);
@@ -136,6 +139,7 @@ export default function DistrictMap() {
   useEffect(() => {
     void load();
     reviewsApi.summary().then((r) => setStars(r.items || {})).catch(() => { /* the map works without stars */ });
+    extrasApi.all().then((r) => setExtras(r.items || {})).catch(() => { /* and without features */ });
     return () => { generation.current++; };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -149,14 +153,25 @@ export default function DistrictMap() {
   const shown = useMemo(() => {
     const found = places.filter((place) => (!group || groupOf(place.category) === group)
       && (!openNow || openStatus(place.opening_hours)?.open === true)
+      && [...filters].every((f) => passes(place, f))
       && smartMatch([place.entry_name, place.category, place.address, place.description, place.phone].join(' '), query));
     return nearby && me ? [...found].sort((a, b) => metersBetween(me, [a.latitude, a.longitude]) - metersBetween(me, [b.latitude, b.longitude])) : found;
-  }, [places, group, query, openNow, nearby, me]);
+  }, [places, group, query, openNow, nearby, me, params.get('f'), stars, extras]); // eslint-disable-line react-hooks/exhaustive-deps
+  function passes(place: Place, filter: string): boolean {
+    const more = extras[String(place.id)];
+    if (filter === 'rating4') return (stars[String(place.id)]?.rating ?? 0) >= 4;
+    if (filter === 'allday') return openStatus(place.opening_hours)?.allDay === true;
+    if (filter === 'promo') return !!more?.promo;
+    return !!more?.features.includes(filter as never);
+  }
+  const toggleFilter = (f: string) => { const next = new Set(filters); if (next.has(f)) next.delete(f); else next.add(f); set({ f: [...next].join(','), id: '' }); };
+  const FILTERS: [string, string, string][] = [['promo', 'Акции', 'Акциялар'], ['rating4', 'Рейтинг 4+', 'Рейтинг 4+'], ['allday', 'Круглосуточно', 'Тәулік бойы'],
+    ['delivery', 'Доставка', 'Жеткізу'], ['kaspi', 'Kaspi QR', 'Kaspi QR'], ['card', 'Оплата картой', 'Картамен']];
   const rubrics = useMemo(() => ALL_GROUPS
     .map((item) => ({ id: item.id, label: kz ? item.kz : item.ru, count: places.filter((place) => groupOf(place.category) === item.id).length }))
     .filter((item) => item.count), [places, kz]);
   const selected = places.find((place) => place.id === selectedId) || null;
-  const browsing = !query && !group && !openNow && !nearby;
+  const browsing = !query && !group && !openNow && !nearby && !filters.size;
 
   useEffect(() => {
     if (selected) { setFlyTarget([selected.latitude, selected.longitude]); setSheet((s) => (s === 'peek' ? 'half' : s)); }
@@ -278,6 +293,7 @@ export default function DistrictMap() {
                 <button type="button" data-testid="dmap-row" aria-pressed={place.id === selectedId} onClick={() => set({ id: String(place.id) })}>
                   <span className="dmap-row-top"><b>{place.entry_name}</b>{meters != null && <em>{distanceText(meters, kz)}</em>}</span>
                   <StarsLine stars={stars[String(place.id)]} kz={kz} />
+                  {extras[String(place.id)]?.promo && <span className="dmap-row-promo"><Tag size={12} aria-hidden="true" /> {extras[String(place.id)]!.promo!.title}</span>}
                   <span>{[groupLabel(groupOf(place.category)), place.address].filter(Boolean).join(' · ')}</span>
                   {status && <i className={status.open ? 'dmap-status--open' : ''}>{status.open ? (status.allDay ? say('Круглосуточно', 'Тәулік бойы') : say(`Открыто до ${status.closesAt}`, `${status.closesAt} дейін ашық`)) : say('Закрыто', 'Жабық')}</i>}
                 </button>
@@ -306,6 +322,7 @@ export default function DistrictMap() {
           <div className="dmap-chips" role="group" aria-label={say('Фильтры и разделы', 'Сүзгілер мен бөлімдер')}>
             <button type="button" aria-pressed={openNow} onClick={() => set({ open: openNow ? '' : '1' })}><Clock size={14} aria-hidden="true" />{say('Открыто сейчас', 'Қазір ашық')}</button>
             <button type="button" aria-pressed={nearby} onClick={toggleNearby}><Navigation2 size={14} aria-hidden="true" />{say('Рядом', 'Жақын')}</button>
+            {FILTERS.map(([f, ru, kk]) => <button key={f} type="button" aria-pressed={filters.has(f)} onClick={() => toggleFilter(f)}>{f === 'promo' ? <Tag size={14} aria-hidden="true" /> : f === 'rating4' ? <Star size={14} aria-hidden="true" /> : null}{kz ? kk : ru}</button>)}
             {rubrics.length > 1 && <>
               <button type="button" aria-pressed={!group} onClick={() => set({ g: '' })}>{say('Все', 'Барлығы')}</button>
               {rubrics.map((item) => <button key={item.id} type="button" aria-pressed={group === item.id} onClick={() => set({ g: group === item.id ? '' : item.id, id: '' })}>{item.label}</button>)}
@@ -351,7 +368,7 @@ export default function DistrictMap() {
             ) : selected ? (
               <PlaceCard place={selected} groupLabel={groupLabel(groupOf(selected.category))} kz={kz} onClose={() => set({ id: '' })}
                 stars={stars[String(selected.id)]} meters={distance(selected)} onRoute={() => openPlanner(selected)}
-                saved={favorites.places.includes(selected.id)} onSave={() => setFavorites((f) => togglePlace(f, selected.id))} />
+                saved={favorites.places.includes(selected.id)} onSave={() => setFavorites((f) => togglePlace(f, selected.id))} extras={extras[String(selected.id)]} />
             ) : (
               <>
                 <h1>{say('Карта Сортировки', 'Сортировка картасы')}</h1>

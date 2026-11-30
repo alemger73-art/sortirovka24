@@ -884,3 +884,15 @@ async def notify_new_directory_review(data: dict) -> bool:
         "⏳ Опубликуйте или скройте: админка → Справочник → «Отзывы»"
     )
     return await send_telegram_message(text, category=CATEGORY_BUSINESS)
+
+
+async def notify_new_directory_photo(data: dict) -> bool:
+    """A resident sent a photo of a place on the district map; it waits for the owner."""
+    text = (
+        "📷 <b>Новое фото на карте Сортировки</b>\n\n"
+        f"<b>Место:</b> {_escape_html(data.get('place') or '—')}\n"
+        f"<b>Автор:</b> {_escape_html(data.get('author') or '—')}\n"
+        f"<b>Дата:</b> {_format_date()}\n\n"
+        "⏳ Опубликуйте или скройте: админка → Справочник → «Фото на проверке»"
+    )
+    return await send_telegram_message(text, category=CATEGORY_BUSINESS)

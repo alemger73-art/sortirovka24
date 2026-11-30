@@ -10,11 +10,11 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { apiUrl } from '@/lib/config';
 import { nameOfPoint } from '@/lib/geocode';
+import { shrinkPhoto } from '@/lib/imageShrink';
 import type { Point } from '@/lib/geo';
 import { PLACE_CATEGORIES } from '@/components/districtMap/placeCategories';
 import { DISTRICT_CENTER, TILE_ATTRIBUTION, TILE_URL, youAreHereIcon } from '@/components/districtMap/markers';
 
-const MAX_SIDE = 1600;
 interface Near { id: number; entry_name: string; category: string; is_published: boolean }
 
 function token() { try { return localStorage.getItem('_sp924_token') || localStorage.getItem('token') || ''; } catch { return ''; } }
@@ -26,16 +26,6 @@ async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
     throw new Error(msg);
   }
   return r.json() as Promise<T>;
-}
-
-/** A phone photo shrunk to 1600 px JPEG — small enough to send from the street. */
-async function shrink(file: File): Promise<string> {
-  const bitmap = await createImageBitmap(file);
-  const scale = Math.min(1, MAX_SIDE / Math.max(bitmap.width, bitmap.height));
-  const canvas = document.createElement('canvas');
-  canvas.width = Math.round(bitmap.width * scale); canvas.height = Math.round(bitmap.height * scale);
-  canvas.getContext('2d')!.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-  return canvas.toDataURL('image/jpeg', 0.82);
 }
 
 function Follow({ point }: { point: Point | null }) {
@@ -78,7 +68,7 @@ export default function FieldRound({ onClose }: { onClose: () => void }) {
   const set = (key: keyof typeof form, value: string | boolean) => setForm((f) => ({ ...f, [key]: value }));
   async function takePhoto(file?: File) {
     if (!file) return;
-    try { setPhoto(await shrink(file)); } catch { setError('Фото не открылось — сделайте ещё раз'); }
+    try { setPhoto(await shrinkPhoto(file)); } catch { setError('Фото не открылось — сделайте ещё раз'); }
   }
   async function save() {
     if (!point) return setError('Ждём GPS — подойдите к двери и подождите пару секунд');

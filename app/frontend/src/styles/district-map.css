@@ -201,3 +201,20 @@
 .dmap-spot h2 svg { flex-shrink: 0; margin-top: 3px; color: #dc2626; }
 .dmap-nearby { border-top: 1px solid var(--line); padding-top: 12px; }
 .dmap-end-pin--spot { background: #dc2626; }
+
+/* фото, акции, отметки */
+.dmap-photos { margin: 0 0 12px; }
+.dmap-photo-row { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; }
+.dmap-photo-row > * { flex-shrink: 0; width: 132px; height: 96px; padding: 0; border: 0; border-radius: 12px; overflow: hidden; background: var(--soft); cursor: pointer; }
+.dmap-photo-row img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.dmap-photo-add { display: flex !important; flex-direction: column; align-items: center; justify-content: center; gap: 4px; color: var(--accent) !important; font-size: 12px; font-weight: 700; text-decoration: none; border: 1px dashed var(--accent) !important; }
+.dmap-lightbox { position: fixed; inset: 0; z-index: 3000; display: grid; place-items: center; background: #000000e6; }
+.dmap-lightbox img { max-width: 96vw; max-height: 86vh; border-radius: 10px; }
+.dmap-lightbox .dmap-icon { position: absolute; top: 14px; right: 14px; }
+.dmap-promo { display: flex; align-items: flex-start; gap: 8px; margin: 10px 0 0; padding: 10px 12px; border-radius: 12px; background: #fff3e0; color: #9a3412; font-size: 14px; }
+.dark .dmap-promo { background: #3a2410; color: #fdba74; }
+.dmap-promo svg { flex-shrink: 0; margin-top: 2px; }
+.dmap-features { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 0; padding: 0; list-style: none; }
+.dmap-features li { padding: 4px 10px; border-radius: 14px; background: var(--soft); font-size: 12px; font-weight: 650; }
+.dmap-results .dmap-row-promo { display: inline-flex; align-items: center; gap: 4px; width: fit-content; padding: 2px 8px; border-radius: 10px; background: #fff3e0; color: #9a3412 !important; font-size: 12px; font-weight: 700; }
+.dark .dmap-results .dmap-row-promo { background: #3a2410; color: #fdba74 !important; }

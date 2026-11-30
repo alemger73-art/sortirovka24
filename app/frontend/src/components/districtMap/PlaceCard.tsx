@@ -7,21 +7,23 @@ import { distanceText } from '@/lib/geo';
 import type { Stars } from '@/lib/directoryReviews';
 import StarsLine from './StarsLine';
 import ReviewsBlock from './ReviewsBlock';
+import PhotoStrip from './PhotoStrip';
+import { FEATURE_LABELS, type Extras } from '@/lib/directoryExtras';
+import { Tag } from 'lucide-react';
 
 interface Props {
   place: DirectoryEntry & { latitude: number; longitude: number };
   groupLabel: string; kz: boolean; onClose: () => void;
   stars?: Stars | null; meters?: number | null;
-  onRoute: () => void; saved: boolean; onSave: () => void;
+  onRoute: () => void; saved: boolean; onSave: () => void; extras?: Extras;
 }
 
 /** The organisation card: who, is it open, how far — then call, route, WhatsApp, share; reviews below. */
-export default function PlaceCard({ place, groupLabel, kz, onClose, stars, meters, onRoute, saved, onSave }: Props) {
+export default function PlaceCard({ place, groupLabel, kz, onClose, stars, meters, onRoute, saved, onSave, extras }: Props) {
   const say = (ru: string, kk: string) => (kz ? kk : ru);
   const phone = phoneLink(place.phone);
   const whatsapp = whatsappLink(place.whatsapp);
   const site = httpsLink(place.website);
-  const photo = httpsLink(place.photo_url);
   const status = openStatus(place.opening_hours);
   const statusText = !status ? ''
     : !status.open ? say('Закрыто', 'Жабық')
@@ -42,7 +44,6 @@ export default function PlaceCard({ place, groupLabel, kz, onClose, stars, meter
         <button type="button" className="dmap-icon" onClick={onClose} aria-label={say('К списку', 'Тізімге')}><ArrowLeft size={18} /></button>
         <button type="button" className="dmap-icon" onClick={onClose} aria-label={say('Закрыть', 'Жабу')}><X size={18} /></button>
       </div>
-      {photo && <img className="dmap-card-photo" src={photo} alt="" loading="lazy" referrerPolicy="no-referrer" onError={(event) => { event.currentTarget.style.display = 'none'; }} />}
       <h2>{place.entry_name}</h2>
       <p className="dmap-card-sub">{groupLabel}</p>
       <div className="dmap-card-facts">
@@ -51,6 +52,8 @@ export default function PlaceCard({ place, groupLabel, kz, onClose, stars, meter
         {meters != null && <span className="dmap-dist">{distanceText(meters, kz)}</span>}
       </div>
 
+      {extras?.promo && <p className="dmap-promo"><Tag size={16} aria-hidden="true" /><span><b>{say('Акция', 'Акция')}:</b> {extras.promo.title}{extras.promo.until && <small> · {say('до', 'дейін')} {new Date(`${extras.promo.until}T00:00:00`).toLocaleDateString(kz ? 'kk-KZ' : 'ru-RU', { day: 'numeric', month: 'long' })}</small>}</span></p>}
+      {!!extras?.features.length && <ul className="dmap-features">{extras.features.map((f) => <li key={f}>{kz ? FEATURE_LABELS[f].kz : FEATURE_LABELS[f].ru}</li>)}</ul>}
       <div className="dmap-actions">
         {phone && <a className="dmap-primary" href={phone}><Phone size={18} aria-hidden="true" />{say('Позвонить', 'Қоңырау шалу')}</a>}
         <button type="button" onClick={onRoute}><Navigation size={18} aria-hidden="true" />{say('Маршрут', 'Бағыт')}</button>
@@ -59,6 +62,7 @@ export default function PlaceCard({ place, groupLabel, kz, onClose, stars, meter
         <button type="button" onClick={() => void share()}><Share2 size={18} aria-hidden="true" />{say('Поделиться', 'Бөлісу')}</button>
       </div>
 
+      <PhotoStrip placeId={place.id} mainPhoto={place.photo_url} kz={kz} />
       <div className="dmap-info">
         {place.address && <p className="dmap-line"><MapPin size={16} aria-hidden="true" />{place.address}</p>}
         {place.opening_hours && <p className="dmap-line"><Clock size={16} aria-hidden="true" />{place.opening_hours}</p>}
