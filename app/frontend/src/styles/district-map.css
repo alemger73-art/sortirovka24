@@ -85,6 +85,19 @@
 .dmap-about { margin: 4px 0 8px; color: var(--muted); font-size: 14px; line-height: 1.5; }
 .dmap-report { display: inline-block; margin-top: 12px; color: var(--muted); font-size: 12px; }
 
+.dmap-actions button[aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 16%, var(--soft)); }
+/* route */
+.dmap-route { display: grid; gap: 8px; margin: 0 0 14px; padding: 12px; border-radius: 14px; background: var(--soft); }
+.dmap-route-modes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.dmap-route-modes button { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 0 8px; padding: 10px 12px; border: 2px solid transparent; border-radius: 12px; background: var(--surface); color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.dmap-route-modes button svg { grid-row: span 2; color: var(--accent); }
+.dmap-route-modes button b { font-size: 18px; font-weight: 800; }
+.dmap-route-modes button small { color: var(--muted); font-size: 12px; }
+.dmap-route-modes button[aria-pressed="true"] { border-color: var(--accent); }
+.dmap-route-modes button:disabled { opacity: .5; cursor: default; }
+.dmap-route-out { color: var(--accent); font-size: 14px; font-weight: 700; text-decoration: none; }
+.dmap-credit { color: var(--muted); font-size: 11px; }
+
 /* reviews */
 .dmap-reviews { border-top: 1px solid var(--line); margin-top: 10px; padding-top: 12px; display: grid; gap: 10px; }
 .dmap-reviews h3 { margin: 0; font-size: 17px; font-weight: 800; }

@@ -127,7 +127,6 @@ test('like a map app: sections as tiles, stars in the list, route and reviews in
   await expect(page).toHaveURL(/g=health/);
   await row.click();
   const card = page.getByTestId('dmap-card');
-  await expect(card.getByRole('link', { name: 'Маршрут' })).toHaveAttribute('href', /2gis\.kz\/karaganda\/directions\/points\/%7C73\.2137%2C49\.9774/);
   await expect(card.getByRole('button', { name: 'Поделиться' })).toBeVisible();
   await expect(card.getByText('Вежливые фармацевты')).toBeVisible();
   await expect(card.getByRole('heading', { name: /Отзывы · 2/ })).toBeVisible();
@@ -172,4 +171,34 @@ test('a signed-in resident leaves a review; it waits for moderation', async ({ p
   await card.getByRole('button', { name: 'Отправить' }).click();
   await expect(card.getByText(/Ваш отзыв на проверке/)).toBeVisible();
   expect(sent).toEqual([{ rating: 4, text: 'Быстро и вежливо' }]);
+});
+
+
+test('«Маршрут» draws the way from the resident on our map: on foot and by car, with time and distance', async ({ page, context }, info) => {
+  await context.grantPermissions(['geolocation']);
+  await context.setGeolocation({ latitude: 49.979, longitude: 73.2161 });
+  await setup(page, [pharmacy]);
+  const asked: string[] = [];
+  await page.route('https://routing.openstreetmap.de/**', async (route) => {
+    const url = route.request().url(); asked.push(url);
+    const foot = url.includes('/routed-foot/');
+    await route.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: { code: 'Ok', routes: [{ distance: foot ? 420 : 900, duration: foot ? 330 : 120,
+      geometry: { coordinates: [[73.2161, 49.979], [73.215, 49.9785], [73.2137, 49.9774]] } }] } });
+  });
+  await page.goto('/map?id=1');
+  const card = page.getByTestId('dmap-card');
+  await card.getByRole('button', { name: 'Маршрут' }).click();
+  const panel = page.getByTestId('dmap-route');
+  await expect(panel.getByRole('button', { name: /6 мин.*Пешком · 420 м/ })).toHaveAttribute('aria-pressed', 'true');
+  await expect(panel.getByRole('button', { name: /2 мин.*На машине · 900 м/ })).toBeVisible();
+  await expect(page.locator('.leaflet-overlay-pane path')).toHaveCount(1);
+  expect(asked.some((u) => u.includes('/routed-foot/route/v1/driving/73.2161,49.979;73.2137,49.9774'))).toBe(true);
+  await panel.getByRole('button', { name: /На машине/ }).click();
+  await expect(panel.getByRole('button', { name: /На машине/ })).toHaveAttribute('aria-pressed', 'true');
+  await expect(panel.getByRole('link', { name: 'Вести по маршруту в 2ГИС' })).toHaveAttribute('href', /2gis\.kz\/karaganda\/directions\/points\/%7C73\.2137%2C49\.9774/);
+  await page.waitForTimeout(900);
+  await page.screenshot({ path: info.outputPath('district-map-route.png') });
+  await card.getByRole('button', { name: 'Маршрут' }).click();
+  await expect(page.getByTestId('dmap-route')).toHaveCount(0);
+  await expect(page.locator('.leaflet-overlay-pane path')).toHaveCount(0);
 });

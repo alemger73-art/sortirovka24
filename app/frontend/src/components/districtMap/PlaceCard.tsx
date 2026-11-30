@@ -1,9 +1,10 @@
 import { Link } from 'react-router-dom';
-import { ArrowLeft, Clock, Globe, MapPin, MessageCircle, Navigation, Phone, Share2, X } from 'lucide-react';
+import { ArrowLeft, Car, Clock, Footprints, Globe, MapPin, MessageCircle, Navigation, Phone, Share2, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { httpsLink, phoneLink, whatsappLink, type DirectoryEntry } from '@/lib/directoryContent';
 import { openStatus } from '@/lib/openingHours';
 import { distanceText, routeLink } from '@/lib/geo';
+import { ROUTING_CREDIT, durationText, type Leg, type Mode } from '@/lib/routing';
 import type { Stars } from '@/lib/directoryReviews';
 import StarsLine from './StarsLine';
 import ReviewsBlock from './ReviewsBlock';
@@ -12,10 +13,12 @@ interface Props {
   place: DirectoryEntry & { latitude: number; longitude: number };
   groupLabel: string; kz: boolean; onClose: () => void;
   stars?: Stars | null; meters?: number | null;
+  route?: RouteState | null; onRoute: () => void; onMode: (mode: Mode) => void;
 }
+export interface RouteState { mode: Mode; foot?: Leg; car?: Leg; loading: boolean; error: boolean }
 
 /** The organisation card: who, is it open, how far — then call, route, WhatsApp, share; reviews below. */
-export default function PlaceCard({ place, groupLabel, kz, onClose, stars, meters }: Props) {
+export default function PlaceCard({ place, groupLabel, kz, onClose, stars, meters, route, onRoute, onMode }: Props) {
   const say = (ru: string, kk: string) => (kz ? kk : ru);
   const phone = phoneLink(place.phone);
   const whatsapp = whatsappLink(place.whatsapp);
@@ -52,10 +55,31 @@ export default function PlaceCard({ place, groupLabel, kz, onClose, stars, meter
 
       <div className="dmap-actions">
         {phone && <a className="dmap-primary" href={phone}><Phone size={18} aria-hidden="true" />{say('Позвонить', 'Қоңырау шалу')}</a>}
-        <a href={routeLink([place.latitude, place.longitude])} target="_blank" rel="noopener noreferrer"><Navigation size={18} aria-hidden="true" />{say('Маршрут', 'Бағыт')}</a>
+        <button type="button" aria-pressed={!!route} onClick={onRoute}><Navigation size={18} aria-hidden="true" />{say('Маршрут', 'Бағыт')}</button>
         {whatsapp && <a href={whatsapp} target="_blank" rel="noopener noreferrer"><MessageCircle size={18} aria-hidden="true" />WhatsApp</a>}
         <button type="button" onClick={() => void share()}><Share2 size={18} aria-hidden="true" />{say('Поделиться', 'Бөлісу')}</button>
       </div>
+
+      {route && (
+        <section className="dmap-route" aria-label={say('Маршрут', 'Бағыт')} data-testid="dmap-route">
+          {route.loading ? <p className="dmap-muted">{say('Строим маршрут от вас…', 'Сізден бағыт құрылуда…')}</p>
+            : route.error ? <p className="dmap-error" role="alert">{say('Маршрут не построился. Откройте в 2ГИС — там тоже покажет.', 'Бағыт құрылмады. 2ГИС-те ашыңыз.')}</p>
+              : (
+                <div className="dmap-route-modes">
+                  {([['foot', Footprints, say('Пешком', 'Жаяу')], ['car', Car, say('На машине', 'Көлікпен')]] as const).map(([mode, Icon, label]) => {
+                    const leg = route[mode];
+                    return (
+                      <button key={mode} type="button" aria-pressed={route.mode === mode} disabled={!leg} onClick={() => onMode(mode)}>
+                        <Icon size={18} aria-hidden="true" /><b>{leg ? durationText(leg.seconds, kz) : '—'}</b><small>{label}{leg ? ` · ${distanceText(leg.meters, kz)}` : ''}</small>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+          <a className="dmap-route-out" href={routeLink([place.latitude, place.longitude])} target="_blank" rel="noopener noreferrer">{say('Вести по маршруту в 2ГИС', '2ГИС-те бағыт бойынша жүру')}</a>
+          <small className="dmap-credit">{ROUTING_CREDIT}</small>
+        </section>
+      )}
 
       <div className="dmap-info">
         {place.address && <p className="dmap-line"><MapPin size={16} aria-hidden="true" />{place.address}</p>}
