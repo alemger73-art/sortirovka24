@@ -180,8 +180,40 @@ test('a signed-in resident leaves a review; it waits for moderation', async ({ p
 
 const ROUTE = (url: string) => {
   const foot = url.includes('/routed-foot/');
-  return { code: 'Ok', routes: [{ distance: foot ? 420 : 900, duration: foot ? 330 : 120, geometry: { coordinates: [[73.2161, 49.979], [73.215, 49.9785], [73.2137, 49.9774]] } }] };
+  const line = [[73.2161, 49.979], [73.215, 49.9785], [73.2137, 49.9774]];
+  // the navigator asks with steps=true: the turns, with street names, as OSRM gives them
+  const legs = [{ steps: [
+    { name: 'Серова улица', distance: 94, maneuver: { type: 'depart', location: line[0] } },
+    { name: 'Мануильского улица', distance: 150, maneuver: { type: 'turn', modifier: 'right', location: line[1] } },
+    { name: 'Мануильского улица', distance: 0, maneuver: { type: 'arrive', location: line[2] } },
+  ] }];
+  return { code: 'Ok', routes: [{ distance: foot ? 420 : 900, duration: foot ? 330 : 120, geometry: { coordinates: line }, ...(url.includes('steps=true') ? { legs } : {}) }] };
 };
+/** A tap on an empty spot of the map — never on a pin or a button floating over it. */
+/** Taps a spot of the bare map — no pin, control or sheet over it — once the map has stopped moving. */
+async function tapEmpty(page: Page) {
+  const handle = page.getByRole('button', { name: 'Развернуть или свернуть список' });
+  if (await page.locator('.dmap--full').count() && await handle.isVisible()) {   // on a phone the list covers the map: pull it down first, as a thumb would
+    await handle.press('Enter');
+    await expect(page.locator('.dmap--full')).toHaveCount(0);
+  }
+  await expect.poll(() => page.locator('.leaflet-container').getAttribute('data-zoom')).not.toBeNull();
+  let before = '';
+  await expect.poll(async () => { const now = await page.locator('.dmap-pin').evaluateAll((els) => JSON.stringify(els.map((e) => e.getBoundingClientRect().toJSON()))); const still = now === before; before = now; return still; }, { intervals: [300] }).toBe(true);
+  const spot = await page.evaluate(() => {
+    const map = document.querySelector('.leaflet-container')!.getBoundingClientRect();
+    const bare = (x: number, y: number) => { const el = document.elementFromPoint(x, y); return !!el?.closest('.leaflet-container') && !el.closest('.leaflet-marker-icon, .leaflet-control, .leaflet-interactive, button, a, input'); };
+    for (let y = map.top + 60; y < map.bottom - 40; y += 16) {
+      for (let x = map.left + 30; x < map.right - 30; x += 16) {
+        if ([[0, 0], [-28, 0], [28, 0], [0, -28], [0, 28]].every(([dx, dy]) => bare(x + dx, y + dy))) return { x, y };
+      }
+    }
+    return null;
+  });
+  if (!spot) throw new Error('no bare spot on the map');
+  await page.mouse.click(spot.x, spot.y);
+}
+
 async function routing(page: Page, asked: string[] = []) {
   await page.route('https://routing.openstreetmap.de/**', async (route) => { asked.push(route.request().url()); await route.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: ROUTE(route.request().url()) }); });
   await page.route('https://photon.komoot.io/**', async (route) => {
@@ -238,8 +270,7 @@ test('«Маршрут» from address to address: typed address, a place of the 
   // «Указать на карте»: the next tap on the map becomes the point, named by its address
   await planner.getByRole('button', { name: /Очистить «Куда»/ }).click();
   await planner.getByRole('option', { name: 'Указать на карте' }).click();
-  const box = await page.locator('.leaflet-container').boundingBox();
-  await page.mouse.click(box!.x + box!.width / 2, box!.y + 140);
+  await tapEmpty(page);
   await expect(page.getByTestId('dmap-planner').getByRole('button', { name: /Куда: улица Жекибаева, 129/ })).toBeVisible();
   await expect(page.getByTestId('dmap-planner').getByRole('button', { name: /Пешком/ })).toBeVisible();
 });
@@ -263,8 +294,7 @@ test('one search for places and addresses; a tap on the map asks «что зде
   await page.getByRole('textbox', { name: 'Поиск по карте' }).fill('');
   // home is remembered on this phone: «Домой» builds the route in one tap
   await expect(page.getByRole('button', { name: 'Домой' })).toBeVisible();
-  const box = await page.locator('.leaflet-container').boundingBox();
-  await page.mouse.click(box!.x + box!.width / 2, box!.y + 140);
+  await tapEmpty(page);
   await expect(page.getByTestId('dmap-spot').getByRole('heading', { name: /улица Жекибаева, 129/ })).toBeVisible();
   await page.screenshot({ path: info.outputPath('district-map-spot.png') });
 });
@@ -412,4 +442,79 @@ test('on a wide screen a long list scrolls in its column and the map keeps the h
   const map = (await page.locator('.dmap-map').boundingBox())!;
   expect(map.y + map.height).toBeLessThanOrEqual(900);
   await expect(page.locator('.dmap-pin').first()).toBeInViewport();
+});
+
+test('«Поехали»: the navigator follows the phone, shows and says the turns, the speed, a camera, rebuilds the route and says «Вы приехали»', async ({ page, context }, info) => {
+  test.setTimeout(60000);
+  await context.grantPermissions(['geolocation']);
+  await context.setGeolocation({ latitude: 49.979, longitude: 73.2161 });
+  await page.addInitScript(() => {
+    const w = window as unknown as { __said: string[] };
+    w.__said = [];
+    Object.defineProperty(window, 'speechSynthesis', { configurable: true, value: { speak: (u: { text: string }) => w.__said.push(u.text), cancel: () => undefined, getVoices: () => [] } });
+    (window as unknown as { SpeechSynthesisUtterance: unknown }).SpeechSynthesisUtterance = function (this: { text: string }, text: string) { this.text = text; };
+  });
+  await setup(page, [pharmacy]);
+  await page.route('**/api/v1/nav-cameras', (route) => route.fulfill({ json: { items: [{ id: 9, latitude: 49.978, longitude: 73.2143, max_speed: 40 }] } }));
+  const asked = await routing(page);
+  const said = () => page.evaluate(() => (window as unknown as { __said: string[] }).__said.join(' | '));
+  const move = async (latitude: number, longitude: number) => { await context.setGeolocation({ latitude, longitude }); await page.waitForTimeout(1100); };
+
+  await page.goto('/map?id=1');
+  await page.getByTestId('dmap-card').getByRole('button', { name: 'Маршрут' }).click();
+  const planner = page.getByTestId('dmap-planner');
+  await planner.getByRole('button', { name: /На машине/ }).click();
+  await planner.getByRole('button', { name: 'Поехали' }).click();
+
+  const nav = page.getByTestId('dmap-nav');
+  await expect(nav).toBeVisible();
+  await expect(page.getByRole('textbox', { name: 'Поиск по карте' })).toBeHidden();          // only the road and the next turn while driving
+  await move(49.9790, 73.2161);
+  await expect(nav.getByText('Поверните направо, Мануильского улица')).toBeVisible();
+  await expect.poll(said).toMatch(/Маршрут построен\. Через \d+ метров поверните направо, Мануильского улица/);
+  expect((await said()).match(/поверните направо/g)).toHaveLength(1);   // said once, not again at the next fix
+  await expect.poll(said).toMatch(/Камера через \d+ метров, ограничение 40/);
+  await expect(nav.getByRole('alert')).toContainText('Камера через');
+  expect(asked.some((u) => u.includes('/routed-car/') && u.includes('steps=true'))).toBe(true);
+
+  await move(49.97852, 73.21505);   // right at the turn — and 90 m in a second: far too fast
+  await expect.poll(said).toMatch(/\| Поверните направо, Мануильского улица/);
+  await expect.poll(said).toMatch(/Превышение скорости/);
+  await expect(nav.locator('.dmap-nav-speed--over')).toBeVisible();
+  await page.screenshot({ path: info.outputPath('navigator.png') });
+
+  const before = asked.filter((u) => u.includes('steps=true')).length;
+  await page.waitForTimeout(7000);                                    // a fresh route is not asked again within a few seconds
+  await move(49.9850, 73.2050); await move(49.9851, 73.2051);       // left the route: two fixes far off it
+  await expect.poll(() => asked.filter((u) => u.includes('steps=true')).length).toBeGreaterThan(before);
+  await expect.poll(said).toMatch(/Маршрут перестроен/);
+
+  await move(49.9774, 73.2137);
+  await expect(nav.getByText('Вы приехали')).toBeVisible();
+  await expect.poll(said).toMatch(/Вы приехали$/);
+  await nav.getByRole('button', { name: 'Готово' }).click();
+  await expect(nav).toHaveCount(0);
+  await expect(page.getByRole('textbox', { name: 'Поиск по карте' })).toBeVisible();
+});
+
+test('the admin marks a speed camera from «Что здесь»; a resident does not see the button', async ({ page }) => {
+  await setup(page, [pharmacy]);
+  await routing(page);
+  const sent: unknown[] = [];
+  await page.route('**/api/v1/nav-cameras', async (route) => {
+    if (route.request().method() === 'POST') { sent.push(route.request().postDataJSON()); await route.fulfill({ status: 201, json: { id: 7 } }); }
+    else await route.fulfill({ json: { items: [] } });
+  });
+  await page.goto('/map');
+  const tap = () => tapEmpty(page);
+  await tap();
+  await expect(page.getByTestId('dmap-spot')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Камера здесь' })).toHaveCount(0);   // residents don't mark cameras
+  await page.evaluate(() => localStorage.setItem('_sp924_token', 'admin-token'));
+  await page.reload();
+  await tap();
+  await page.getByLabel('Ограничение').selectOption('40');
+  await page.getByRole('button', { name: 'Камера здесь' }).click();
+  await expect(page.getByText('Камера здесь отмечена')).toBeVisible();
+  expect(sent[0]).toMatchObject({ max_speed: 40 });
 });

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowUpDown, Car, Footprints, LocateFixed, MapPin, MousePointerClick, X } from 'lucide-react';
+import { ArrowUpDown, Car, Footprints, LocateFixed, MapPin, MousePointerClick, Navigation, X } from 'lucide-react';
 import { findAddress, type Spot } from '@/lib/geocode';
 import { distanceText, routeLink, type Point } from '@/lib/geo';
 import { ROUTING_CREDIT, durationText, type Leg, type Mode } from '@/lib/routing';
@@ -87,10 +87,11 @@ interface Props {
   places: PlaceLike[]; near: Point | null; saved: End[];
   onSet: (which: Which, end: End | null) => void; onMine: (which: Which) => void; onPick: (which: Which | null) => void;
   onSwap: () => void; onMode: (mode: Mode) => void; onClose: () => void;
+  onGo: () => void;   // «Поехали»: the navigator takes over
 }
 
 /** «Маршрут» from any address to any address, on foot or by car, drawn on the district map. */
-export default function RoutePlanner({ from, to, trip, mode, picking, kz, places, near, saved, onSet, onMine, onPick, onSwap, onMode, onClose }: Props) {
+export default function RoutePlanner({ from, to, trip, mode, picking, kz, places, near, saved, onSet, onMine, onPick, onSwap, onMode, onClose, onGo }: Props) {
   const say = (ru: string, kk: string) => (kz ? kk : ru);
   const field = (which: Which) => (
     <EndField which={which} end={which === 'from' ? from : to} kz={kz} places={places} near={near} saved={saved} picking={picking === which}
@@ -121,6 +122,9 @@ export default function RoutePlanner({ from, to, trip, mode, picking, kz, places
                   })}
                 </div>
               )}
+          {trip && !trip.loading && trip[mode] && (
+            <button type="button" className="dmap-go" onClick={onGo}><Navigation size={20} aria-hidden="true" />{say('Поехали', 'Жүрдік')}</button>
+          )}
           <a className="dmap-route-out" href={routeLink(to.point, from.mine ? null : from.point)} target="_blank" rel="noopener noreferrer">{say('Открыть этот маршрут в 2ГИС', 'Бұл бағытты 2ГИС-те ашу')}</a>
           <small className="dmap-credit">{ROUTING_CREDIT}</small>
         </div>

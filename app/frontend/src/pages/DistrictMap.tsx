@@ -14,6 +14,7 @@ import { toast } from 'sonner';
 import Layout from '@/components/Layout';
 import PlaceCard from '@/components/districtMap/PlaceCard';
 import RoutePlanner, { type End, type Trip } from '@/components/districtMap/RoutePlanner';
+import Navigator from '@/components/districtMap/Navigator';
 import SpotCard, { type Spot } from '@/components/districtMap/SpotCard';
 import RubricGrid from '@/components/districtMap/RubricGrid';
 import StarsLine from '@/components/districtMap/StarsLine';
@@ -174,6 +175,7 @@ export default function DistrictMap() {
   const [planning, setPlanning] = useState(false);
   const [ends, setEnds] = useState<{ from: End | null; to: End | null }>({ from: null, to: null });
   const [picking, setPicking] = useState<'from' | 'to' | null>(null);
+  const [driving, setDriving] = useState<{ to: End; mode: Mode } | null>(null);   // the navigator is on
   const [mode, setMode] = useState<Mode>('foot');
   const [trip, setTrip] = useState<Trip | null>(null);
   const [spot, setSpot] = useState<Spot | null>(null);
@@ -370,7 +372,7 @@ export default function DistrictMap() {
 
   return (
     <Layout hideFooter>
-      <div className={`dir dmap dmap--${sheet}${selected ? ' dmap--card' : ''}${picking ? ' dmap--picking' : ''}`} ref={shell}>
+      <div className={`dir dmap dmap--${sheet}${selected ? ' dmap--card' : ''}${picking ? ' dmap--picking' : ''}${driving ? ' dmap--driving' : ''}`} ref={shell}>
         <div className="dmap-search-bar">
           <div className="dmap-search-row">
             <Link to="/directory" className="dmap-icon" aria-label={say('Справочник', 'Анықтамалық')}><ChevronLeft size={20} /></Link>
@@ -403,6 +405,7 @@ export default function DistrictMap() {
               skip={!!selectedId || !!params.get('q') || !!params.get('g')} />
             <FlyTo target={flyTarget} />
             <FitRoute line={tripLine} />
+            {driving && <Navigator to={driving.to} mode={driving.mode} kz={kz} onExit={() => setDriving(null)} />}
             {tripLine && <Polyline positions={tripLine} pathOptions={{ color: mode === 'car' ? '#3864ed' : '#0f9d58', weight: 6, opacity: 0.85, dashArray: mode === 'foot' ? '2 10' : undefined, lineCap: 'round' }} />}
             <TapOnMap onPick={(point) => void tapMap(point)} />
             <ZoomButtons kz={kz} />
@@ -414,7 +417,7 @@ export default function DistrictMap() {
               <Marker key={place.id} position={[place.latitude, place.longitude]} icon={placeIcon(groupOf(place.category), place.id === selectedId, zoom < GLYPH_ZOOM)} zIndexOffset={place.id === selectedId ? 1000 : 0}
                 title={place.entry_name} alt={place.entry_name} eventHandlers={{ click: () => set({ id: String(place.id) }) }} />
             ))}
-            {me && <Marker position={me} icon={youAreHereIcon} interactive={false} />}
+            {me && !driving && <Marker position={me} icon={youAreHereIcon} interactive={false} />}
           </MapContainer>
           <button type="button" className="dmap-locate" onClick={() => locateMe()} aria-label={say('Где я', 'Мен қайдамын')}><LocateFixed size={20} /></button>
           {picking && <div className="dmap-picking" role="status">{picking === 'from' ? say('Нажмите на карту — здесь будет «Откуда»', 'Картаны басыңыз — «Қайдан» осы жерде болады') : say('Нажмите на карту — здесь будет «Куда»', 'Картаны басыңыз — «Қайда» осы жерде болады')}<button type="button" onClick={() => { setPicking(null); setSheet('half'); }}>{say('Отмена', 'Бас тарту')}</button></div>}
@@ -430,7 +433,8 @@ export default function DistrictMap() {
                 saved={[...(favorites.home ? [{ label: say('Дом', 'Үй'), point: favorites.home.point }] : []), ...(favorites.work ? [{ label: say('Работа', 'Жұмыс'), point: favorites.work.point }] : [])]}
                 onSet={setEnd} onPick={(which) => { setPicking(which); if (which) setSheet('peek'); }}
                 onMine={(which) => (me ? setEnd(which, mine(me)) : locateMe(undefined, (point) => setEnd(which, mine(point))))}
-                onSwap={() => setEnds((e) => ({ from: e.to, to: e.from }))} onMode={setMode} onClose={closePlanner} />
+                onSwap={() => setEnds((e) => ({ from: e.to, to: e.from }))} onMode={setMode} onClose={closePlanner}
+                onGo={() => { if (ends.to) { setDriving({ to: ends.to, mode }); closePlanner(); } }} />
             ) : spot && !selected ? (
               <SpotCard spot={spot} kz={kz} nearby={spotNearby} isHome={sameSpot(favorites.home)} isWork={sameSpot(favorites.work)}
                 onClose={() => setSpot(null)} onRoute={() => routeTo({ label: spot.label, point: spot.point })}
