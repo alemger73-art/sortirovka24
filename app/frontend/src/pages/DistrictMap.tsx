@@ -9,7 +9,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { MapContainer, Marker, Polyline, TileLayer, useMap, useMapEvents } from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { Briefcase, ChevronLeft, Clock, Heart, Home, LocateFixed, MapPin, Navigation, Navigation2, Plus, Search, Star, Tag, X } from 'lucide-react';
+import { Briefcase, ChevronLeft, Clock, Heart, Home, LocateFixed, MapPin, Minus, Navigation, Navigation2, Plus, Search, Star, Tag, X } from 'lucide-react';
 import { toast } from 'sonner';
 import Layout from '@/components/Layout';
 import PlaceCard from '@/components/districtMap/PlaceCard';
@@ -51,6 +51,32 @@ function FitRoute({ line }: { line: Point[] | null }) {
     map.fitBounds(line, { paddingTopLeft: [30, phone ? 130 : 40], paddingBottomRight: [30, phone ? map.getSize().y * 0.55 : 40], maxZoom: 17 });
   }, [map, line]);
   return null;
+}
+
+/** First look at the map: all the places at once, above the sheet — not a fixed corner where half of them hide. */
+function FitPlaces({ points, skip }: { points: Point[]; skip: boolean }) {
+  const map = useMap();
+  const done = useRef(false);
+  useEffect(() => {
+    if (done.current || skip || points.length < 2) return;
+    done.current = true;
+    const phone = window.innerWidth < 960;
+    map.fitBounds(points, { paddingTopLeft: [24, phone ? 130 : 40], paddingBottomRight: [24, phone ? map.getSize().y * 0.5 : 40], maxZoom: 16, animate: false });
+  }, [map, points, skip]);
+  return null;
+}
+
+/** «+» and «−» like on 2ГИС: not everybody pinches, and on a computer the mouse wheel is not obvious. */
+function ZoomButtons({ kz }: { kz: boolean }) {
+  const map = useMap();
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (box.current) { L.DomEvent.disableClickPropagation(box.current); L.DomEvent.disableScrollPropagation(box.current); } }, []);
+  return (
+    <div className="dmap-zoom" ref={box}>
+      <button type="button" onClick={() => map.zoomIn()} aria-label={kz ? 'Жақындату' : 'Приблизить'}><Plus size={20} /></button>
+      <button type="button" onClick={() => map.zoomOut()} aria-label={kz ? 'Алыстату' : 'Отдалить'}><Minus size={20} /></button>
+    </div>
+  );
 }
 
 /** A tap on the map: sets «Откуда»/«Куда» while choosing a route, otherwise asks «что здесь?». */
@@ -332,7 +358,7 @@ export default function DistrictMap() {
             <label className="dmap-search">
               <Search size={18} aria-hidden="true" />
               <input value={query} onChange={(event) => set({ q: event.target.value, id: '' })} onFocus={() => setSheet('full')}
-                aria-label={say('Поиск по карте', 'Картадан іздеу')} placeholder={say('Аптека, банкомат, кафе…', 'Дәріхана, банкомат, кафе…')} />
+                aria-label={say('Поиск по карте', 'Картадан іздеу')} placeholder={say('Поиск по карте', 'Картадан іздеу')} />
               {query && <button type="button" onClick={() => set({ q: '' })} aria-label={say('Очистить поиск', 'Іздеуді тазалау')}><X size={16} /></button>}
             </label>
             <button type="button" className="dmap-icon dmap-icon--accent" onClick={() => (planning ? closePlanner() : openPlanner())} aria-pressed={planning} aria-label={say('Маршрут от адреса до адреса', 'Мекенжайдан мекенжайға бағыт')}><Navigation size={20} /></button>
@@ -354,20 +380,23 @@ export default function DistrictMap() {
             <TileLayer attribution={TILE_ATTRIBUTION} url={TILE_URL} />
             <MapDataCredit />
             <KeepSize />
+            <FitPlaces points={places.map((p) => [p.latitude, p.longitude] as Point)} skip={!!selectedId || !!params.get('q') || !!params.get('g')} />
             <FlyTo target={flyTarget} />
             <FitRoute line={tripLine} />
             {tripLine && <Polyline positions={tripLine} pathOptions={{ color: mode === 'car' ? '#3864ed' : '#0f9d58', weight: 6, opacity: 0.85, dashArray: mode === 'foot' ? '2 10' : undefined, lineCap: 'round' }} />}
             <TapOnMap onPick={(point) => void tapMap(point)} />
+            <ZoomButtons kz={kz} />
             {spot && !planning && !selected && <Marker position={spot.point} icon={spotIcon} interactive={false} />}
             {planning && ends.from && !ends.from.mine && <Marker position={ends.from.point} icon={END_ICONS.from} interactive={false} />}
             {planning && ends.to && <Marker position={ends.to.point} icon={END_ICONS.to} interactive={false} />}
-            {shown.map((place) => (
+            {shown.filter((place) => !(planning && [ends.from, ends.to].some((end) => end && end.point[0] === place.latitude && end.point[1] === place.longitude))).map((place) => (
               <Marker key={place.id} position={[place.latitude, place.longitude]} icon={placeIcon(groupOf(place.category), place.id === selectedId)} zIndexOffset={place.id === selectedId ? 1000 : 0}
                 title={place.entry_name} alt={place.entry_name} eventHandlers={{ click: () => set({ id: String(place.id) }) }} />
             ))}
             {me && <Marker position={me} icon={youAreHereIcon} interactive={false} />}
           </MapContainer>
           <button type="button" className="dmap-locate" onClick={() => locateMe()} aria-label={say('Где я', 'Мен қайдамын')}><LocateFixed size={20} /></button>
+          {picking && <div className="dmap-picking" role="status">{picking === 'from' ? say('Нажмите на карту — здесь будет «Откуда»', 'Картаны басыңыз — «Қайдан» осы жерде болады') : say('Нажмите на карту — здесь будет «Куда»', 'Картаны басыңыз — «Қайда» осы жерде болады')}<button type="button" onClick={() => { setPicking(null); setSheet('half'); }}>{say('Отмена', 'Бас тарту')}</button></div>}
         </div>
 
         <aside className="dmap-sheet" aria-label={say('Организации', 'Ұйымдар')}>
@@ -386,7 +415,7 @@ export default function DistrictMap() {
                 onClose={() => setSpot(null)} onRoute={() => routeTo({ label: spot.label, point: spot.point })}
                 onOpen={(id) => { setSpot(null); set({ id: String(id) }); }} onHome={() => saveAs('home')} onWork={() => saveAs('work')} />
             ) : selected ? (
-              <PlaceCard place={selected} groupLabel={groupLabel(groupOf(selected.category))} kz={kz} onClose={() => set({ id: '' })}
+              <PlaceCard place={selected} groupLabel={selected.category || groupLabel(groupOf(selected.category))} kz={kz} onClose={() => set({ id: '' })}
                 stars={stars[String(selected.id)]} meters={distance(selected)} onRoute={() => openPlanner(selected)}
                 saved={favorites.places.includes(selected.id)} onSave={() => setFavorites((f) => togglePlace(f, selected.id))} extras={extras[String(selected.id)]}
                 ownerStatus={owned[String(selected.id)]} onOwnerStatus={(st) => setOwned((o) => ({ ...o, [String(selected.id)]: st }))}

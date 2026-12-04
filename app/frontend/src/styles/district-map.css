@@ -23,6 +23,13 @@
 .dmap--peek .dmap-locate { bottom: 128px; }
 .dmap--half .dmap-locate { bottom: calc(50% + 14px); }
 .dmap--full .dmap-locate { display: none; }
+.dmap-zoom { position: absolute; right: 12px; top: 50%; z-index: 650; display: grid; transform: translateY(-50%); border-radius: 14px; background: var(--surface); box-shadow: 0 4px 14px #16243b33; overflow: hidden; }
+.dmap-zoom button { display: grid; place-items: center; width: 46px; height: 46px; border: 0; background: none; color: var(--ink); cursor: pointer; }
+.dmap-zoom button + button { border-top: 1px solid var(--line); }
+.dmap--half .dmap-zoom { top: 30%; }
+.dmap--full .dmap-zoom { display: none; }
+.dmap-picking { position: absolute; left: 12px; right: 12px; top: 128px; z-index: 660; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 10px 10px 16px; border-radius: 14px; background: var(--ink); color: #fff; font-size: 14px; font-weight: 650; box-shadow: 0 6px 18px #0000003d; pointer-events: none; }
+.dmap-picking button { pointer-events: auto; min-height: 36px; padding: 0 12px; border: 0; border-radius: 10px; background: #ffffff26; color: #fff; font: inherit; cursor: pointer; }
 
 .dmap-sheet { position: absolute; left: 0; right: 0; bottom: 0; z-index: 800; display: flex; flex-direction: column; border-radius: 22px 22px 0 0; background: var(--surface); color: var(--ink); box-shadow: 0 -6px 28px #16243b33; transition: height .25s ease; }
 .dmap--peek .dmap-sheet { height: 116px; }
@@ -33,7 +40,7 @@
 .dmap-sheet-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 16px 18px; }
 .dmap-sheet-body > h1 { margin: 0 0 10px; font-size: 20px; font-weight: 800; letter-spacing: -.02em; }
 
-.dmap-pin { display: block; border-radius: 50%; background: var(--pin); border: 3px solid #fff; box-shadow: 0 2px 8px #0000004d; box-sizing: border-box; transition: transform .15s; }
+.dmap-pin { display: grid; place-items: center; border-radius: 50%; background: var(--pin); border: 3px solid #fff; box-shadow: 0 2px 8px #0000004d; box-sizing: border-box; transition: transform .15s; }
 .dmap-pin--on { border-width: 4px; box-shadow: 0 0 0 4px color-mix(in srgb, var(--pin) 35%, transparent), 0 4px 12px #00000059; }
 .dmap-me { display: block; width: 18px; height: 18px; border-radius: 50%; background: #3864ed; border: 3px solid #fff; box-shadow: 0 0 0 6px #3864ed33; box-sizing: border-box; }
 

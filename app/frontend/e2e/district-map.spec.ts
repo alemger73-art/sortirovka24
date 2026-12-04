@@ -360,3 +360,25 @@ test('a place the database sends with empty fields (null hours, address, descrip
   await page.getByTestId('dmap-row').filter({ hasText: 'Газойл' }).click();
   await expect(page.getByRole('heading', { name: 'Газойл' })).toBeVisible();
 });
+
+test('like 2ГИС: pins carry a glyph, all places fit on the first look, «+»/«−» zoom, a hint while choosing a point', async ({ page }) => {
+  await setup(page, [pharmacy, cashMachine, nightShop]);
+  await page.goto('/map');
+  await expect(page.locator('.dmap-pin svg')).toHaveCount(3);
+  const map = await page.locator('.leaflet-container').boundingBox();
+  for (const pin of await page.locator('.dmap-pin').all()) {
+    const b = (await pin.boundingBox())!;
+    expect(b.x).toBeGreaterThanOrEqual(map!.x); expect(b.x + b.width).toBeLessThanOrEqual(map!.x + map!.width);
+    expect(b.y).toBeGreaterThanOrEqual(map!.y);
+  }
+  const zoom = () => page.locator('.leaflet-container').evaluate((el) => (el as HTMLElement).querySelector('.leaflet-tile')?.getAttribute('src')?.split('/').at(-3));
+  const before = Number(await zoom());
+  await page.getByRole('button', { name: 'Приблизить' }).click();
+  await expect.poll(async () => Number(await zoom())).toBe(before + 1);
+  await expect(page.getByText('Что здесь')).toHaveCount(0);   // the zoom button is not a tap on the map
+  await page.getByRole('button', { name: 'Маршрут от адреса до адреса' }).click();
+  await page.getByTestId('dmap-planner').getByRole('option', { name: 'Указать на карте' }).first().click();
+  await expect(page.getByRole('status').filter({ hasText: 'Нажмите на карту — здесь будет «Откуда»' })).toBeVisible();
+  await page.getByRole('button', { name: 'Отмена' }).click();
+  await expect(page.getByText('Нажмите на карту — здесь будет «Откуда»')).toHaveCount(0);
+});
