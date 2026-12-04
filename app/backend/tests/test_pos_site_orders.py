@@ -36,7 +36,8 @@ async def till(env, monkeypatch):  # noqa: F811
         order.payment_method, order.payment_status, order.paid_amount = "cash", "pending", 0
         order.order_items = json.dumps([{"id": 1, "name": "Pizza", "price": 1000, "quantity": 2, "modTotal": 100, "sum": 2200,
                                          "modifiers": [{"name": "сырный бортик"}]},
-                                        {"id": 2, "name": "Drink", "price": 300, "quantity": 1, "sum": 300}])
+                                        {"id": 2, "name": "Drink", "price": 300, "quantity": 1, "sum": 300},
+                                        {"id": "gift:g1", "name": "Pizza", "price": 0, "quantity": 1, "sum": 0, "is_gift": True}])
         order.pricing_snapshot = json.dumps({"breakdown": {"subtotal": 2500, "delivery_fee": 600, "discount": 250},
                                              "delivery_tariff": {"zone_name": "СОРТИРОВКА "}, "promo_code": "DAMALEM10",
                                              "requested_apartment": True})
@@ -60,7 +61,8 @@ async def test_simple_flow_the_till_gets_the_order_with_the_sites_own_sums(till)
     assert (o["id"], o["status"], o["kind"], o["zone"], o["to_door"], o["payment_method"], o["paid"]) == (1, "new", "delivery", "СОРТИРОВКА", True, "cash", 0)
     assert o["lines"] == [
         {"food_item_id": 1, "pos_item_id": 501, "name": "Pizza", "qty": 2, "unit_price": 1100, "note": "сырный бортик", "department": None},
-        {"food_item_id": 2, "pos_item_id": None, "name": "Drink", "qty": 1, "unit_price": 300, "note": None, "department": None}]
+        {"food_item_id": 2, "pos_item_id": None, "name": "Drink", "qty": 1, "unit_price": 300, "note": None, "department": None},
+        {"food_item_id": "gift:g1", "pos_item_id": 501, "name": "Pizza", "qty": 1, "unit_price": 0, "note": None, "department": None}]   # a gift is its dish
     assert (o["delivery_fee"], o["discount"], o["total"]) == (600, 250, 2850)          # 2 500 + 600 − 250 = 2 850, as on the site
     assert o["discount_note"] == "Скидка на сайте: промокод DAMALEM10"
     assert (await _pull(till, after=1))["new"] == []                                    # never offered twice

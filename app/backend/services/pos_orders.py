@@ -13,6 +13,7 @@ from datetime import timedelta
 from fastapi import HTTPException
 from sqlalchemy import select
 
+from models.food_items import Food_items
 from models.food_orders import Food_orders
 from services.food_operations import scope
 from services.food_orders import Food_ordersService
@@ -56,15 +57,28 @@ def paid(order: Food_orders) -> int:
     return _number(order.total_amount) if order.payment_status == "paid" else 0
 
 
+async def _gift_dish(db, raw: dict) -> int | None:
+    """The menu dish a gift is («Coca-Cola 1 литр» in a gift is that Coca-Cola): its product, or a dish of the same name."""
+    try:
+        if raw.get("product_id"):
+            return int(raw["product_id"])
+    except (TypeError, ValueError):
+        pass
+    name = str(raw.get("name") or "").strip()
+    return name and await db.scalar(select(Food_items.id).where(Food_items.name == name).order_by(Food_items.id).limit(1))
+
+
 async def card(db, order: Food_orders, links: dict[int, int]) -> dict:
-    """Everything the till needs to cook, deliver and charge the order — the site's own sums, unchanged."""
+    """Everything the till needs to cook, deliver and charge the order — the site's own sums, unchanged.
+    A gift is linked to its dish, so the till knows whether the kitchen or the bar hands it out."""
     lines = []
     for raw in _json(order.order_items, []):
         if not isinstance(raw, dict):
             continue
         qty = max(1, _number(raw.get("quantity")))
         line_sum = _number(raw.get("sum")) or (_number(raw.get("price")) + _number(raw.get("modTotal")) + _number(raw.get("choiceTotal"))) * qty
-        lines.append({"food_item_id": raw.get("id"), "pos_item_id": links.get(raw.get("id")), "name": str(raw.get("name") or "Блюдо")[:120],
+        dish = await _gift_dish(db, raw) if raw.get("is_gift") else raw.get("id")
+        lines.append({"food_item_id": raw.get("id"), "pos_item_id": links.get(dish), "name": str(raw.get("name") or "Блюдо")[:120],
                       "qty": qty, "unit_price": line_sum // qty, "note": _extras(raw) or None,
                       "department": raw.get("department")})
     pricing = _json(order.pricing_snapshot, {})
