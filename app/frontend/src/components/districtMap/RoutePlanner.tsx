@@ -13,12 +13,13 @@ type Which = 'from' | 'to';
 interface FieldProps {
   which: Which; end: End | null; kz: boolean; places: PlaceLike[]; near: Point | null; saved: End[];
   onSet: (end: End | null) => void; onMine: () => void; onPickOnMap: () => void; picking: boolean;
+  focus: boolean;   // the field to type into next: «Откуда» first, then «Куда»
 }
 
 const SEARCH_DELAY_MS = 350;
 
 /** «Откуда» or «Куда»: my place, a point on the map, a place of the directory or any address of Karaganda. */
-function EndField({ which, end, kz, places, near, saved, onSet, onMine, onPickOnMap, picking }: FieldProps) {
+function EndField({ which, end, kz, places, near, saved, onSet, onMine, onPickOnMap, picking, focus }: FieldProps) {
   const say = (ru: string, kk: string) => (kz ? kk : ru);
   const [text, setText] = useState('');
   const [editing, setEditing] = useState(!end);
@@ -26,6 +27,7 @@ function EndField({ which, end, kz, places, near, saved, onSet, onMine, onPickOn
   const [searching, setSearching] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => { setEditing(!end); if (end) setText(''); }, [end]);
+  useEffect(() => { if (focus && !end) input.current?.focus({ preventScroll: true }); }, [focus, end]);
   useEffect(() => {
     const q = text.trim();
     if (q.length < 3) { setFound([]); return; }
@@ -92,6 +94,7 @@ export default function RoutePlanner({ from, to, trip, mode, picking, kz, places
   const say = (ru: string, kk: string) => (kz ? kk : ru);
   const field = (which: Which) => (
     <EndField which={which} end={which === 'from' ? from : to} kz={kz} places={places} near={near} saved={saved} picking={picking === which}
+      focus={which === 'from' ? !from : !!from && !to}
       onSet={(end) => onSet(which, end)} onMine={() => onMine(which)} onPickOnMap={() => onPick(picking === which ? null : which)} />
   );
   return (
@@ -118,7 +121,7 @@ export default function RoutePlanner({ from, to, trip, mode, picking, kz, places
                   })}
                 </div>
               )}
-          <a className="dmap-route-out" href={routeLink(to.point, from.mine ? null : from.point)} target="_blank" rel="noopener noreferrer">{say('Вести по маршруту в 2ГИС', '2ГИС-те бағыт бойынша жүру')}</a>
+          <a className="dmap-route-out" href={routeLink(to.point, from.mine ? null : from.point)} target="_blank" rel="noopener noreferrer">{say('Открыть этот маршрут в 2ГИС', 'Бұл бағытты 2ГИС-те ашу')}</a>
           <small className="dmap-credit">{ROUTING_CREDIT}</small>
         </div>
       )}

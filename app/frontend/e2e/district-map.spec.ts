@@ -80,6 +80,9 @@ test('empty map explains itself', async ({ page }) => {
   await setup(page, [noPoint]);
   await page.goto('/map');
   await expect(page.getByText('Организации скоро появятся на карте')).toBeVisible();
+  const text = await page.getByText('Организации скоро появятся на карте').boundingBox();
+  const add = await page.locator('.dir-state .dmap-add-link').boundingBox();
+  expect(add!.y).toBeGreaterThanOrEqual(text!.y + text!.height);   // the button sits under the words, not over them
 });
 
 test('«Добавить организацию»: checks the form, sends a draft with the point and thanks the sender', async ({ page }, info) => {
@@ -206,7 +209,7 @@ test('«Маршрут» from a place card: from where I stand to the place, on 
   await expect(planner.getByRole('button', { name: /2 мин.*На машине · 900 м/ })).toBeVisible();
   await expect(page.locator('.leaflet-overlay-pane path')).toHaveCount(1);
   expect(asked.some((u) => u.includes('/routed-foot/route/v1/driving/73.2161,49.979;73.2137,49.9774'))).toBe(true);
-  await expect(planner.getByRole('link', { name: 'Вести по маршруту в 2ГИС' })).toHaveAttribute('href', /2gis\.kz\/karaganda\/directions\/points\/%7C73\.2137%2C49\.9774/);
+  await expect(planner.getByRole('link', { name: 'Открыть этот маршрут в 2ГИС' })).toHaveAttribute('href', /2gis\.kz\/karaganda\/directions\/points\/%7C73\.2137%2C49\.9774/);
   await page.waitForTimeout(900);
   await page.screenshot({ path: info.outputPath('district-map-route.png') });
   await planner.getByRole('button', { name: 'Закрыть маршрут' }).click();
@@ -222,12 +225,13 @@ test('«Маршрут» from address to address: typed address, a place of the 
   await planner.getByRole('textbox', { name: 'Откуда' }).fill('Серова 75');
   await planner.getByRole('option', { name: /Серова улица, 75/ }).click();
   await expect(planner.getByRole('button', { name: /Откуда: Серова улица, 75/ })).toBeVisible();
-  await planner.getByRole('textbox', { name: 'Куда' }).fill('аптека');
+  await expect(planner.getByRole('textbox', { name: 'Куда' })).toBeFocused();   // the next field to type into, no extra tap
+  await page.keyboard.type('аптека');
   await planner.getByRole('option', { name: /Тестовая аптека/ }).click();
   await expect(planner.getByRole('button', { name: /6 мин.*Пешком/ })).toBeVisible();
   expect(asked.some((u) => u.includes('73.2163,49.9796;73.2137,49.9774'))).toBe(true);
   await expect(page.locator('.dmap-end-pin')).toHaveCount(2);
-  await expect(planner.getByRole('link', { name: 'Вести по маршруту в 2ГИС' })).toHaveAttribute('href', /points\/73\.2163%2C49\.9796%7C73\.2137%2C49\.9774/);
+  await expect(planner.getByRole('link', { name: 'Открыть этот маршрут в 2ГИС' })).toHaveAttribute('href', /points\/73\.2163%2C49\.9796%7C73\.2137%2C49\.9774/);
   await page.screenshot({ path: info.outputPath('district-map-a-b.png') });
   await planner.getByRole('button', { name: 'Поменять местами' }).click();
   await expect(planner.getByRole('button', { name: /Откуда: Тестовая аптека/ })).toBeVisible();
@@ -330,4 +334,19 @@ test('the owner of a place: claims it, and once confirmed keeps the card and ans
   await card.getByLabel('Ответ владельца').fill('Спасибо, ждём снова!');
   await card.getByRole('button', { name: 'Ответить' }).first().click();
   await expect(card.getByText('Спасибо, ждём снова!')).toBeVisible();
+});
+
+test('filters with nothing behind them stay hidden; the map keeps its full size after the box changes', async ({ page }) => {
+  await setup(page, [pharmacy, cashMachine]);
+  await page.goto('/map');
+  const chips = page.getByRole('group', { name: 'Фильтры и разделы' });
+  await expect(chips.getByRole('button', { name: 'Рядом' })).toBeVisible();
+  // the test pharmacy has a promotion, a 4.5 rating, delivery, Kaspi QR and works round the clock — but nobody takes cards
+  for (const name of ['Акции', 'Рейтинг 4+', 'Доставка', 'Kaspi QR', 'Круглосуточно']) await expect(chips.getByRole('button', { name })).toBeVisible();
+  for (const name of ['Оплата картой']) await expect(chips.getByRole('button', { name })).toHaveCount(0);
+  await page.setViewportSize({ width: 1100, height: 760 });
+  await page.waitForTimeout(400);
+  const box = await page.locator('.dmap-map').boundingBox();
+  const drawn = await page.locator('.leaflet-tile-loaded, .leaflet-tile').evaluateAll((tiles) => tiles.reduce((right, t) => Math.max(right, t.getBoundingClientRect().right), 0));
+  expect(drawn).toBeGreaterThan(box!.x + box!.width * 0.9);
 });

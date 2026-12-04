@@ -95,7 +95,7 @@
 .dmap-route-modes button small { color: var(--muted); font-size: 12px; }
 .dmap-route-modes button[aria-pressed="true"] { border-color: var(--accent); }
 .dmap-route-modes button:disabled { opacity: .5; cursor: default; }
-.dmap-route-out { color: var(--accent); font-size: 14px; font-weight: 700; text-decoration: none; }
+.dmap-route-out { color: var(--muted); font-size: 13px; font-weight: 500; text-decoration: underline; text-underline-offset: 3px; }
 .dmap-credit { color: var(--muted); font-size: 11px; }
 
 /* reviews */
@@ -121,7 +121,8 @@
 .dmap-starpick button { display: grid; place-items: center; width: 44px; height: 44px; border: 0; background: none; color: #d97706; cursor: pointer; }
 .dmap-error { margin: 0; padding: 10px 12px; border-radius: 12px; background: var(--sos-soft); color: var(--sos); font-size: 14px; font-weight: 600; }
 .dmap-error a { color: inherit; }
-.dir-state .dmap-add-link { margin-top: 10px; }
+.dir-state > b { display: block; }
+.dir-state .dmap-add-link { margin-top: 12px; }
 
 .dir-map-link { display: flex; align-items: center; gap: 12px; padding: 14px; border-radius: 18px; border: 1px solid var(--accent); background: var(--soft); color: var(--ink); text-decoration: none; }
 .dir-map-link span { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
@@ -144,7 +145,6 @@
 /* «Добавить организацию» */
 .dmap-top-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .dmap-add-link { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 14px; border-radius: 12px; border: 1px solid var(--accent); background: var(--surface); color: var(--accent); font-size: 14px; font-weight: 700; text-decoration: none; white-space: nowrap; }
-.dir-state .dmap-add-link { margin-top: 10px; }
 .dmap-add { display: flex; flex-direction: column; gap: 10px; max-width: 640px; padding-top: 14px; padding-bottom: 48px; }
 .dmap-add h1 { margin: 0; font-size: clamp(24px, 3.4vw, 34px); font-weight: 800; letter-spacing: -.03em; line-height: 1.15; }
 .dmap-add fieldset { display: flex; flex-direction: column; gap: 14px; margin: 0; padding: 0; border: 0; min-width: 0; }

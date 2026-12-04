@@ -65,6 +65,18 @@ const spotIcon = L.divIcon({ className: '', html: '<span class="dmap-end-pin dma
 const ADDRESS_DELAY_MS = 400;
 const NEARBY_METERS = 200;
 
+/** The map box changes size (the side panel, the sheet, a rotated phone); Leaflet must hear it, or it draws only a strip. */
+function KeepSize() {
+  const map = useMap();
+  useEffect(() => {
+    const box = map.getContainer();
+    const watcher = new ResizeObserver(() => map.invalidateSize({ animate: false }));
+    watcher.observe(box);
+    return () => watcher.disconnect();
+  }, [map]);
+  return null;
+}
+
 function FlyTo({ target }: { target: Point | null }) {
   const map = useMap();
   useEffect(() => { if (target) map.flyTo(target, Math.max(map.getZoom(), PLACE_ZOOM), { duration: 0.6 }); }, [map, target]);
@@ -171,6 +183,9 @@ export default function DistrictMap() {
   const toggleFilter = (f: string) => { const next = new Set(filters); if (next.has(f)) next.delete(f); else next.add(f); set({ f: [...next].join(','), id: '' }); };
   const FILTERS: [string, string, string][] = [['promo', 'Акции', 'Акциялар'], ['rating4', 'Рейтинг 4+', 'Рейтинг 4+'], ['allday', 'Круглосуточно', 'Тәулік бойы'],
     ['delivery', 'Доставка', 'Жеткізу'], ['kaspi', 'Kaspi QR', 'Kaspi QR'], ['card', 'Оплата картой', 'Картамен']];
+  // A filter shows only when some place on the map can pass it — an empty «Акции» chip promises what is not there.
+  const usableFilters = FILTERS.filter(([f]) => filters.has(f) || places.some((place) => passes(place, f)));
+  const hoursKnown = openNow || places.some((place) => openStatus(place.opening_hours) != null);
   const rubrics = useMemo(() => ALL_GROUPS
     .map((item) => ({ id: item.id, label: kz ? item.kz : item.ru, count: places.filter((place) => groupOf(place.category) === item.id).length }))
     .filter((item) => item.count), [places, kz]);
@@ -324,9 +339,9 @@ export default function DistrictMap() {
             <Link to="/map/add" className="dmap-icon" aria-label={say('Добавить организацию', 'Ұйым қосу')}><Plus size={20} /></Link>
           </div>
           <div className="dmap-chips" role="group" aria-label={say('Фильтры и разделы', 'Сүзгілер мен бөлімдер')}>
-            <button type="button" aria-pressed={openNow} onClick={() => set({ open: openNow ? '' : '1' })}><Clock size={14} aria-hidden="true" />{say('Открыто сейчас', 'Қазір ашық')}</button>
+            {hoursKnown && <button type="button" aria-pressed={openNow} onClick={() => set({ open: openNow ? '' : '1' })}><Clock size={14} aria-hidden="true" />{say('Открыто сейчас', 'Қазір ашық')}</button>}
             <button type="button" aria-pressed={nearby} onClick={toggleNearby}><Navigation2 size={14} aria-hidden="true" />{say('Рядом', 'Жақын')}</button>
-            {FILTERS.map(([f, ru, kk]) => <button key={f} type="button" aria-pressed={filters.has(f)} onClick={() => toggleFilter(f)}>{f === 'promo' ? <Tag size={14} aria-hidden="true" /> : f === 'rating4' ? <Star size={14} aria-hidden="true" /> : null}{kz ? kk : ru}</button>)}
+            {usableFilters.map(([f, ru, kk]) => <button key={f} type="button" aria-pressed={filters.has(f)} onClick={() => toggleFilter(f)}>{f === 'promo' ? <Tag size={14} aria-hidden="true" /> : f === 'rating4' ? <Star size={14} aria-hidden="true" /> : null}{kz ? kk : ru}</button>)}
             {rubrics.length > 1 && <>
               <button type="button" aria-pressed={!group} onClick={() => set({ g: '' })}>{say('Все', 'Барлығы')}</button>
               {rubrics.map((item) => <button key={item.id} type="button" aria-pressed={group === item.id} onClick={() => set({ g: group === item.id ? '' : item.id, id: '' })}>{item.label}</button>)}
@@ -338,6 +353,7 @@ export default function DistrictMap() {
           <MapContainer center={DISTRICT_CENTER} zoom={DISTRICT_ZOOM} scrollWheelZoom zoomControl={false} style={{ height: '100%', width: '100%' }}>
             <TileLayer attribution={TILE_ATTRIBUTION} url={TILE_URL} />
             <MapDataCredit />
+            <KeepSize />
             <FlyTo target={flyTarget} />
             <FitRoute line={tripLine} />
             {tripLine && <Polyline positions={tripLine} pathOptions={{ color: mode === 'car' ? '#3864ed' : '#0f9d58', weight: 6, opacity: 0.85, dashArray: mode === 'foot' ? '2 10' : undefined, lineCap: 'round' }} />}
