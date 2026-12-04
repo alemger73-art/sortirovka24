@@ -42,7 +42,7 @@
 .kn :is(a, button, input, textarea):focus-visible { outline: 3px solid #82a4ff; outline-offset: 2px; }
 
 /* body */
-.kn-body { display: grid; gap: 22px; padding-top: 22px; }
+.kn-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 22px; padding-top: 22px; }
 .kn h2 { margin: 0 0 10px; font-size: 20px; font-weight: 800; display: flex; align-items: center; gap: 8px; }
 .kn-prizes, .kn-own, .kn-form, .kn-rules, .kn-draw { background: var(--kn-surface); border: 1px solid var(--kn-line); border-radius: 18px; padding: 16px; }
 .kn-prizes { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 14px; align-items: center; }

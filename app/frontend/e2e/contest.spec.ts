@@ -1,0 +1,77 @@
+import { test, expect, type Page } from '@playwright/test';
+
+/** «Новогодняя Сортировка»: a resident applies with a photo, the entry waits for the owner; later residents vote. The API is played here. */
+const SETTINGS = {
+  apply_from: '2026-12-01', apply_to: '2026-12-20', vote_from: '2026-12-21', vote_to: '2026-12-27',
+  prizes_ru: '1, 2 и 3 место — подарок и грамота.', prizes_kz: '1, 2 және 3 орын — сыйлық.',
+  draw_ru: 'Разыграем подарки среди голосовавших.', draw_kz: 'Сыйлықтар ойнатамыз.', sponsors_ru: '', sponsors_kz: '',
+};
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==', 'base64');
+
+async function contest(page: Page, phase: 'apply' | 'vote', signedIn: boolean) {
+  const sent: { submit?: Record<string, unknown>; votes: number[] } = { votes: [] };
+  const own: Record<string, unknown>[] = [];
+  await page.addInitScript(([token]) => {
+    localStorage.setItem('app_lang', 'ru'); sessionStorage.setItem('s24_welcome_done', '1');
+    if (token) localStorage.setItem('account_token', token);
+  }, [signedIn ? 'resident-test' : ''] as const);
+  await page.route('**/api/**', async (route) => {
+    const req = route.request(); const path = new URL(req.url()).pathname;
+    if (path.endsWith('/contest/photos') && req.method() === 'POST') return route.fulfill({ status: 201, json: { key: 'a1b2c3d4e5f60718' } });
+    if (path.endsWith('/contest/photos/a1b2c3d4e5f60718.jpg')) return route.fulfill({ body: PNG, contentType: 'image/png' });
+    if (path.endsWith('/contest/entries') && req.method() === 'POST') {
+      sent.submit = req.postDataJSON();
+      const entry = { id: 7, ...sent.submit, status: 'pending', reason: '', place: null };
+      own.push(entry);
+      return route.fulfill({ status: 201, json: entry });
+    }
+    if (path.endsWith('/contest/vote')) { sent.votes.push(req.postDataJSON().entry_id); return route.fulfill({ json: { ok: true } }); }
+    if (path.endsWith('/contest')) {
+      const entries = phase === 'vote'
+        ? [{ id: 3, nomination: 'yard', title: 'Двор на Жекибаева', street: 'Жекибаева 129', about: '', photos: ['a1b2c3d4e5f60718'], place: null, votes: null, mine: false }]
+        : [];
+      return route.fulfill({ json: { phase, settings: SETTINGS, entries, signed_in: signedIn, mine: { entries: own, votes: sent.votes.length ? { yard: 3 } : {}, tickets: sent.votes.length ? 1 : 0 }, draw: [] } });
+    }
+    if (path.endsWith('/account/me')) return signedIn ? route.fulfill({ json: { id: 'alice', name: 'Алия', phone: '+77001112233', role: 'user' } }) : route.fulfill({ status: 401, json: { detail: 'no' } });
+    if (path.endsWith('/modules')) return route.fulfill({ json: {} });
+    return route.fulfill({ json: { items: [], total: 0 } });
+  });
+  return sent;
+}
+
+test('a resident applies: photo, title, street, consent — the entry waits for the check', async ({ page }) => {
+  const sent = await contest(page, 'apply', true);
+  await page.goto('/konkurs');
+  await expect(page.getByRole('heading', { name: /Новогодняя/ })).toBeVisible();
+  await page.getByRole('link', { name: 'Участвовать' }).click();
+  await page.getByRole('radio', { name: /Снеговик/ }).click();
+  await page.getByLabel('Название').fill('Снеговик-машинист');
+  await page.getByLabel('Улица').fill('Локомотивная 133');
+  const send = page.getByRole('button', { name: 'Отправить заявку' });
+  await expect(send).toBeDisabled();                                       // no photo, no consent yet
+  await page.locator('#apply input[type=file]').setInputFiles({ name: 'snow.png', mimeType: 'image/png', buffer: PNG });
+  await expect(page.locator('.kn-thumb img')).toHaveCount(1);
+  await page.locator('#kn-agree').check();
+  await send.click();
+  await expect(page.getByText('Заявка отправлена. Мы проверим её и опубликуем.')).toBeVisible();
+  expect(sent.submit).toMatchObject({ nomination: 'snowman', title: 'Снеговик-машинист', street: 'Локомотивная 133', photos: ['a1b2c3d4e5f60718'] });
+  await expect(page.getByText('На проверке').first()).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);   // no sideways scroll on a phone
+});
+
+test('a stranger who taps «Отправить» is asked to sign in first', async ({ page }) => {
+  await contest(page, 'apply', false);
+  await page.goto('/konkurs');
+  await page.getByRole('link', { name: 'Участвовать' }).click();
+  await page.locator('.kn-add').click();
+  await page.locator('#apply input[type=file]').setInputFiles({ name: 'snow.png', mimeType: 'image/png', buffer: PNG });
+  await expect(page.getByText('Войдите, чтобы участвовать')).toBeVisible();
+});
+
+test('during voting a signed-in resident votes for an entry', async ({ page }) => {
+  const sent = await contest(page, 'vote', true);
+  await page.goto('/konkurs');
+  await expect(page.getByText('Двор на Жекибаева')).toBeVisible();
+  await page.getByRole('button', { name: /Голосовать|Проголосовать/ }).first().click();
+  await expect.poll(() => sent.votes).toEqual([3]);
+});
