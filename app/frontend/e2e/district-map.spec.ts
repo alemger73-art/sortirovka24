@@ -382,3 +382,11 @@ test('like 2ГИС: pins carry a glyph, all places fit on the first look, «+»/
   await page.getByRole('button', { name: 'Отмена' }).click();
   await expect(page.getByText('Нажмите на карту — здесь будет «Откуда»')).toHaveCount(0);
 });
+
+test('the first look stays on Сортировка even when a city office is far away', async ({ page }) => {
+  const cityOffice = { id: 7, entry_name: 'Аппарат акима района', category: 'Акимат района', address: 'Караганда, ул. Архитектурная, 13', latitude: 49.879, longitude: 73.188, ...SOURCE };
+  await setup(page, [pharmacy, cashMachine, nightShop, cityOffice]);
+  await page.goto('/map');
+  const z = await page.locator('.leaflet-tile').first().getAttribute('src');
+  expect(Number(z!.split('/').at(-3))).toBeGreaterThanOrEqual(14);   // the district, not the whole city
+});

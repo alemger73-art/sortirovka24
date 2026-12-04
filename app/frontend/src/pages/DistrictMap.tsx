@@ -89,6 +89,8 @@ const endIcon = (letter: 'A' | 'B') => L.divIcon({ className: '', html: `<span c
 const END_ICONS = { from: endIcon('A'), to: endIcon('B') };
 const spotIcon = L.divIcon({ className: '', html: '<span class="dmap-end-pin dmap-end-pin--spot"><b></b></span>', iconSize: [30, 30], iconAnchor: [15, 36] });
 const ADDRESS_DELAY_MS = 400;
+/** The first look shows Сортировка itself; city offices (акимат района, ЦОН in the centre) stay on the map, a pan away. */
+const DISTRICT_RADIUS_M = 3500;
 const NEARBY_METERS = 200;
 
 /** The map box changes size (the side panel, the sheet, a rotated phone); Leaflet must hear it, or it draws only a strip. */
@@ -380,7 +382,8 @@ export default function DistrictMap() {
             <TileLayer attribution={TILE_ATTRIBUTION} url={TILE_URL} />
             <MapDataCredit />
             <KeepSize />
-            <FitPlaces points={places.map((p) => [p.latitude, p.longitude] as Point)} skip={!!selectedId || !!params.get('q') || !!params.get('g')} />
+            <FitPlaces points={places.map((p) => [p.latitude, p.longitude] as Point).filter((pt) => metersBetween(DISTRICT_CENTER, pt) <= DISTRICT_RADIUS_M)}
+              skip={!!selectedId || !!params.get('q') || !!params.get('g')} />
             <FlyTo target={flyTarget} />
             <FitRoute line={tripLine} />
             {tripLine && <Polyline positions={tripLine} pathOptions={{ color: mode === 'car' ? '#3864ed' : '#0f9d58', weight: 6, opacity: 0.85, dashArray: mode === 'foot' ? '2 10' : undefined, lineCap: 'round' }} />}
