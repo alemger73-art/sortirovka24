@@ -32,10 +32,18 @@ const GLYPHS: Record<string, string> = {
   other: '<circle cx="12" cy="12" r="3"/>',
 };
 
-export function placeIcon(group: string, selected: boolean): L.DivIcon {
-  const key = `${group}:${selected}`;
+/** Zoomed out, pins are small dots so a street full of places stays readable; close up they grow and show the glyph. */
+export const GLYPH_ZOOM = 16;
+
+export function placeIcon(group: string, selected: boolean, far = false): L.DivIcon {
+  const key = `${group}:${selected}:${far}`;
   const cached = iconCache.get(key);
   if (cached) return cached;
+  if (far && !selected) {
+    const dot = L.divIcon({ className: '', html: `<span class="dmap-pin dmap-pin--far" style="--pin:${GROUP_COLORS[group] || GROUP_COLORS.other};width:16px;height:16px"></span>`, iconSize: [16, 16], iconAnchor: [8, 8] });
+    iconCache.set(key, dot);
+    return dot;
+  }
   const size = selected ? 40 : 30;
   const color = GROUP_COLORS[group] || GROUP_COLORS.other;
   const glyph = GLYPHS[group] || GLYPHS.other;

@@ -41,6 +41,7 @@
 .dmap-sheet-body > h1 { margin: 0 0 10px; font-size: 20px; font-weight: 800; letter-spacing: -.02em; }
 
 .dmap-pin { display: grid; place-items: center; border-radius: 50%; background: var(--pin); border: 3px solid #fff; box-shadow: 0 2px 8px #0000004d; box-sizing: border-box; transition: transform .15s; }
+.dmap-pin--far { border-width: 2px; }
 .dmap-pin--on { border-width: 4px; box-shadow: 0 0 0 4px color-mix(in srgb, var(--pin) 35%, transparent), 0 4px 12px #00000059; }
 .dmap-me { display: block; width: 18px; height: 18px; border-radius: 50%; background: #3864ed; border: 3px solid #fff; box-shadow: 0 0 0 6px #3864ed33; box-sizing: border-box; }
 

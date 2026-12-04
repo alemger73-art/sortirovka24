@@ -17,7 +17,7 @@ import RoutePlanner, { type End, type Trip } from '@/components/districtMap/Rout
 import SpotCard, { type Spot } from '@/components/districtMap/SpotCard';
 import RubricGrid from '@/components/districtMap/RubricGrid';
 import StarsLine from '@/components/districtMap/StarsLine';
-import { DISTRICT_CENTER, DISTRICT_ZOOM, PLACE_ZOOM, TILE_ATTRIBUTION, TILE_URL, placeIcon, youAreHereIcon } from '@/components/districtMap/markers';
+import { DISTRICT_CENTER, DISTRICT_ZOOM, GLYPH_ZOOM, PLACE_ZOOM, TILE_ATTRIBUTION, TILE_URL, placeIcon, youAreHereIcon } from '@/components/districtMap/markers';
 import { client, withRetry, sortDirectoryEntries } from '@/lib/api';
 import { track } from '@/lib/analytics';
 import { useLanguage } from '@/contexts/LanguageContext';
@@ -62,6 +62,7 @@ function FitPlaces({ points, skip }: { points: Point[]; skip: boolean }) {
     done.current = true;
     const phone = window.innerWidth < 960;
     map.fitBounds(points, { paddingTopLeft: [24, phone ? 130 : 40], paddingBottomRight: [24, phone ? map.getSize().y * 0.5 : 40], maxZoom: 16, animate: false });
+    map.fire('zoomend');   // a jump without animation may not announce itself; the pins must learn the new zoom
   }, [map, points, skip]);
   return null;
 }
@@ -77,6 +78,21 @@ function ZoomButtons({ kz }: { kz: boolean }) {
       <button type="button" onClick={() => map.zoomOut()} aria-label={kz ? 'Алыстату' : 'Отдалить'}><Minus size={20} /></button>
     </div>
   );
+}
+
+/** Tells the page the zoom, so pins can be dots from afar and glyphs up close.
+ * One listener for the map's whole life: re-attached on every render it would miss the first fit, which lands between renders. */
+function WatchZoom({ onZoom }: { onZoom: (zoom: number) => void }) {
+  const map = useMap();
+  const latest = useRef(onZoom);
+  latest.current = onZoom;
+  useEffect(() => {
+    const tell = () => { map.getContainer().dataset.zoom = String(map.getZoom()); latest.current(map.getZoom()); };   // data-zoom: also read by the tests
+    map.on('zoomend moveend', tell);
+    tell();
+    return () => { map.off('zoomend moveend', tell); };
+  }, [map]);
+  return null;
 }
 
 /** A tap on the map: sets «Откуда»/«Куда» while choosing a route, otherwise asks «что здесь?». */
@@ -153,6 +169,7 @@ export default function DistrictMap() {
   const [error, setError] = useState(false);
   const [me, setMe] = useState<Point | null>(null);
   const [flyTarget, setFlyTarget] = useState<Point | null>(null);
+  const [zoom, setZoom] = useState(DISTRICT_ZOOM);
   const [sheet, setSheet] = useState<Sheet>('half');
   const [planning, setPlanning] = useState(false);
   const [ends, setEnds] = useState<{ from: End | null; to: End | null }>({ from: null, to: null });
@@ -389,11 +406,12 @@ export default function DistrictMap() {
             {tripLine && <Polyline positions={tripLine} pathOptions={{ color: mode === 'car' ? '#3864ed' : '#0f9d58', weight: 6, opacity: 0.85, dashArray: mode === 'foot' ? '2 10' : undefined, lineCap: 'round' }} />}
             <TapOnMap onPick={(point) => void tapMap(point)} />
             <ZoomButtons kz={kz} />
+            <WatchZoom onZoom={setZoom} />
             {spot && !planning && !selected && <Marker position={spot.point} icon={spotIcon} interactive={false} />}
             {planning && ends.from && !ends.from.mine && <Marker position={ends.from.point} icon={END_ICONS.from} interactive={false} />}
             {planning && ends.to && <Marker position={ends.to.point} icon={END_ICONS.to} interactive={false} />}
             {shown.filter((place) => !(planning && [ends.from, ends.to].some((end) => end && end.point[0] === place.latitude && end.point[1] === place.longitude))).map((place) => (
-              <Marker key={place.id} position={[place.latitude, place.longitude]} icon={placeIcon(groupOf(place.category), place.id === selectedId)} zIndexOffset={place.id === selectedId ? 1000 : 0}
+              <Marker key={place.id} position={[place.latitude, place.longitude]} icon={placeIcon(groupOf(place.category), place.id === selectedId, zoom < GLYPH_ZOOM)} zIndexOffset={place.id === selectedId ? 1000 : 0}
                 title={place.entry_name} alt={place.entry_name} eventHandlers={{ click: () => set({ id: String(place.id) }) }} />
             ))}
             {me && <Marker position={me} icon={youAreHereIcon} interactive={false} />}

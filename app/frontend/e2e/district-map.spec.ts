@@ -364,18 +364,30 @@ test('a place the database sends with empty fields (null hours, address, descrip
 test('like 2ГИС: pins carry a glyph, all places fit on the first look, «+»/«−» zoom, a hint while choosing a point', async ({ page }) => {
   await setup(page, [pharmacy, cashMachine, nightShop]);
   await page.goto('/map');
-  await expect(page.locator('.dmap-pin svg')).toHaveCount(3);
+  await expect(page.locator('.dmap-pin')).toHaveCount(3);
   const map = await page.locator('.leaflet-container').boundingBox();
   for (const pin of await page.locator('.dmap-pin').all()) {
     const b = (await pin.boundingBox())!;
     expect(b.x).toBeGreaterThanOrEqual(map!.x); expect(b.x + b.width).toBeLessThanOrEqual(map!.x + map!.width);
     expect(b.y).toBeGreaterThanOrEqual(map!.y);
   }
-  const zoom = () => page.locator('.leaflet-container').evaluate((el) => (el as HTMLElement).querySelector('.leaflet-tile')?.getAttribute('src')?.split('/').at(-3));
-  const before = Number(await zoom());
+  const zoom = () => page.locator('.leaflet-container').getAttribute('data-zoom');
+  let before = NaN;   // the first fit lands right after the pins appear: wait until the zoom holds still
+  await expect.poll(async () => { const was = before; await page.waitForTimeout(250); before = Number(await zoom()); return was === before; }).toBe(true);
   await page.getByRole('button', { name: 'Приблизить' }).click();
   await expect.poll(async () => Number(await zoom())).toBe(before + 1);
   await expect(page.getByText('Что здесь')).toHaveCount(0);   // the zoom button is not a tap on the map
+  const step = async (name: string, to: (z: number) => boolean) => {   // one zoom step at a time: Leaflet ignores a click mid-animation
+    for (let i = 0; i < 5 && !to(Number(await zoom())); i++) {
+      const was = Number(await zoom());
+      await page.getByRole('button', { name }).click();
+      await expect.poll(async () => Number(await zoom())).not.toBe(was);
+    }
+  };
+  await step('Приблизить', (z) => z >= 16);
+  await expect(page.locator('.dmap-pin svg')).toHaveCount(3);   // close up the pins show what kind of place they are
+  await step('Отдалить', (z) => z <= 14);
+  await expect(page.locator('.dmap-pin--far')).toHaveCount(3);   // from afar they are small dots
   await page.getByRole('button', { name: 'Маршрут от адреса до адреса' }).click();
   await page.getByTestId('dmap-planner').getByRole('option', { name: 'Указать на карте' }).first().click();
   await expect(page.getByRole('status').filter({ hasText: 'Нажмите на карту — здесь будет «Откуда»' })).toBeVisible();
