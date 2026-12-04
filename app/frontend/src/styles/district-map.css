@@ -139,13 +139,13 @@
 .dir-map-link > svg:first-child { flex-shrink: 0; color: var(--accent); }
 
 @media (min-width: 960px) {
-  .dmap { display: grid; grid-template-columns: 400px 1fr; grid-template-rows: auto 1fr; height: calc(100vh - 140px); }
+  .dmap { display: grid; grid-template-columns: 400px 1fr; grid-template-rows: auto minmax(0, 1fr); height: calc(100vh - 140px); }   /* minmax(0,…): a long list scrolls in its column instead of stretching the map off the screen */
   .dmap-search-bar { position: static; grid-column: 1; grid-row: 1; padding: 14px 14px 4px; background: var(--surface); border-right: 1px solid var(--line); }
   .dmap-search, .dmap-icon, .dmap-chips button { box-shadow: none; border: 1px solid var(--line); }
-  .dmap-sheet { position: static; grid-column: 1; grid-row: 2; height: auto !important; border-radius: 0; box-shadow: none; border-right: 1px solid var(--line); }
+  .dmap-sheet { position: static; grid-column: 1; grid-row: 2; height: auto !important; min-height: 0; overflow-y: auto; border-radius: 0; box-shadow: none; border-right: 1px solid var(--line); }
   .dmap-handle { display: none; }
   .dmap-sheet-body { padding-top: 8px; }
-  .dmap-map { position: relative; grid-column: 2; grid-row: 1 / span 2; }
+  .dmap-map { position: relative; grid-column: 2; grid-row: 1 / span 2; min-height: 0; }
   .dmap .dmap-locate { display: grid; bottom: 22px; }
   .dmap-chips { flex-wrap: wrap; overflow: visible; }
 }

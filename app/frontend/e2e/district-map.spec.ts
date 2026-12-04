@@ -402,3 +402,14 @@ test('the first look stays on Сортировка even when a city office is fa
   const z = await page.locator('.leaflet-tile').first().getAttribute('src');
   expect(Number(z!.split('/').at(-3))).toBeGreaterThanOrEqual(14);   // the district, not the whole city
 });
+
+test('on a wide screen a long list scrolls in its column and the map keeps the height of the screen', async ({ page }) => {
+  const many = Array.from({ length: 40 }, (_, i) => ({ ...pharmacy, id: 100 + i, entry_name: `Аптека ${i + 1}`, latitude: 49.97 + i * 0.0003, longitude: 73.21 + i * 0.0002 }));
+  await setup(page, many);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/map');
+  await expect(page.getByTestId('dmap-row')).toHaveCount(40);
+  const map = (await page.locator('.dmap-map').boundingBox())!;
+  expect(map.y + map.height).toBeLessThanOrEqual(900);
+  await expect(page.locator('.dmap-pin').first()).toBeInViewport();
+});
