@@ -1,6 +1,6 @@
 export interface DirectoryEntry {
   id: number; entry_name: string; category: string; phone?: string; address?: string;
-  description?: string; sort_order?: number | null; opening_hours?: string;
+  description?: string; sort_order?: number | null; opening_hours?: string | null;
   website?: string; map_url?: string; whatsapp?: string; source_url?: string;
   verified_at?: string; is_published?: boolean | null;
   latitude?: number | null; longitude?: number | null; photo_url?: string;
@@ -45,7 +45,7 @@ export function isNationalEmergency(entry: DirectoryEntry): boolean {
   return entry.category === 'Экстренные службы' && emergencyContacts.some(e => phoneLink(entry.phone) === `tel:${e.number}`);
 }
 export function matchesEntry(entry: DirectoryEntry, query: string, categoryLabel = ''): boolean {
-  const normalize = (v: string) => v.toLocaleLowerCase().replace(/ё/g, 'е').replace(/\s+/g, ' ').trim();
+  const normalize = (v: string | null | undefined) => (v || '').toLocaleLowerCase().replace(/ё/g, 'е').replace(/\s+/g, ' ').trim();
   const q = normalize(query);
   if (!q) return true;
   const hay = normalize([entry.entry_name, entry.address, entry.category, categoryLabel, entry.description, entry.phone].filter(Boolean).join(' '));

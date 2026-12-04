@@ -350,3 +350,13 @@ test('filters with nothing behind them stay hidden; the map keeps its full size 
   const drawn = await page.locator('.leaflet-tile-loaded, .leaflet-tile').evaluateAll((tiles) => tiles.reduce((right, t) => Math.max(right, t.getBoundingClientRect().right), 0));
   expect(drawn).toBeGreaterThan(box!.x + box!.width * 0.9);
 });
+
+test('a place the database sends with empty fields (null hours, address, description) still shows and opens', async ({ page }) => {
+  const bare = { id: 9, entry_name: 'Газойл', category: 'Авто', phone: '+7 707 330 5050', address: null, description: null, opening_hours: null, latitude: 49.976, longitude: 73.215, ...SOURCE };
+  await setup(page, [pharmacy, bare as never]);
+  await page.goto('/map');
+  await expect(page.getByText('Что-то пошло не так')).toHaveCount(0);
+  await page.getByRole('textbox', { name: 'Поиск по карте' }).fill('газ');
+  await page.getByTestId('dmap-row').filter({ hasText: 'Газойл' }).click();
+  await expect(page.getByRole('heading', { name: 'Газойл' })).toBeVisible();
+});

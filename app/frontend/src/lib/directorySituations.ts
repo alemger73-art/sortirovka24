@@ -67,7 +67,7 @@ const SYNONYMS: [RegExp, string[]][] = [
   [/^(цон|госуслуг|егов|egov|хқко)/, ['цон', 'госуслуг', '1414', 'egov']],
 ];
 export function smartMatch(text: string, query: string): boolean {
-  const norm = (v: string) => v.toLocaleLowerCase().replace(/ё/g, 'е');
+  const norm = (v: string | null | undefined) => (v || '').toLocaleLowerCase().replace(/ё/g, 'е');
   const hay = norm(text);
   const words = norm(query).split(/\s+/).filter(Boolean);
   if (!words.length) return true;

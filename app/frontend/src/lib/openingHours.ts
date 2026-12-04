@@ -60,8 +60,9 @@ function rangesOf(segment: string): DayRanges {
   return ranges;
 }
 
-export function parseOpeningHours(text = ''): WeekSchedule | null {
-  const source = text.toLocaleLowerCase().replace(/ё/g, 'е').trim();
+/** The database sends «no hours» as null as well as an empty string; both mean «unknown», never a crash. */
+export function parseOpeningHours(text?: string | null): WeekSchedule | null {
+  const source = (text || '').toLocaleLowerCase().replace(/ё/g, 'е').trim();
   if (!source) return null;
   const week: WeekSchedule = EVERY_DAY.map(() => []);
   let understood = false;
@@ -98,7 +99,7 @@ function clockText(minutes: number): string {
   return `${String(Math.floor(wrapped / 60)).padStart(2, '0')}:${String(wrapped % 60).padStart(2, '0')}`;
 }
 
-export function openStatus(text: string | undefined, now = new Date()): OpenStatus | null {
+export function openStatus(text: string | null | undefined, now = new Date()): OpenStatus | null {
   const week = parseOpeningHours(text);
   if (!week) return null;
   const { day, minutes } = districtClock(now);
