@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Briefcase, Camera, Home, MapPin, Navigation, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiUrl } from '@/lib/config';
+import { panelAdminToken } from '@/lib/panelAdmin';
 import type { Point } from '@/lib/geo';
 import { distanceText } from '@/lib/geo';
 
@@ -12,19 +13,17 @@ interface Props {
   onClose: () => void; onRoute: () => void; onOpen: (id: number) => void; onHome: () => void; onWork: () => void;
 }
 
-function adminToken(): string { try { return localStorage.getItem('_sp924_token') || ''; } catch { return ''; } }
-
 /** For the portal's admin only: mark a speed camera at this spot, so the navigator warns drivers about it. */
 function CameraMark({ point, kz }: { point: Point; kz: boolean }) {
   const say = (ru: string, kk: string) => (kz ? kk : ru);
   const [limit, setLimit] = useState('60');
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
-  if (!adminToken()) return null;
+  if (!panelAdminToken()) return null;
   async function mark() {
     setBusy(true);
     try {
-      const r = await fetch(apiUrl('/api/v1/nav-cameras'), { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken()}` },
+      const r = await fetch(apiUrl('/api/v1/nav-cameras'), { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${panelAdminToken()}` },
         body: JSON.stringify({ latitude: point[0], longitude: point[1], max_speed: limit ? Number(limit) : null }) });
       if (!r.ok) throw new Error(String(r.status));
       setDone(true); toast.success(say('Камера отмечена — навигатор будет о ней предупреждать', 'Камера белгіленді'));

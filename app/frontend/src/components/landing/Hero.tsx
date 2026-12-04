@@ -1,9 +1,10 @@
-/** Home page top (design A): district photo, a short title and two glass tiles — Справочник and DAM ALEM. */
+/** Home page top (design A): district photo, a short title and glass tiles — Справочник and DAM ALEM; the map only for the admin until it is announced. */
 import { Link } from 'react-router-dom';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { useModules } from '@/hooks/useModules';
 import WeatherWidget from '@/components/landing/WeatherWidget';
-import { BookOpen, Utensils } from 'lucide-react';
+import { BookOpen, MapPinned, Utensils } from 'lucide-react';
+import { panelAdminToken } from '@/lib/panelAdmin';
 import SeasonalBackground from '@/components/seasonal/SeasonalBackground';
 import ChristmasDecor from '@/components/seasonal/ChristmasDecor';
 import { useSeasonal } from '@/components/seasonal/SeasonalThemeProvider';
@@ -19,6 +20,7 @@ export default function Hero() {
   const tiles = [
     { to: '/directory', label: kz ? 'Анықтамалық' : 'Справочник', detail: kz ? 'Ауданның пайдалы телефондары' : 'Полезные телефоны района', on: isEnabled('directory'), tone: 'ice', Icon: BookOpen },
     { to: '/food', label: 'DAM ALEM 2.0', detail: kz ? 'Ыстық тағам жеткізу' : 'Горячая еда с доставкой', on: isEnabled('food'), tone: 'berry', Icon: Utensils },
+    { to: '/map', label: kz ? 'Аудан картасы' : 'Карта района', detail: kz ? 'Маршрут және навигатор · тек сізге көрінеді' : 'Маршрут и навигатор · видно только вам', on: !!panelAdminToken(), tone: 'ice', Icon: MapPinned, wide: true },
   ].filter((t) => t.on);
   const [script, ...rest] = (kz ? settings.title_kz : settings.title_ru).split(' ');
   return (
@@ -40,7 +42,7 @@ export default function Hero() {
         {tiles.length > 0 && (
           <nav className="a-hero-tiles" aria-label={kz ? 'Негізгі сервистер' : 'Главные сервисы'}>
             {tiles.map((t) => (
-              <Link key={t.to} to={t.to} className={`a-hero-tile ny-frost ny-frost-${t.tone}`}>
+              <Link key={t.to} to={t.to} className={`a-hero-tile ny-frost ny-frost-${t.tone}${t.wide ? ' a-hero-tile--wide' : ''}`}>
                 {ny && <span className="ny-tile-icon" aria-hidden="true"><t.Icon size={19} strokeWidth={1.8} /></span>}
                 <strong>{t.label}</strong><small>{t.detail}</small>
                 {t.tone === 'berry' && <ChristmasDecor kind="gift" />}

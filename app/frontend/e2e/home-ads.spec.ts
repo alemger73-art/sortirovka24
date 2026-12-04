@@ -45,3 +45,17 @@ for (const [name, w, h, theme] of [['mobile', 390, 844, 'dark'], ['mobile-light'
     await page.screenshot({ path: info.outputPath(`home-${name}.png`), fullPage: true });
   });
 }
+
+test('the map tile on the home screen is shown to the admin only until the map is announced', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.addInitScript(() => { localStorage.setItem('app_lang', 'ru'); localStorage.setItem('_sp924_token', 'admin-test'); sessionStorage.setItem('s24_welcome_done', '1'); });
+  await page.route('**/api/**', (route) => new URL(route.request().url()).pathname.endsWith('/modules')
+    ? route.fulfill({ json: { news: true, announcements: true, food: true, directory: true } })
+    : route.fulfill({ json: { items: [], total: 0 } }));
+  await page.goto('/');
+  const tile = page.locator('.a-hero-tiles a[href="/map"]');
+  await expect(tile).toContainText('Карта района');
+  await expect(tile).toContainText('видно только вам');
+  await tile.click();
+  await expect(page).toHaveURL(/\/map$/);
+});
