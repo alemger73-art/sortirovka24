@@ -468,7 +468,8 @@ async def handle_event(event: dict[str, Any], client: httpx.AsyncClient, modules
         quoted = str((p.get("replyTo") or {}).get("body") or "") if isinstance(p.get("replyTo"), dict) else ""
         async with db_manager.async_session_maker() as db:
             reply = await operator_whatsapp.handle_message(db, _phone_from(chat_id, p), body, quoted)
-        await send_text(client, chat_id, reply)
+        if reply:
+            await send_text(client, chat_id, reply)
         return Outcome("operator", reply)
     # Never talk to another bot of ours (DAM ALEM sales number), whatever id format WhatsApp uses.
     if _phone_from(chat_id, p) in OWN_NUMBERS:

@@ -108,3 +108,19 @@ async def test_the_support_number_hands_operator_replies_to_the_order_handler(tg
                                              'replyTo': {'body': '🍽 *НОВЫЙ ЗАКАЗ №1* · DÄM ALEM'}}}
     assert (await sb.handle_event(event, None)).action == 'operator'
     assert await status(maker) == 'preparing'
+
+
+@pytest.fixture(autouse=True)
+def _fresh_hints():
+    ow._hinted.clear()
+    yield
+    ow._hinted.clear()
+
+
+async def test_forwarded_photos_get_the_pin_hint_once_not_thirty_times(tg, monkeypatch):
+    _, maker, _ = tg
+    monkeypatch.setenv('DAM_ORDER_WA_TO', '87470304096')
+    replies = [await wa(maker, text) for text in ('12 залпов 9000', '', '', '36 залпов 30000')]
+    assert 'PIN' in replies[0] and replies[1:] == ['', '', '']
+    assert 'вы вошли' in await wa(maker, 'PIN 2222')       # signing in is always answered
+    assert 'Как управлять' in await wa(maker, 'спасибо') and await wa(maker, 'фото') == ''

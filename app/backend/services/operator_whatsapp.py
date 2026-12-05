@@ -16,6 +16,7 @@ import html
 import logging
 import os
 import re
+import time
 from typing import Any, Optional
 
 import httpx
@@ -112,8 +113,21 @@ def _order_from(text: str) -> Optional[int]:
     return int(match.group(1)) if match else None
 
 
+HINT_EVERY_S = 10 * 60
+_hinted: dict[str, float] = {}
+
+
+def _hint(chat_key: str, text: str) -> str:
+    """How-to answers go out once in a while: thirty forwarded photos must not get thirty «пришлите PIN»."""
+    key, now = f"{chat_key}:{text[:20]}", time.monotonic()
+    if now - _hinted.get(key, -HINT_EVERY_S) < HINT_EVERY_S:
+        return ""
+    _hinted[key] = now
+    return text
+
+
 async def handle_message(db, phone: str, body: str, quoted: str = "") -> str:
-    """One message from an operator's number → the answer to send back."""
+    """One message from an operator's number → the answer to send back ("" — stay silent)."""
     from services import operator_console as console
     chat_key = f"wa:{_digits(phone)}"
     said = re.sub(r"\s+", " ", str(body or "")).strip()
@@ -122,10 +136,10 @@ async def handle_message(db, phone: str, body: str, quoted: str = "") -> str:
     if pin or (not (staff and staff.staff_id) and re.fullmatch(r"\d{4}", said)):
         return whatsapp_text(await console.bind(db, chat_key, (pin.group(1) if pin else said)))
     if not (staff and staff.staff_id):
-        return "Чтобы управлять заказами DAM ALEM отсюда, пришлите PIN оператора (как в кабинете), например: *PIN 1234*"
+        return _hint(chat_key, "Чтобы управлять заказами DAM ALEM отсюда, пришлите PIN оператора (как в кабинете), например: *PIN 1234*")
     command = COMMAND.fullmatch(said)
     if not command:
-        return HELP
+        return _hint(chat_key, HELP)
     oid = int(command.group(1)) if command.group(1) else _order_from(quoted)
     if not oid:
         return "Не понял, какой заказ. Ответьте на сообщение с заказом или напишите номер и цифру: «58 3»"
