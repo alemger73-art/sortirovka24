@@ -84,7 +84,9 @@ export default function PartnerShop() {
   }, [needle, products.length]); // eslint-disable-line react-hooks/exhaustive-deps
   const perCategory = useMemo(() => products.reduce<Record<string, number>>((m, p) => ({ ...m, [p.category]: (m[p.category] || 0) + 1 }), {}), [products]);
   const zone = shop?.delivery.find(z => z.name === form.zone);
-  const freeZones = (shop?.delivery || []).filter(z => isFree(z.price)).map(z => z.name);
+  const isPickup = (name: string) => /^самовывоз/i.test(name);
+  const freeZones = (shop?.delivery || []).filter(z => isFree(z.price) && !isPickup(z.name)).map(z => z.name);
+  const pickup = (shop?.delivery || []).find(z => isPickup(z.name))?.name;
 
   const change = (sku: string, delta: number) => setCart(c => {
     const qty = Math.max(0, Math.min(20, (c[sku] || 0) + delta));
@@ -122,7 +124,7 @@ export default function PartnerShop() {
 
       <p className="mt-3 flex items-start gap-2 rounded-2xl px-4 py-3 text-sm font-medium text-white" style={{ background: accent }}>
         <Truck className="mt-0.5 h-4 w-4 shrink-0" />
-        <span>{freeZones.length > 0 ? `Бесплатная доставка: ${freeZones.join(', ')}` : 'Доставка до двери'} · оплата при получении</span>
+        <span>{freeZones.length > 0 ? `Бесплатная доставка: ${freeZones.join(', ')}` : 'Доставка до двери'}{pickup ? ` · ${pickup}` : ''} · оплата при получении</span>
       </p>
 
       <div className="mt-3">{/* not sticky: on a phone a pinned search covered the products */}
