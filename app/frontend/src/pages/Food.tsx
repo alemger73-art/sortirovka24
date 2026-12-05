@@ -1146,7 +1146,7 @@ export default function Food() {
   const deliveryReady = useMemo(() => {
     if (deliveryMethod !== 'delivery') return true;
     if (deliveryQuoteLoading) return false;
-    const addr = (deliveryQuote?.display_address || effectiveAddress).trim();
+    const addr = effectiveAddress.trim();
     if (addr.length < 5) return false;
     if (hasDeliveryZones) {
       return deliveryQuote?.available === true && !deliveryQuote?.location_warning;
@@ -1172,7 +1172,7 @@ export default function Food() {
       deliveryMethod,
       deliveryReady,
       deliveryQuoteLoading,
-      deliveryAddress: deliveryQuote?.display_address || effectiveAddress,
+      deliveryAddress: effectiveAddress,
       deliveryQuoteError,
       deliveryUnavailableMessage,
       deliverToApartment,
@@ -1347,8 +1347,10 @@ export default function Food() {
 
     const aptPart = apartment.trim() ? `, кв. ${apartment.trim()}` : '';
     const toAptNote = deliverToApartment ? ' (до квартиры)' : ' (до подъезда)';
+    // The order carries the address the customer typed. The geocoder's match only prices the delivery:
+    // on long Sortirovka streets it lands on another house (Локомотивная 149 became 41).
     const fullAddress = deliveryMethod === 'delivery'
-      ? `${deliveryQuote?.display_address || effectiveAddress}${aptPart}${toAptNote}`
+      ? `${effectiveAddress}${aptPart}${toAptNote}`
       : '';
 
     // The comment belongs to the customer. Gifts, promos, bonuses and delivery

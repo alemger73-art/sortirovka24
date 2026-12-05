@@ -15,9 +15,9 @@ const PRODUCTS = [
   { id: 25, category_id: 9, name: 'Картофель фри', price: 1500 },
 ].map(p => ({ restaurant_id: 1, available: true, is_active: true, sellable: true, modifiers_enabled: false, modifier_groups: [], ...p }));
 
-type Options = { signedIn: boolean; serviceFee?: string };
+type Options = { signedIn: boolean; serviceFee?: string; zones?: boolean };
 
-async function setup(page: Page, { signedIn, serviceFee = '0' }: Options) {
+async function setup(page: Page, { signedIn, serviceFee = '0', zones = false }: Options) {
   const orders: Record<string, unknown>[] = [];
   const state = { status: 'new' };
   await page.addInitScript(([signed, theme]) => {
@@ -48,7 +48,8 @@ async function setup(page: Page, { signedIn, serviceFee = '0' }: Options) {
     };
     if (path.includes('food_settings')) json = { items: Object.entries({
       whatsapp_number: '+77470304096', min_order_amount: '0', delivery_price: '500', free_delivery_from: '15000',
-      service_fee_rate: serviceFee, delivery_zones: '[]', delivery_time: '35-45', working_hours: '00:00 – 23:59',
+      service_fee_rate: serviceFee,
+      delivery_zones: zones ? JSON.stringify([{ id: 'sort', name: 'Сортировка', price: 600, radius_km: 5 }]) : '[]', delivery_time: '35-45', working_hours: '00:00 – 23:59',
       loyalty_enabled: '1',
       loyalty_gifts: JSON.stringify([
         { id: 'fries', title: 'Картофель фри 150 г', min_amount: 5000, is_active: true, sort_order: 1 },
@@ -61,6 +62,9 @@ async function setup(page: Page, { signedIn, serviceFee = '0' }: Options) {
       policy: { enabled: true, min_minutes: 60, advance_days: 2, step_minutes: 30, closed_dates: [], prepare_minutes: 30 },
       pickup: { display_name: 'DÄM ALEM', address: 'Сортировка, ул. Защитная, 1', instructions: 'Позвоним, когда будет готово.', photo: '', latitude: null, longitude: null },
     };
+    // The geocoder lands on another house of a long street: the quote names Локомотивная 41.
+    if (path.endsWith('/food/delivery-quote')) json = { available: true, zone_id: 'sort', zone_name: 'Сортировка', delivery_fee: 600,
+      lat: 49.86, lng: 73.05, display_address: 'Локомотивная улица 41, Караганда' };
     if (path.endsWith('/food/validate-promo')) {
       const body = req.postDataJSON();
       json = body.code === 'DAMALEM10'
@@ -399,4 +403,20 @@ test('full order card: one next-step button, payment on delivery, no invoice or 
   expect(patches[0]).toEqual({ expected_version: 2, status: 'in_progress' });
   await expect(next).toHaveText('Доставлен');
   expect(courierCalls).toEqual([]);
+});
+
+test('the order keeps the address the customer typed, not the geocoder\'s house', async ({ page }) => {
+  const { orders } = await setup(page, { signedIn: false, zones: true });
+  await openMenu(page);
+  await card(page, 'Пепперони').getByRole('button', { name: 'Добавить: Пепперони' }).click();
+  await page.getByTestId('dam-cart-bar').click();
+  const screen = page.getByTestId('dam-order-screen');
+  await screen.getByLabel('Адрес', { exact: true }).fill('Локомотивная 149-18');
+  await screen.getByLabel('Имя').fill('Оксана');
+  await screen.getByLabel('Телефон').fill('+77050000000');
+  await expect(page.getByTestId('dam-checkout-submit')).toBeEnabled({ timeout: 10_000 });
+  await page.getByTestId('dam-checkout-submit').click();
+  await expect.poll(() => orders.length).toBe(1);
+  expect(String(orders[0].delivery_address)).toMatch(/^Локомотивная 149-18/);
+  expect(String(orders[0].delivery_address)).not.toContain('41');
 });
