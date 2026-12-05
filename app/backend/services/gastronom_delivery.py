@@ -6,6 +6,7 @@ import json
 import logging
 import math
 import re
+import time
 import uuid
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -267,6 +268,46 @@ def _normalize_address_input(address: str) -> str:
     return q
 
 
+_APARTMENT_RE = re.compile(r",?\s*(?:кв\.?|квартира)\s*\d+.*$", re.IGNORECASE)
+_HOUSE_DASH_FLAT_RE = re.compile(r"^(.*?\d+[а-яa-z]?)\s*[-–]\s*\d+\s*$", re.IGNORECASE)
+
+
+def _strip_apartment(address: str) -> str:
+    """The flat does not move the point: «Локомотивная 149-18» and «149, кв. 18» are house 149."""
+    q = _normalize_address_input(address)
+    q = _APARTMENT_RE.sub("", q)
+    q = _HOUSE_DASH_FLAT_RE.sub(r"\1", q)
+    return q.strip(" ,")
+
+
+_NAME_ENDINGS = ("ова", "ева", "ина", "ая", "ый", "ий", "ой")
+
+
+def _street_name_forms(name: str) -> List[str]:
+    """People write a street as they say it: «Уранова» for «Урановый переулок», «Мичурина» for «улица Мичурина»."""
+    words = name.split()
+    if not words:
+        return [name]
+    last = words[-1]
+    low = last.lower()
+    ending = next((e for e in _NAME_ENDINGS if low.endswith(e) and len(low) > len(e) + 2), None)
+    if not ending:
+        return [name]
+    stem = last[: len(last) - len(ending)]
+    if ending in ("ова", "ева", "ина"):
+        stem += ending[:-1]                      # Уранов-, Мичурин-
+        tails = ["а", "ый", "ая", "ой"]
+    else:
+        tails = ["ая", "ый", "ий", "ой"]
+    head = " ".join(words[:-1])
+    forms = [name]
+    for tail in tails:
+        form = f"{head} {stem}{tail}".strip()
+        if form.lower() not in (f.lower() for f in forms):
+            forms.append(form)
+    return forms
+
+
 def _street_prefix_from_query(query: str) -> str:
     lower = query.lower()
     if re.search(r"пер\.?|переулок", lower):
@@ -333,6 +374,8 @@ def _geocode_query_variants(address: str, delivery_city: str = DEFAULT_DELIVERY_
         add(f"{street_name} {house}, {delivery_city}, Kazakhstan")
         if prefix == "переулок":
             add(f"lane {street_name} {house}, {delivery_city}, Kazakhstan")
+        for form in _street_name_forms(street_name)[1:]:
+            add(f"{form} {house}, {delivery_city}, Казахстан")
     elif not has_street and len(query) >= 5:
         add(f"улица {query}, {delivery_city}, Казахстан")
 
@@ -344,19 +387,26 @@ async def _nominatim_search(
     *,
     params: Dict[str, Any],
     headers: Dict[str, str],
+    near: Optional[Tuple[float, float]] = None,
 ) -> Optional[Tuple[float, float]]:
+    """The match closest to `near`: a Sortirovka street often has a namesake in the old city."""
     resp = await client.get(
         "https://nominatim.openstreetmap.org/search",
-        params=params,
+        params={**params, "limit": 5} if near else params,
         headers=headers,
     )
     resp.raise_for_status()
-    results = resp.json()
-    if not results:
+    points = [(float(r["lat"]), float(r["lon"])) for r in resp.json() or []]
+    if not points:
         return None
-    lat = float(results[0]["lat"])
-    lng = float(results[0]["lon"])
-    return lat, lng
+    if near:
+        return min(points, key=lambda p: haversine_km(near[0], near[1], p[0], p[1]))
+    return points[0]
+
+
+_GEOCODE_CACHE: Dict[Tuple[str, str, float, float], Tuple[float, Optional[Tuple[float, float]]]] = {}
+_GEOCODE_TTL_S = 24 * 3600
+_GEOCODE_CACHE_MAX = 2000
 
 
 async def geocode_address(
@@ -368,6 +418,34 @@ async def geocode_address(
     """Geocode address via Nominatim (OpenStreetMap). Returns (lat, lng) or None."""
     settings = settings or {}
     delivery_city = get_delivery_city(settings)
+    address = _strip_apartment(address)
+    store_lat, store_lng = get_store_coords(settings)
+    key = (address.lower(), delivery_city, store_lat, store_lng)
+    hit = _GEOCODE_CACHE.get(key)
+    if hit and time.monotonic() - hit[0] < _GEOCODE_TTL_S:
+        return hit[1]
+    coords = _local_point(address, store_lat, store_lng) or await _geocode_uncached(
+        address, delivery_city, store_lat, store_lng, country_hint)
+    if len(_GEOCODE_CACHE) >= _GEOCODE_CACHE_MAX:
+        _GEOCODE_CACHE.clear()
+    _GEOCODE_CACHE[key] = (time.monotonic(), coords)
+    return coords
+
+
+def _local_point(address: str, store_lat: float, store_lng: float) -> Optional[Tuple[float, float]]:
+    """Our own copy of the district's streets answers first; the public geocoder is the fallback."""
+    from services import local_geocoder
+
+    parsed = _parse_street_house(address)
+    point = local_geocoder.find(parsed[0], parsed[1]) if parsed else None
+    if point and haversine_km(store_lat, store_lng, point[0], point[1]) <= MAX_GEOCODE_DISTANCE_FROM_STORE_KM:
+        return point
+    return None
+
+
+async def _geocode_uncached(
+    address: str, delivery_city: str, store_lat: float, store_lng: float, country_hint: str,
+) -> Optional[Tuple[float, float]]:
     variants = _geocode_query_variants(address, delivery_city)
     if not variants:
         return None
@@ -376,7 +454,6 @@ async def geocode_address(
         "User-Agent": "Sortirovka24-Gastronom/1.0 (delivery-zones; contact@sortirovka24.kz)",
         "Accept-Language": "ru,en",
     }
-    store_lat, store_lng = get_store_coords(settings)
     d = 0.25
     viewbox = f"{store_lng - d},{store_lat + d},{store_lng + d},{store_lat - d}"
 
@@ -396,6 +473,7 @@ async def geocode_address(
                             "bounded": 0,
                         },
                         headers=headers,
+                        near=(store_lat, store_lng),
                     )
                     if coords and haversine_km(store_lat, store_lng, coords[0], coords[1]) <= MAX_GEOCODE_DISTANCE_FROM_STORE_KM:
                         return coords
@@ -430,6 +508,7 @@ async def geocode_address(
                                 "countrycodes": country_hint,
                             },
                             headers=headers,
+                            near=(store_lat, store_lng),
                         )
                         if coords and haversine_km(store_lat, store_lng, coords[0], coords[1]) <= MAX_GEOCODE_DISTANCE_FROM_STORE_KM:
                             return coords
