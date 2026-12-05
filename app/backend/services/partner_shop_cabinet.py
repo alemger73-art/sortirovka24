@@ -8,8 +8,8 @@ Either way the site issues a 30-day cabinet token signed with a key of its own (
 cabinet). Every request re-checks the key: an unlinked chat or a changed shop number closes the cabinet at once.
 
 In the cabinet the partner sees orders with the customer's details and moves them through
-new → accepted → done / cancelled, changes prices, descriptions and «в наличии», and invites colleagues
-to receive orders in Telegram."""
+new → accepted → done / cancelled, fills the catalog itself (adds goods with photos, changes names, prices,
+descriptions and «в наличии», removes them), and invites colleagues to receive orders in Telegram."""
 from __future__ import annotations
 
 import base64
@@ -205,9 +205,29 @@ async def overview(db, slug: str) -> dict[str, Any]:
             "telegram": [{"name": p["tg_name"] or "Без имени", "linked_at": p["linked_at"]} for p in people]}
 
 
+EDITABLE = {"name", "category", "price", "description", "image", "active"}
+
+
+def _clean(changes: dict[str, Any]) -> dict[str, Any]:
+    return {k: v for k, v in changes.items() if k in EDITABLE and v is not None}
+
+
+async def add_product(db, slug: str, fields: dict[str, Any]) -> dict[str, Any]:
+    """A new card from the partner: at the end of the catalog, in stock."""
+    await _shop(db, slug, enabled_only=False)
+    values = _clean(fields)
+    sort = (await db.execute(text("SELECT COALESCE(MAX(sort), 0) + 1 FROM partner_shop_products WHERE shop = :s"), {"s": slug})).scalar()
+    row = (await db.execute(text(
+        "INSERT INTO partner_shop_products (shop, sku, category, name, price, description, image, active, sort) "
+        f"VALUES (:s, :k, :category, :name, :price, :description, :image, TRUE, :sort) RETURNING {PRODUCT_FIELDS}, active"),
+        {"s": slug, "k": "p" + secrets.token_hex(4), "description": None, "image": None, **values, "sort": sort})).mappings().first()
+    await db.commit()
+    return dict(row)
+
+
 async def update_product(db, slug: str, sku: str, changes: dict[str, Any]) -> dict[str, Any]:
     await ensure_tables(db)
-    allowed = {k: v for k, v in changes.items() if k in {"price", "active", "description"} and v is not None}
+    allowed = _clean(changes)
     if not allowed:
         raise HTTPException(422, "Нечего сохранять")
     sets = ", ".join(f"{k} = :{k}" for k in allowed)
@@ -217,6 +237,16 @@ async def update_product(db, slug: str, sku: str, changes: dict[str, Any]) -> di
         raise HTTPException(404, "Товар не найден")
     await db.commit()
     return dict(row)
+
+
+async def remove_product(db, slug: str, sku: str) -> None:
+    """Gone from the catalog; orders already placed keep their own copy of the name and price."""
+    await ensure_tables(db)
+    gone = (await db.execute(text("DELETE FROM partner_shop_products WHERE shop = :s AND sku = :k RETURNING sku"),
+                             {"s": slug, "k": sku})).first()
+    if not gone:
+        raise HTTPException(404, "Товар не найден")
+    await db.commit()
 
 
 async def set_status(db, slug: str, order_id: int, status: str, who: str) -> dict[str, Any]:

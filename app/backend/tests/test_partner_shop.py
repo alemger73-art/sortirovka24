@@ -326,3 +326,44 @@ async def test_new_order_also_pushed_to_owner_app(env, monkeypatch):
     assert placed['notified'] == 1 and 'Новый заказ' in fake.calls[-1][1]['text']
     assert [(s['user_id'], s['category'], s['path']) for s in sent] == [('owner', 'store', '/shop/cvety/cabinet')]
     assert sent[0]['title'] == f"Новый заказ №{placed['id']} · 11 600 ₸"
+
+
+async def test_the_partner_fills_the_catalog_itself(env):
+    client, maker, fake = env
+    auth = await cabinet_token(client, maker, fake)
+    import base64, io
+    from PIL import Image
+    png = io.BytesIO(); Image.new('RGB', (1600, 900), (200, 40, 40)).save(png, 'PNG')
+    photo = await client.post('/api/v1/shops/cvety/cabinet/photos', headers=auth,
+                              json={'data_url': 'data:image/png;base64,' + base64.b64encode(png.getvalue()).decode()})
+    assert photo.status_code == 201
+    url = photo.json()['url']
+    served = await client.get(url)
+    assert served.headers['content-type'] == 'image/jpeg' and max(Image.open(io.BytesIO(served.content)).size) == 1000
+
+    r = await client.post('/api/v1/shops/cvety/cabinet/products', headers=auth,
+                          json={'name': 'Салют «Звездопад», 25 залпов', 'category': 'Салюты', 'price': 12900, 'description': 'Высота 30 м', 'image': url})
+    assert r.status_code == 201
+    sku = r.json()['sku']
+    shop = (await client.get('/api/v1/shops/cvety')).json()
+    assert shop['products'][-1]['name'] == 'Салют «Звездопад», 25 залпов' and 'Салюты' in shop['categories']
+
+    r = await client.patch(f'/api/v1/shops/cvety/cabinet/products/{sku}', headers=auth, json={'name': 'Салют «Звездопад», 36 залпов', 'price': 15900})
+    assert r.json()['name'].endswith('36 залпов') and r.json()['price'] == 15900
+    assert (await client.patch(f'/api/v1/shops/cvety/cabinet/products/{sku}', headers=auth, json={'image': 'https://evil.example/x.jpg'})).status_code == 422
+    assert (await client.delete(f'/api/v1/shops/cvety/cabinet/products/{sku}', headers=auth)).json() == {'ok': True}
+    assert sku not in [p['sku'] for p in (await client.get('/api/v1/shops/cvety')).json()['products']]
+    assert (await client.post('/api/v1/shops/cvety/cabinet/products', json={'name': 'Чужой', 'category': 'X', 'price': 1})).status_code == 401
+
+
+async def test_an_adults_only_shop_asks_for_18_and_tells_the_seller(env):
+    client, maker, fake = env
+    await link(maker, fake)
+    async with maker() as db:
+        await svc.save_settings(db, 'cvety', True, {**SETTINGS, 'adult_only': True, 'notice': 'Только для взрослых'})
+    shop = (await client.get('/api/v1/shops/cvety')).json()
+    assert shop['adult_only'] is True and shop['notice'] == 'Только для взрослых'
+    r = await client.post('/api/v1/shops/cvety/orders', json=order())
+    assert r.status_code == 422 and '18' in r.json()['detail']
+    assert (await client.post('/api/v1/shops/cvety/orders', json=order(adult=True))).status_code == 201
+    assert 'проверьте документ' in fake.calls[-1][1]['text']

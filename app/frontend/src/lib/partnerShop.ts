@@ -12,12 +12,13 @@ export type Shop = {
   slug: string; name: string; headline?: string; logo?: string; accent?: string; hours?: string;
   phone?: string; whatsapp?: string; instagram?: string; delivery_note?: string; min_order?: number;
   delivery: ShopZone[]; categories: string[]; products: ShopProduct[];
+  adult_only?: boolean; notice?: string;   // pyrotechnics and the like: «мне есть 18 лет» before ordering
 };
 export type ShopSummary = {
   slug: string; name: string; headline: string; logo: string; accent: string; free_zones: string[];
   products: number; from_price: number; photos: string[];
 };
-export type ShopOrder = { name: string; phone: string; address: string; zone: string; wanted: string; comment: string; items: { sku: string; qty: number }[] };
+export type ShopOrder = { name: string; phone: string; address: string; zone: string; wanted: string; comment: string; adult?: boolean; items: { sku: string; qty: number }[] };
 
 export type OrderStatus = 'new' | 'accepted' | 'done' | 'cancelled';
 export type CabinetOrder = {
@@ -25,6 +26,7 @@ export type CabinetOrder = {
   address: string; zone: string; wanted: string; comment: string; status: OrderStatus; accepted_by: string; created_at: string;
 };
 export type CabinetProduct = ShopProduct & { active: boolean };
+export type NewProduct = { name: string; category: string; price: number; description?: string | null; image?: string | null };
 export type Cabinet = {
   slug: string; name: string; enabled: boolean; accent: string; logo: string; hours: string; headline: string;
   statuses: Record<OrderStatus, string>; stats: { new: number; month_orders: number; month_total: number };
@@ -69,8 +71,12 @@ export const shopCabinet = {
   accountLogin: (slug: string) => call<{ token: string; name: string }>(`${at(slug)}/cabinet/account-login`, { method: 'POST', account: true }),
   login: (slug: string, code: string) => call<{ token: string; name: string }>(`${at(slug)}/cabinet/login`, { body: { code } }),
   get: (slug: string, token: string) => call<Cabinet>(`${at(slug)}/cabinet`, { token }),
-  product: (slug: string, token: string, sku: string, change: Partial<Pick<CabinetProduct, 'price' | 'active' | 'description'>>) =>
+  product: (slug: string, token: string, sku: string, change: Partial<NewProduct & { active: boolean }>) =>
     call<CabinetProduct>(`${at(slug)}/cabinet/products/${encodeURIComponent(sku)}`, { method: 'PATCH', body: change, token }),
+  add: (slug: string, token: string, product: NewProduct) => call<CabinetProduct>(`${at(slug)}/cabinet/products`, { body: product, token }),
+  remove: (slug: string, token: string, sku: string) =>
+    call<{ ok: true }>(`${at(slug)}/cabinet/products/${encodeURIComponent(sku)}`, { method: 'DELETE', token }),
+  photo: (slug: string, token: string, dataUrl: string) => call<{ url: string }>(`${at(slug)}/cabinet/photos`, { body: { data_url: dataUrl }, token }),
   status: (slug: string, token: string, id: number, status: OrderStatus) =>
     call<CabinetOrder>(`${at(slug)}/cabinet/orders/${id}/status`, { body: { status }, token }),
   invite: (slug: string, token: string) => call<{ url: string; linked: number }>(`${at(slug)}/cabinet/telegram-link`, { method: 'POST', token }),

@@ -4,8 +4,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import { getAccountToken } from '@/lib/accountApi';
-import { Check, Copy, ExternalLink, LogOut, MapPin, MessageSquare, Phone, RefreshCw, Search, Send, Store } from 'lucide-react';
+import { Check, Copy, ExternalLink, LogOut, MapPin, MessageSquare, Pencil, Phone, Plus, RefreshCw, Search, Send, Store } from 'lucide-react';
 import Layout from '@/components/Layout';
+import ShopProductEditor from '@/components/ShopProductEditor';
 import { money, shopCabinet, sizeOf, type Cabinet, type CabinetOrder, type CabinetProduct, type OrderStatus } from '@/lib/partnerShop';
 
 const tokenKey = (slug: string) => `s24_shop_cabinet_${slug}`;
@@ -78,7 +79,9 @@ export default function PartnerShopCabinet() {
       {error && <p role="alert" className="mt-3 text-sm text-red-600">{error}</p>}
 
       {tab === 'orders' && <Orders data={data} slug={slug} token={token} accent={accent} onChange={o => setData({ ...data, orders: data.orders.map(x => x.id === o.id ? o : x), stats: { ...data.stats, new: data.orders.filter(x => (x.id === o.id ? o : x).status === 'new').length } })} onRefresh={load} />}
-      {tab === 'products' && <Products data={data} slug={slug} token={token} accent={accent} onChange={p => setData({ ...data, products: data.products.map(x => x.sku === p.sku ? p : x) })} />}
+      {tab === 'products' && <Products data={data} slug={slug} token={token} accent={accent}
+        onChange={p => setData({ ...data, products: data.products.some(x => x.sku === p.sku) ? data.products.map(x => x.sku === p.sku ? p : x) : [...data.products, p] })}
+        onRemoved={sku => setData({ ...data, products: data.products.filter(x => x.sku !== sku) })} />}
       {tab === 'team' && <Team data={data} slug={slug} token={token} accent={accent} />}
     </>}
   </div></Layout>;
@@ -151,19 +154,24 @@ function Orders({ data, slug, token, accent, onChange, onRefresh }: Section & { 
   </section>;
 }
 
-function Products({ data, slug, token, accent, onChange }: Section & { onChange: (p: CabinetProduct) => void }) {
+function Products({ data, slug, token, accent, onChange, onRemoved }: Section & { onChange: (p: CabinetProduct) => void; onRemoved: (sku: string) => void }) {
+  const [editing, setEditing] = useState<CabinetProduct | 'new' | null>(null);
+  const categories = useMemo(() => [...new Set(data.products.map(p => p.category))], [data.products]);
   const [query, setQuery] = useState('');
   const [saved, setSaved] = useState('');
   const [failed, setFailed] = useState('');
   const needle = query.trim().toLowerCase();
   const shown = useMemo(() => data.products.filter(p => !needle || `${p.name} ${p.category}`.toLowerCase().includes(needle)), [data.products, needle]);
-  async function save(p: CabinetProduct, change: Partial<Pick<CabinetProduct, 'price' | 'active' | 'description'>>) {
+  async function save(p: CabinetProduct, change: Partial<Pick<CabinetProduct, 'price' | 'active'>>) {
     setFailed('');
     try { onChange(await shopCabinet.product(slug, token, p.sku, change)); setSaved(p.sku); window.setTimeout(() => setSaved(s => s === p.sku ? '' : s), 1500); }
     catch (e) { setFailed(`${p.name}: ${(e as Error).message}`); }
   }
   return <section className="mt-4" aria-label="Товары">
-    <p className="text-sm text-gray-500">Цена сохраняется сама, как только вы выйдете из поля. «Нет в наличии» убирает товар с витрины, пока вы его не вернёте.</p>
+    <button onClick={() => setEditing('new')} className="inline-flex min-h-12 items-center gap-2 rounded-2xl px-4 font-semibold text-white" style={{ background: accent }}>
+      <Plus className="h-5 w-5" />Добавить товар</button>
+    <p className="mt-3 text-sm text-gray-500">Цена сохраняется сама, как только вы выйдете из поля. «Нет в наличии» убирает товар с витрины, пока вы его не вернёте. Фото, название и описание — кнопка «Изменить».</p>
+    {!data.products.length && <p className="mt-3 rounded-2xl bg-gray-50 p-4 text-sm text-gray-600 dark:bg-gray-900 dark:text-gray-300">Товаров пока нет. Нажмите «Добавить товар»: фото, название, раздел и цена — и товар сразу на витрине.</p>}
     <label className="relative mt-3 block"><span className="sr-only">Поиск товара</span>
       <Search className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-gray-400" />
       <input type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder="Найти товар" className="w-full rounded-2xl border border-gray-200 bg-white py-3 pl-12 pr-4 dark:border-gray-700 dark:bg-gray-900" />
@@ -183,11 +191,14 @@ function Products({ data, slug, token, accent, onChange }: Section & { onChange:
             <button onClick={() => save(p, { active: !p.active })} aria-pressed={p.active}
               className="min-h-9 rounded-lg border px-3 text-xs font-semibold dark:border-gray-700" style={p.active ? { color: accent, borderColor: accent } : undefined}>
               {p.active ? 'В наличии' : 'Нет в наличии'}</button>
+            <button onClick={() => setEditing(p)} className="inline-flex min-h-9 items-center gap-1 rounded-lg border px-3 text-xs font-semibold dark:border-gray-700"><Pencil className="h-3.5 w-3.5" />Изменить</button>
             {saved === p.sku && <span className="flex items-center gap-1 text-xs text-emerald-600"><Check className="h-3.5 w-3.5" />Сохранено</span>}
           </div>
         </div>
       </li>)}
     </ul>
+    {editing && <ShopProductEditor slug={slug} token={token} accent={accent} categories={categories} product={editing === 'new' ? null : editing}
+      onSaved={p => { onChange(p); setEditing(null); }} onRemoved={sku => { onRemoved(sku); setEditing(null); }} onClose={() => setEditing(null)} />}
   </section>;
 }
 

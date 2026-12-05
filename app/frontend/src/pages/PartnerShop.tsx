@@ -31,7 +31,7 @@ export default function PartnerShop() {
   const [cart, setCart] = useState<Cart>(() => loadCart(slug));
   const [viewing, setViewing] = useState<ShopProduct | null>(null);
   const [open, setOpen] = useState(false);
-  const [form, setForm] = useState({ name: '', phone: '', address: '', zone: '', wanted: '', comment: '' });
+  const [form, setForm] = useState({ name: '', phone: '', address: '', zone: '', wanted: '', comment: '', adult: false });
   const [sending, setSending] = useState(false);
   const [formError, setFormError] = useState('');
   const [done, setDone] = useState<{ id: number; total: number } | null>(null);
@@ -163,7 +163,7 @@ export default function PartnerShop() {
         <div className="rounded-[22px] p-5" style={{ background: `${accent}14` }}>
           <h2 className="text-lg font-bold">Оплата и вопросы</h2>
           {shop.delivery_note && <p className="mt-2 text-sm text-gray-700 dark:text-gray-300">{shop.delivery_note}</p>}
-          <p className="mt-2 text-sm text-gray-700 dark:text-gray-300">Не знаете, что выбрать в подарок или для тёмной комнаты? Позвоните — магазин подскажет.</p>
+          <p className="mt-2 text-sm text-gray-700 dark:text-gray-300">Не знаете, что выбрать? Позвоните — магазин подскажет.</p>
         </div>
       </section>
 
@@ -195,8 +195,12 @@ export default function PartnerShop() {
             <label className="block text-sm font-medium">Адрес<input required minLength={2} maxLength={250} autoComplete="street-address" placeholder="Улица, дом, квартира" className={`${input} mt-1`} value={form.address} onChange={e => setForm({ ...form, address: e.target.value })} /></label>
             <label className="block text-sm font-medium">Когда удобно<input maxLength={80} placeholder="Например: сегодня после 15:00" className={`${input} mt-1`} value={form.wanted} onChange={e => setForm({ ...form, wanted: e.target.value })} /></label>
             <label className="block text-sm font-medium">Пожелание<textarea maxLength={300} rows={2} placeholder="Например: на подарок" className={`${input} mt-1`} value={form.comment} onChange={e => setForm({ ...form, comment: e.target.value })} /></label>
+            {shop.notice && <p className="rounded-2xl bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950/40 dark:text-amber-100">{shop.notice}</p>}
+            {shop.adult_only && <label className="flex items-start gap-3 text-sm font-medium">
+              <input type="checkbox" required checked={form.adult} onChange={e => setForm({ ...form, adult: e.target.checked })} className="mt-0.5 h-5 w-5" />
+              <span>Мне есть 18 лет. При получении покажу документ.</span></label>}
             {formError && <p role="alert" className="text-sm text-red-600">{formError}</p>}
-            <button disabled={sending || !lines.length} className="min-h-12 w-full rounded-2xl font-semibold text-white disabled:opacity-60" style={{ background: accent }}>{sending ? 'Отправляем…' : `Отправить заказ · ${money(total)}`}</button>
+            <button disabled={sending || !lines.length || (shop.adult_only && !form.adult)} className="min-h-12 w-full rounded-2xl font-semibold text-white disabled:opacity-60" style={{ background: accent }}>{sending ? 'Отправляем…' : `Отправить заказ · ${money(total)}`}</button>
             <p className="text-center text-xs text-gray-500">Заказ уйдёт в {shop.name}. Магазин сам позвонит и примет оплату.</p>
           </form>}
         </div>

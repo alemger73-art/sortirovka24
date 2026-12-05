@@ -52,7 +52,7 @@ test('a resident filters the catalog, fills the cart and sends the order to the 
   await dialog.getByRole('button', { name: /Отправить заказ/ }).click();
 
   await expect(dialog.getByText('Заказ №57 на 11 600 ₸ передан в Magazin.cvetok')).toBeVisible();
-  expect(orders).toEqual([{ name: 'Айгерим', phone: '+7 707 000 00 00', address: 'Ерубаева 12, кв 40', zone: 'Сортировка', wanted: '', comment: '',
+  expect(orders).toEqual([{ name: 'Айгерим', phone: '+7 707 000 00 00', address: 'Ерубаева 12, кв 40', zone: 'Сортировка', wanted: '', comment: '', adult: false,
     items: expect.arrayContaining([{ sku: '40001', qty: 1 }, { sku: '10001', qty: 2 }]) }]);
   await expect(page.getByRole('button', { name: /Корзина ·/ })).toHaveCount(0);
 });
@@ -75,6 +75,8 @@ const cabinetOrder = { id: 7, items: [{ sku: '10001', name: 'Орхидея фа
     phone: '+77070000000', address: 'Ерубаева 12', zone: 'Сортировка', wanted: '', comment: 'на подарок', status: 'new', accepted_by: '', created_at: '2026-11-03T08:00:00+00:00' };
 
 /** The shop cabinet API; every request is recorded in `calls`. */
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==', 'base64');
+
 async function cabinetApi(page: Page, calls: Call[]) {
   const order = cabinetOrder;
   await page.route('**/*', r => new URL(r.request().url()).hostname === '127.0.0.1' ? r.continue() : r.abort());
@@ -86,6 +88,10 @@ async function cabinetApi(page: Page, calls: Call[]) {
     if (path.endsWith('/cabinet/login')) return r.fulfill({ json: { token: 'tok', name: 'Magazin.cvetok' } });
     if (path.endsWith('/cabinet/orders/7/status')) return r.fulfill({ json: { ...order, status: 'accepted', accepted_by: 'Айгуль' } });
     if (path.endsWith('/cabinet/products/10001')) return r.fulfill({ json: { ...shop.products[0], price: 5200, active: true } });
+    if (path.endsWith('/cabinet/photos')) return r.fulfill({ status: 201, json: { url: '/api/v1/shops/photos/0123456789abcdef.jpg' } });
+    if (path.endsWith('/shops/photos/0123456789abcdef.jpg')) return r.fulfill({ body: PNG, contentType: 'image/png' });
+    if (path.endsWith('/cabinet/products') && r.request().method() === 'POST')
+      return r.fulfill({ status: 201, json: { sku: 'p1a2b3c4', ...r.request().postDataJSON(), active: true } });
     if (path.endsWith('/shops/magazin-cvetok/cabinet')) return r.fulfill({ json: {
       slug: 'magazin-cvetok', name: 'Magazin.cvetok', enabled: true, accent: '#2f5a34', logo: '', hours: '', headline: '',
       statuses: { new: 'Новый', accepted: 'Принят', done: 'Выполнен', cancelled: 'Отменён' },
@@ -153,4 +159,57 @@ test('a guest on the cabinet page is offered to sign in by the shop number', asy
   await page.goto('/shop/magazin-cvetok/cabinet');
   await expect(page.getByRole('link', { name: 'Войти по номеру магазина' })).toHaveAttribute('href', '/account?redirect=%2Fshop%2Fmagazin-cvetok%2Fcabinet');
   await expect(page.getByText('«🛠 Кабинет магазина»')).toBeVisible();
+});
+
+
+test('the partner adds a new product with a photo from the cabinet', async ({ page }) => {
+  const calls: Call[] = [];
+  await cabinetApi(page, calls);
+  await page.goto('/shop/magazin-cvetok/cabinet#code=one-time-code-123');
+  await page.getByRole('button', { name: 'Товары' }).click();
+  await page.getByRole('button', { name: 'Добавить товар' }).click();
+  const form = page.getByRole('dialog', { name: 'Новый товар' });
+  await expect(form.getByRole('button', { name: 'Добавить на витрину' })).toBeDisabled();
+  await form.getByLabel('Фото товара').setInputFiles({ name: 'salut.png', mimeType: 'image/png', buffer: PNG });
+  await expect(form.locator('img')).toHaveAttribute('src', '/api/v1/shops/photos/0123456789abcdef.jpg');
+  await form.getByLabel('Название').fill('Салют «Звездопад», 36 залпов');
+  await form.getByLabel('Раздел').fill('Салюты');
+  await form.getByLabel('Цена, ₸').fill('15900');
+  await form.getByLabel('Описание').fill('Высота 30 м, 40 секунд');
+  await form.getByRole('button', { name: 'Добавить на витрину' }).click();
+  await expect(form).toHaveCount(0);
+  await expect(page.getByText('Салют «Звездопад», 36 залпов', { exact: true })).toBeVisible();
+  expect(calls.find(c => c.path.endsWith('/cabinet/products'))?.body).toEqual({
+    name: 'Салют «Звездопад», 36 залпов', category: 'Салюты', price: 15900, description: 'Высота 30 м, 40 секунд',
+    image: '/api/v1/shops/photos/0123456789abcdef.jpg' });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+});
+
+test('an adults-only shop asks «мне есть 18 лет» before the order goes', async ({ page }) => {
+  const orders: unknown[] = [];
+  await page.addInitScript(() => localStorage.setItem('app_lang', 'ru'));
+  await page.route('**/*', r => new URL(r.request().url()).hostname === '127.0.0.1' ? r.continue() : r.abort());
+  await page.route('**/api/**', async r => {
+    const path = new URL(r.request().url()).pathname;
+    if (path.endsWith('/shops/raketa/orders')) { orders.push(r.request().postDataJSON()); return r.fulfill({ status: 201, json: { id: 3, total: 4900, notified: 1 } }); }
+    if (path.endsWith('/shops/raketa')) return r.fulfill({ json: { ...shop, slug: 'raketa', name: 'Ракета', adult_only: true,
+      notice: 'Пиротехнику продаём только взрослым. Запускайте не ближе 50 м от домов.' } });
+    if (path.endsWith('/modules')) return r.fulfill({ json: { business: true } });
+    return r.fulfill({ json: { items: [], total: 0 } });
+  });
+  await page.goto('/shop/raketa');
+  await page.getByRole('article').filter({ hasText: 'Орхидея' }).getByRole('button', { name: 'В корзину' }).click();
+  await page.getByRole('button', { name: /Корзина · 1/ }).click();
+  const dialog = page.getByRole('dialog', { name: 'Оформление заказа' });
+  await expect(dialog.getByText('Запускайте не ближе 50 м от домов.')).toBeVisible();
+  await dialog.getByLabel('Имя').fill('Ерлан');
+  await dialog.getByLabel('Телефон').fill('+7 707 000 00 00');
+  await dialog.getByLabel('Район доставки').selectOption('Сортировка');
+  await dialog.getByLabel('Адрес').fill('Уранова 10');
+  const send = dialog.getByRole('button', { name: /Отправить заказ/ });
+  await expect(send).toBeDisabled();
+  await dialog.getByLabel('Мне есть 18 лет. При получении покажу документ.').check();
+  await send.click();
+  await expect.poll(() => orders.length).toBe(1);
+  expect(orders[0]).toMatchObject({ adult: true });
 });

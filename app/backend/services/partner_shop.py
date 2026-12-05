@@ -135,7 +135,8 @@ async def storefront(db, slug: str) -> dict[str, Any]:
     present = list(dict.fromkeys(r["category"] for r in rows))
     categories = [c for c in order if c in present] + [c for c in present if c not in order]
     public = {k: shop.get(k) for k in ("name", "headline", "logo", "accent", "hours", "phone", "whatsapp",
-                                        "instagram", "delivery_note", "min_order")}
+                                        "instagram", "delivery_note", "min_order", "notice")}
+    public["adult_only"] = bool(shop.get("adult_only"))
     return {"slug": slug, **public, "delivery": _zones(shop), "categories": categories,
             "products": [dict(r) for r in rows]}
 
@@ -169,6 +170,8 @@ async def place_order(db, slug: str, body: dict[str, Any], user_id: Optional[str
         raise HTTPException(422, "Выберите район доставки из списка")
     wanted = _text(body.get("wanted"), "Когда", 80, required=False)
     comment = _text(body.get("comment"), "Пожелание", 300, required=False)
+    if shop.get("adult_only") and body.get("adult") is not True:
+        raise HTTPException(422, "Этот магазин продаёт только взрослым: подтвердите, что вам есть 18 лет")
 
     wanted_items = body.get("items")
     if not isinstance(wanted_items, list) or not 1 <= len(wanted_items) <= 50:
@@ -234,6 +237,8 @@ def order_card(shop: dict[str, Any], order: dict[str, Any], accepted_by: str = "
     zone = next((z for z in _zones(shop) if z["name"] == order["zone"]), None)
     if zone and zone.get("price"):
         out.append(f"🚚 Доставка: {e(zone['price'])}")
+    if shop.get("adult_only"):
+        out.append("🔞 Покупатель подтвердил, что ему есть 18 лет — при выдаче проверьте документ.")
     out.append("")
     out.append(f"✅ Принял: {e(accepted_by)}" if accepted_by else "Позвоните клиенту и подтвердите заказ.")
     return "\n".join(out)

@@ -1,13 +1,14 @@
 """Partner shops: public catalog and order form, owner-only setup (see services/partner_shop.py)."""
 from typing import Any, Literal, Optional
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Path
+from fastapi import APIRouter, Depends, Header, HTTPException, Path, Response
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.database import get_db
 from services import partner_shop as svc
 from services import partner_shop_cabinet as cabinet
+from services import partner_shop_photos as photos
 from services.content_access import is_owner_admin
 from services.module_settings import require_module
 from services.store_order_account import optional_account_user, user_id_for_order
@@ -34,6 +35,7 @@ class OrderBody(BaseModel):
     zone: str = Field(default="", max_length=200)
     wanted: str = Field(default="", max_length=200)
     comment: str = Field(default="", max_length=600)
+    adult: bool = False      # «мне есть 18 лет», for a shop that sells only to adults
     items: list[OrderLine] = Field(max_length=50)
 
 
@@ -58,6 +60,8 @@ class ShopSettings(BaseModel):
     delivery_note: str = Field(default="", max_length=300)
     min_order: int = Field(default=0, ge=0, le=1_000_000)
     categories: list[str] = Field(default_factory=list, max_length=30)
+    adult_only: bool = False   # goods sold only to adults (pyrotechnics): the order asks «мне есть 18 лет»
+    notice: str = Field(default="", max_length=400)   # a rule the buyer must see before ordering
 
 
 class Product(BaseModel):
@@ -80,11 +84,30 @@ class CabinetLogin(BaseModel):
     code: str = Field(min_length=10, max_length=60)
 
 
+PHOTO_URL = r"^/api/v1/shops/photos/[a-f0-9]{16}\.jpg$"
+
+
 class ProductChange(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    name: Optional[str] = Field(default=None, min_length=2, max_length=200)
+    category: Optional[str] = Field(default=None, min_length=1, max_length=80)
     price: Optional[int] = Field(default=None, ge=1, le=10_000_000)
     active: Optional[bool] = None
     description: Optional[str] = Field(default=None, max_length=600)
+    image: Optional[str] = Field(default=None, pattern=PHOTO_URL)
+
+
+class NewProduct(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    name: str = Field(min_length=2, max_length=200)
+    category: str = Field(min_length=1, max_length=80)
+    price: int = Field(ge=1, le=10_000_000)
+    description: Optional[str] = Field(default=None, max_length=600)
+    image: Optional[str] = Field(default=None, pattern=PHOTO_URL)
+
+
+class PhotoIn(BaseModel):
+    data_url: str = Field(max_length=12_000_000)
 
 
 class StatusChange(BaseModel):
@@ -100,6 +123,14 @@ async def shops(db: AsyncSession = Depends(get_db)):
 async def my_shops(authorization: Optional[str] = Header(default=None, alias="Authorization"), db: AsyncSession = Depends(get_db)):
     """Shops the signed-in account manages (its confirmed number is the shop's): shown as «Мой магазин»."""
     return {"items": await cabinet.shops_of_user(db, await optional_account_user(db, authorization))}
+
+
+@router.get("/photos/{key}.jpg")
+async def product_photo(key: str = Path(max_length=16), db: AsyncSession = Depends(get_db)):
+    data = await photos.raw(db, key)
+    if data is None:
+        raise HTTPException(404, "Фото не найдено")
+    return Response(data, media_type="image/jpeg", headers={"Cache-Control": "public, max-age=31536000, immutable"})
 
 
 @router.get("/{slug}")
@@ -160,6 +191,23 @@ async def cabinet_account_login(slug: str = Slug, authorization: Optional[str] =
 @router.get("/{slug}/cabinet")
 async def cabinet_overview(slug: str = Slug, _chat: str = Depends(partner), db: AsyncSession = Depends(get_db)):
     return await cabinet.overview(db, slug)
+
+
+@router.post("/{slug}/cabinet/products", status_code=201)
+async def cabinet_new_product(body: NewProduct, slug: str = Slug, _chat: str = Depends(partner), db: AsyncSession = Depends(get_db)):
+    return await cabinet.add_product(db, slug, body.model_dump())
+
+
+@router.delete("/{slug}/cabinet/products/{sku}")
+async def cabinet_remove_product(slug: str = Slug, sku: str = Path(max_length=40), _chat: str = Depends(partner),
+                                 db: AsyncSession = Depends(get_db)):
+    await cabinet.remove_product(db, slug, sku)
+    return {"ok": True}
+
+
+@router.post("/{slug}/cabinet/photos", status_code=201)
+async def cabinet_photo(body: PhotoIn, slug: str = Slug, _chat: str = Depends(partner), db: AsyncSession = Depends(get_db)):
+    return {"url": await photos.save(db, slug, body.data_url)}
 
 
 @router.patch("/{slug}/cabinet/products/{sku}")
