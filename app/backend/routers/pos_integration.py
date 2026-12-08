@@ -11,7 +11,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.database import get_db
-from services import pos_bonus, pos_orders
+from services import courier_whatsapp, pos_bonus, pos_orders
 
 router = APIRouter(prefix="/api/v1/integrations/pos", tags=["pos-integration"])
 
@@ -130,3 +130,20 @@ async def site_orders(body: SitePull, db: AsyncSession = Depends(get_db)):
 @router.post("/site-orders/{order_id}/status", dependencies=[Depends(_cashier)])
 async def site_order_status(order_id: int, body: SiteStatus, db: AsyncSession = Depends(get_db)):
     return await pos_orders.push(db, order_id, body.status, body.reason)
+
+
+# ---------- the courier at the door ----------
+
+class CourierArrived(BaseModel):
+    phone: str = Phone
+    number: int = Field(ge=1)
+
+
+@router.post("/courier-arrived", dependencies=[Depends(_cashier)])
+async def courier_arrived(body: CourierArrived):
+    """The courier is at the client's door: the client gets one WhatsApp message from the DÄM ALEM number."""
+    try:
+        sent = await courier_whatsapp.courier_arrived(body.phone, body.number)
+    except courier_whatsapp.NotSent as exc:
+        raise HTTPException(422, str(exc))
+    return {"sent": sent}
