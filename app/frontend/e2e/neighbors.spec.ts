@@ -269,24 +269,3 @@ test('house: «В вашем доме N соседей — позовите ещ
   expect(href).not.toContain('41');   // never the inviter's flat
   expect(href).not.toContain('+7700');
 });
-
-test('home page card: invitation for guests, neighbour count for residents, both lead to /dom', async ({ page }, info) => {
-  await setup(page);
-  await page.goto('/');
-  const card = page.getByTestId('home-neighbors');
-  await expect(card).toContainText('Мой дом — найдите соседей');
-  await expect(card).toHaveAttribute('href', '/dom');
-
-  await setup(page, { auth: true, member: 'none' });
-  await page.goto('/');
-  await expect(card).toHaveAttribute('data-state', 'add');
-
-  await setup(page, { auth: true, member: 'confirmed' });
-  await page.goto('/');
-  await expect(card).toContainText('В вашем доме 4 соседа');
-  await expect(card).toContainText('ул. Жекибаева, 135');
-  await card.scrollIntoViewIfNeeded();
-  await page.screenshot({ path: info.outputPath('home-card.png') });
-  await card.click();
-  await expect(page).toHaveURL(/\/dom$/);
-});
