@@ -13,6 +13,8 @@ export type Shop = {
   phone?: string; whatsapp?: string; instagram?: string; delivery_note?: string; min_order?: number;
   delivery: ShopZone[]; categories: string[]; products: ShopProduct[];
   adult_only?: boolean; notice?: string;   // pyrotechnics and the like: «мне есть 18 лет» before ordering
+  banner?: string;                          // a wide picture at the top of the showcase
+  image_fit?: 'cover' | 'contain';          // «contain» when product pictures are posters with text that must not be cut
 };
 export type ShopSummary = {
   slug: string; name: string; headline: string; logo: string; accent: string; free_zones: string[];

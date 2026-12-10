@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { track } from '@/lib/analytics';
-import { ArrowLeft, Check, Leaf, MessageCircle, Minus, Phone, Plus, Search, ShoppingBag, Truck, X } from 'lucide-react';
+import { ArrowLeft, Check, Clock, Leaf, MapPin, MessageCircle, Minus, Phone, Plus, Search, ShoppingBag, Truck, Wallet, X } from 'lucide-react';
 import Layout from '@/components/Layout';
 import ProductSheet from '@/components/partner-shop/ProductSheet';
 import { usePageSeo } from '@/hooks/usePageSeo';
@@ -107,6 +107,7 @@ export default function PartnerShop() {
     } finally { setSending(false); }
   }
 
+  const chip = 'flex shrink-0 items-center gap-1.5 rounded-full border border-gray-200 bg-white px-3.5 py-2 dark:border-gray-700 dark:bg-gray-900';
   const input = 'w-full rounded-2xl border border-gray-200 bg-white px-4 py-3 text-base dark:border-gray-700 dark:bg-gray-900';
   const call = phoneLink(shop?.phone || ''), wa = whatsappLink(shop?.whatsapp || '');
   return <Layout><div className="mx-auto max-w-6xl px-4 pb-40 pt-3 sm:px-6">
@@ -122,10 +123,16 @@ export default function PartnerShop() {
         {wa && <a href={wa} target="_blank" rel="noopener noreferrer" aria-label="Написать в WhatsApp" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-900" style={{ color: accent }}><MessageCircle className="h-5 w-5" /></a>}
       </header>
 
-      <p className="mt-3 flex items-start gap-2 rounded-2xl px-4 py-3 text-sm font-medium text-white" style={{ background: accent }}>
-        <Truck className="mt-0.5 h-4 w-4 shrink-0" />
-        <span>{freeZones.length > 0 ? `Бесплатная доставка: ${freeZones.join(', ')}` : 'Доставка до двери'}{pickup ? ` · ${pickup}` : ''} · оплата при получении</span>
-      </p>
+      {shop.banner && <img src={shop.banner} alt={shop.headline || shop.name} className="mt-3 aspect-[2/1] w-full rounded-[22px] object-cover" />}
+      {!shop.banner && shop.headline && <p className="mt-3 text-base font-semibold leading-snug">{shop.headline}</p>}
+      <ul className="scrollbar-hide -mx-4 mt-3 flex gap-2 overflow-x-auto px-4 pb-1 text-sm font-semibold" aria-label="Коротко о магазине">
+        <li className="flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-2 text-white" style={{ background: accent }}>
+          <Truck className="h-4 w-4" />{freeZones.length > 0 ? `Бесплатно: ${freeZones.join(', ')}` : 'Доставка до двери'}</li>
+        {shop.hours && <li className={chip}><Clock className="h-4 w-4" style={{ color: accent }} />{shop.hours}</li>}
+        {pickup && <li className={chip}><MapPin className="h-4 w-4" style={{ color: accent }} />{pickup}</li>}
+        <li className={chip}><Wallet className="h-4 w-4" style={{ color: accent }} />Оплата при получении</li>
+        {shop.adult_only && <li className={chip}>18+</li>}
+      </ul>
 
       <div className="mt-3">{/* not sticky: on a phone a pinned search covered the products */}
         <label className="relative block"><span className="sr-only">Поиск по каталогу</span>
@@ -145,7 +152,7 @@ export default function PartnerShop() {
           {group.name && <h2 className="mb-2 mt-4 flex items-baseline justify-between text-lg font-extrabold">{group.name}
             <button onClick={() => { setCategory(group.name); window.scrollTo({ top: 0 }); }} className="text-sm font-semibold" style={{ color: accent }}>Все {group.items.length}</button></h2>}
           <div className={group.name ? 'scrollbar-hide -mx-4 flex snap-x scroll-px-4 gap-3 overflow-x-auto px-4 pb-2 sm:mx-0 sm:grid sm:grid-cols-3 sm:overflow-visible sm:px-0 lg:grid-cols-4' : 'grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4'}>
-            {(group.name ? group.items.slice(0, 8) : group.items).map(p => <ProductCard key={p.sku} p={p} qty={cart[p.sku] || 0} accent={accent} rail={!!group.name}
+            {(group.name ? group.items.slice(0, 8) : group.items).map(p => <ProductCard key={p.sku} p={p} qty={cart[p.sku] || 0} accent={accent} rail={!!group.name} fit={shop.image_fit}
               onOpen={() => setViewing(p)} onChange={d => change(p.sku, d)} />)}
           </div>
         </section>)}
@@ -172,7 +179,7 @@ export default function PartnerShop() {
       {count > 0 && !open && !viewing && <button onClick={() => setOpen(true)} className="fixed inset-x-4 bottom-20 z-30 mx-auto flex max-w-md items-center justify-between rounded-2xl px-5 py-4 font-semibold text-white shadow-xl md:bottom-6" style={{ background: accent }}>
         <span className="flex items-center gap-2"><ShoppingBag className="h-5 w-5" />Корзина · {count}</span><span>{money(total)}</span></button>}
 
-      {viewing && <ProductSheet product={viewing} accent={accent} qty={cart[viewing.sku] || 0} onChange={d => change(viewing.sku, d)}
+      {viewing && <ProductSheet product={viewing} accent={accent} fit={shop.image_fit} qty={cart[viewing.sku] || 0} onChange={d => change(viewing.sku, d)}
         onClose={() => setViewing(null)} onCart={() => { setViewing(null); setOpen(true); }} />}
 
       {open && <div className="fixed inset-0 z-[60] flex items-end justify-center bg-black/50 sm:items-center" role="dialog" aria-modal="true" aria-label="Оформление заказа" onClick={() => setOpen(false)}>
@@ -211,12 +218,13 @@ export default function PartnerShop() {
   </div></Layout>;
 }
 
-type CardProps = { p: ShopProduct; qty: number; accent: string; rail: boolean; onOpen: () => void; onChange: (delta: number) => void };
+type CardProps = { p: ShopProduct; qty: number; accent: string; rail: boolean; fit?: 'cover' | 'contain'; onOpen: () => void; onChange: (delta: number) => void };
 
-function ProductCard({ p, qty, accent, rail, onOpen, onChange }: CardProps) {
+function ProductCard({ p, qty, accent, rail, fit, onOpen, onChange }: CardProps) {
   return <article className={`group flex flex-col overflow-hidden rounded-[20px] border border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900 ${rail ? 'w-[44vw] max-w-[200px] shrink-0 snap-start sm:w-auto sm:max-w-none' : ''}`}>
     <button onClick={onOpen} className="relative block aspect-[4/5] overflow-hidden bg-[#eef2ee] text-left dark:bg-gray-800" aria-label={`Подробнее: ${p.name}`}>
-      {p.image ? <img src={p.image} alt={p.name} loading="lazy" className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.03]" /> : <span className="flex h-full items-center justify-center text-4xl">🪴</span>}
+      {p.image && fit === 'contain' && <img src={p.image} alt="" aria-hidden="true" className="absolute inset-0 h-full w-full scale-110 object-cover opacity-60 blur-xl" />}
+      {p.image ? <img src={p.image} alt={p.name} loading="lazy" className={`relative h-full w-full transition duration-300 group-hover:scale-[1.03] ${fit === 'contain' ? 'object-contain' : 'object-cover'}`} /> : <span className="flex h-full items-center justify-center text-4xl">🪴</span>}
       {p.easy && <span className="absolute left-2 top-2 inline-flex items-center gap-1 rounded-full bg-white/95 px-2 py-1 text-[11px] font-semibold text-gray-900"><Leaf className="h-3 w-3" style={{ color: accent }} />Неприхотливое</span>}
     </button>
     <div className="flex flex-1 flex-col p-3">

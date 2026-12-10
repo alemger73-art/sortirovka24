@@ -135,7 +135,7 @@ async def storefront(db, slug: str) -> dict[str, Any]:
     present = list(dict.fromkeys(r["category"] for r in rows))
     categories = [c for c in order if c in present] + [c for c in present if c not in order]
     public = {k: shop.get(k) for k in ("name", "headline", "logo", "accent", "hours", "phone", "whatsapp",
-                                        "instagram", "delivery_note", "min_order", "notice")}
+                                        "instagram", "delivery_note", "min_order", "notice", "banner", "image_fit")}
     public["adult_only"] = bool(shop.get("adult_only"))
     return {"slug": slug, **public, "delivery": _zones(shop), "categories": categories,
             "products": [dict(r) for r in rows]}

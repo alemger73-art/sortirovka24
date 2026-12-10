@@ -213,3 +213,23 @@ test('an adults-only shop asks «мне есть 18 лет» before the order go
   await expect.poll(() => orders.length).toBe(1);
   expect(orders[0]).toMatchObject({ adult: true });
 });
+
+test('a showcase with a banner shows it, the short facts and whole poster pictures', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('app_lang', 'ru'));
+  await page.route('**/*', r => new URL(r.request().url()).hostname === '127.0.0.1' ? r.continue() : r.abort());
+  await page.route('**/api/**', async r => {
+    const path = new URL(r.request().url()).pathname;
+    if (path.endsWith('/shops/raketa')) return r.fulfill({ json: { ...shop, slug: 'raketa', name: 'Ракета', adult_only: true, hours: 'Круглосуточно',
+      banner: '/partners/raketa/logo.webp', image_fit: 'contain', headline: 'Салюты к Новому году',
+      delivery: [{ name: 'Сортировка', price: 'бесплатно' }, { name: 'Самовывоз: ул. Мануильского', price: 'бесплатно' }],
+      products: [{ ...shop.products[0], image: '/partners/raketa/logo.webp' }] } });
+    if (path.endsWith('/modules')) return r.fulfill({ json: { business: true } });
+    return r.fulfill({ json: { items: [], total: 0 } });
+  });
+  await page.goto('/shop/raketa');
+  await expect(page.getByRole('img', { name: 'Салюты к Новому году' })).toBeVisible();
+  const facts = page.getByRole('list', { name: 'Коротко о магазине' });
+  for (const fact of ['Бесплатно: Сортировка', 'Круглосуточно', 'Самовывоз: ул. Мануильского', 'Оплата при получении', '18+'])
+    await expect(facts.getByText(fact)).toBeVisible();
+  await expect(page.getByRole('img', { name: 'Орхидея фаленопсис' })).toHaveClass(/object-contain/);
+});

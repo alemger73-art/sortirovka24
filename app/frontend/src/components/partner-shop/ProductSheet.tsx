@@ -3,9 +3,9 @@ import { useEffect } from 'react';
 import { Droplets, Leaf, Minus, Plus, Ruler, Sun, X } from 'lucide-react';
 import { LIGHT, WATER, money, type ShopProduct } from '@/lib/partnerShop';
 
-type Props = { product: ShopProduct; accent: string; qty: number; onChange: (delta: number) => void; onClose: () => void; onCart: () => void };
+type Props = { product: ShopProduct; accent: string; fit?: 'cover' | 'contain'; qty: number; onChange: (delta: number) => void; onClose: () => void; onCart: () => void };
 
-export default function ProductSheet({ product: p, accent, qty, onChange, onClose, onCart }: Props) {
+export default function ProductSheet({ product: p, accent, fit, qty, onChange, onClose, onCart }: Props) {
   useEffect(() => {
     const close = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
     window.addEventListener('keydown', close);
@@ -22,7 +22,8 @@ export default function ProductSheet({ product: p, accent, qty, onChange, onClos
   return <div className="fixed inset-0 z-[60] flex items-end justify-center bg-black/50 sm:items-center sm:p-6" role="dialog" aria-modal="true" aria-label={p.name} onClick={onClose}>
     <div className="shop-sheet max-h-[94vh] w-full max-w-3xl overflow-y-auto rounded-t-[28px] bg-white dark:bg-gray-950 sm:grid sm:grid-cols-[1fr_1.05fr] sm:overflow-hidden sm:rounded-[28px]" onClick={e => e.stopPropagation()}>
       <div className="relative aspect-square bg-[#eef2ee] dark:bg-gray-900 sm:aspect-auto sm:h-full">
-        {p.image ? <img src={p.image} alt={p.name} className="h-full w-full object-cover" /> : <div className="flex h-full items-center justify-center text-7xl">🪴</div>}
+        {p.image && fit === 'contain' && <img src={p.image} alt="" aria-hidden="true" className="absolute inset-0 h-full w-full scale-110 object-cover opacity-60 blur-2xl" />}
+        {p.image ? <img src={p.image} alt={p.name} className={`relative h-full w-full ${fit === 'contain' ? 'object-contain' : 'object-cover'}`} /> : <div className="flex h-full items-center justify-center text-7xl">🪴</div>}
         <button aria-label="Закрыть" onClick={onClose} className="absolute right-3 top-3 flex h-11 w-11 items-center justify-center rounded-full bg-white/90 text-gray-900 shadow"><X className="h-5 w-5" /></button>
         {p.easy && <span className="absolute bottom-3 left-3 inline-flex items-center gap-1.5 rounded-full bg-white/95 px-3 py-1.5 text-xs font-semibold text-gray-900"><Leaf className="h-3.5 w-3.5" style={{ color: accent }} />Неприхотливое</span>}
       </div>
