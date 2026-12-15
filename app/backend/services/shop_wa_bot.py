@@ -1,0 +1,454 @@
+"""WhatsApp bot of a partner shop (its own number, its own WAHA server): answers from the shop's live
+storefront on Сортировка 24, sends product photos, and takes orders.
+
+Safety rules (enforced here, not by the AI):
+  * prices, goods and photos come only from the storefront; the AI cannot invent a product;
+  * the AI only *prepares* an order; it is placed after the customer's own «да» to that summary,
+    through the storefront's normal checkout (so it reaches the shop's Telegram and the cabinet);
+  * a person typing from the shop's phone silences the bot in that chat for 6 hours;
+  * the bot only answers people who wrote first — it never starts a chat.
+
+The shop switches it on in its settings: {"wa_bot": {"enabled": true, "facts": "…"}}.
+"""
+
+from __future__ import annotations
+
+import html
+import logging
+import os
+import re
+import time
+from dataclasses import dataclass, field
+from typing import Any, Optional
+
+import httpx
+
+from services import partner_shop, shop_wa
+from services.dam_wa_bot import _kz_phone, _phone_from, is_yes, special_text
+
+logger = logging.getLogger(__name__)
+
+HISTORY_EXCHANGES = 12
+HISTORY_TTL = 48 * 3600
+MUTE_AFTER_STAFF = 6 * 3600
+AUTO_WINDOW = 15           # seconds: the Business app's greeting arrives this fast, a person does not
+LOOP_LIMIT = 6             # bot replies per chat per minute
+MAX_PER_HOUR = 40          # bot replies per chat per hour
+MAX_TOOL_ROUNDS = 5
+MAX_PHOTOS = 6
+CONFIRM_MINUTES = 30
+INTERNAL_APP = "http://app:8000"   # WAHA fetches product photos from the app directly
+NO_RE = re.compile(r"^\s*(нет|не надо|отмена|отменить|жоқ|жок|no)\b", re.I)
+
+
+@dataclass
+class Chat:
+    history: list[list[dict[str, Any]]] = field(default_factory=list)
+    sent_ids: list[str] = field(default_factory=list)
+    sent: list[str] = field(default_factory=list)
+    replies_at: list[float] = field(default_factory=list)
+    recent: list[float] = field(default_factory=list)
+    muted_until: float = 0.0
+    last_in_ts: float = 0.0
+    staff_seen: Optional[dict[str, Any]] = None
+    pending: Optional[dict[str, Any]] = None   # order summary waiting for the customer's «да»
+    name: str = ""
+    phone: str = ""
+    updated: float = 0.0
+
+
+_chats: dict[tuple[str, str], Chat] = {}
+_seen: dict[str, float] = {}
+
+
+def _chat(slug: str, chat_id: str) -> Chat:
+    now = time.time()
+    chat = _chats.setdefault((slug, chat_id), Chat())
+    if now - chat.updated > HISTORY_TTL:
+        chat.history, chat.pending = [], None
+    chat.updated = now
+    return chat
+
+
+def _duplicate(message_id: str) -> bool:
+    now = time.time()
+    for key, at in list(_seen.items()):
+        if now - at > 3600:
+            _seen.pop(key, None)
+    if not message_id or message_id in _seen:
+        return bool(message_id)
+    _seen[message_id] = now
+    return False
+
+
+def money(value: Any) -> str:
+    return f"{int(value):,}".replace(",", " ") + " ₸"
+
+
+# ── the shop's knowledge ────────────────────────────────────────────────────
+
+def bot_settings(shop: dict[str, Any]) -> dict[str, Any]:
+    value = shop.get("wa_bot")
+    return value if isinstance(value, dict) else {}
+
+
+def catalog_text(front: dict[str, Any]) -> str:
+    lines = []
+    for category in front["categories"]:
+        lines.append(f"\n## {category}")
+        for p in front["products"]:
+            if p["category"] == category:
+                about = re.sub(r"\s+", " ", str(p.get("description") or "")).strip()
+                lines.append(f"- [{p['sku']}] {p['name']} — {money(p['price'])}" + (f". {about[:300]}" if about else ""))
+    return "\n".join(lines).strip()
+
+
+def system_prompt(front: dict[str, Any], facts: str, name: str) -> str:
+    slug = front["slug"]
+    zones = "; ".join(f"{z['name']} — {z.get('price') or 'по договорённости'}" for z in front["delivery"]) or "уточняет менеджер"
+    known = [f"Название: «{front.get('name') or slug}». {front.get('headline') or ''}".strip(),
+             f"Витрина с ценами и заказом: {shop_wa.SITE}/shop/{slug}",
+             f"Часы работы: {front.get('hours') or 'уточняет менеджер'}",
+             f"Телефон / WhatsApp: {front.get('phone') or front.get('whatsapp') or 'этот номер'}",
+             f"Доставка: {zones}. {front.get('delivery_note') or ''}".strip()]
+    if front.get("min_order"):
+        known.append(f"Минимальный заказ: {money(front['min_order'])}")
+    if front.get("notice"):
+        known.append(str(front["notice"]))
+    if front.get("adult_only"):
+        known.append("Продажа только с 18 лет.")
+    return f"""Ты — вежливый консультант магазина «{front.get('name') or slug}» в WhatsApp. Клиента зовут: {name or 'не знаем'}.
+Пиши коротко и по-человечески, как продавец в мессенджере: 1–5 строк, без канцелярита, можно 1–2 эмодзи.
+Отвечай на языке клиента (русский или казахский).
+
+ЧТО ТЫ ЗНАЕШЬ (только это — ничего не придумывай):
+{chr(10).join('- ' + k for k in known)}
+{('Дополнительно от магазина:' + chr(10) + facts.strip()) if facts.strip() else ''}
+
+КАТАЛОГ (в квадратных скобках — код товара для инструментов; клиенту коды не показывай):
+{catalog_text(front)}
+
+ПРАВИЛА:
+1. Цены, товары, состав — только из каталога. Если товара нет в каталоге — так и скажи и предложи похожее из каталога.
+2. Хотят посмотреть — вызови send_photos с кодами (до {MAX_PHOTOS} шт.), а в тексте коротко назови цены. Не отправляй одни и те же фото повторно.
+3. На «что есть / что посоветуете» — спроси бюджет или повод и предложи 2–4 варианта из каталога, можно с фото. Всегда можно дать ссылку на витрину.
+4. Заказ: узнай товары и количество, адрес, когда привезти, имя. Затем вызови prepare_order — он посчитает сумму и проверит минимальный заказ.
+   После этого покажи клиенту итог и попроси ответить «Да», чтобы оформить. Сам заказ оформляется только после «Да» клиента.
+5. Скидки, торг, опт, возврат, жалобы, доставка за пределы бесплатного района, всё, чего ты не знаешь, — вызови call_staff
+   и скажи клиенту, что менеджер ответит здесь же в ближайшее время. Не обещай скидок и сроков сам.
+6. Не начинай разговоров на посторонние темы, не давай советов по запуску сверх инструкции на товаре; про безопасность — только «соблюдайте инструкцию на упаковке, запускайте на открытом месте».
+"""
+
+
+TOOLS = [
+    {"name": "send_photos", "description": "Отправить клиенту фото товаров с подписью «название — цена».",
+     "input_schema": {"type": "object", "properties": {"skus": {"type": "array", "items": {"type": "string"}, "maxItems": MAX_PHOTOS}},
+                      "required": ["skus"]}},
+    {"name": "prepare_order", "description": "Посчитать заказ по каталогу и подготовить его к подтверждению клиентом («Да»).",
+     "input_schema": {"type": "object", "properties": {
+         "items": {"type": "array", "items": {"type": "object", "properties": {"sku": {"type": "string"}, "qty": {"type": "integer"}},
+                                               "required": ["sku", "qty"]}},
+         "name": {"type": "string"}, "address": {"type": "string"},
+         "zone": {"type": "string", "description": "Район доставки из списка магазина, если он есть"},
+         "wanted": {"type": "string", "description": "Когда привезти"}, "comment": {"type": "string"}},
+         "required": ["items", "name", "address"]}},
+    {"name": "call_staff", "description": "Позвать менеджера магазина в этот чат (вопрос, на который нельзя ответить по каталогу).",
+     "input_schema": {"type": "object", "properties": {"reason": {"type": "string"}}, "required": ["reason"]}},
+]
+
+
+# ── tools ───────────────────────────────────────────────────────────────────
+
+def _photo_url(image: str) -> Optional[str]:
+    image = str(image or "")
+    if not re.search(r"\.(jpe?g|png)(\?|$)", image, re.I):
+        return None   # WhatsApp shows jpeg/png; other formats go as a link to the storefront
+    return image if image.startswith("http") else INTERNAL_APP + image
+
+
+async def send_photos(client: httpx.AsyncClient, slug: str, chat_id: str, chat: Chat, front: dict[str, Any], skus: list[str]) -> str:
+    by_sku = {p["sku"]: p for p in front["products"]}
+    sent, missing = [], []
+    for sku in list(dict.fromkeys(str(s) for s in skus))[:MAX_PHOTOS]:
+        p = by_sku.get(sku)
+        url = _photo_url(p["image"]) if p else None
+        if not url:
+            missing.append(p["name"] if p else sku)
+            continue
+        r = await client.post(f"{shop_wa.gateway(slug)}/api/sendImage", headers={"X-Api-Key": shop_wa.api_key()}, timeout=40,
+                              json={"session": shop_wa.SESSION, "chatId": chat_id, "caption": f"{p['name']} — {money(p['price'])}",
+                                    "file": {"url": url, "mimetype": "image/png" if url.lower().endswith(".png") else "image/jpeg",
+                                             "filename": f"{sku}.jpg"}})
+        if r.status_code < 300:
+            _remember_sent(chat, r)
+            sent.append(p["name"])
+        else:
+            missing.append(p["name"])
+    out = f"Отправлено фото: {', '.join(sent) or 'нет'}."
+    return out + (f" Без фото: {', '.join(missing)} — дай ссылку на витрину." if missing else "")
+
+
+def prepare_order(front: dict[str, Any], chat: Chat, args: dict[str, Any]) -> str:
+    by_sku = {p["sku"]: p for p in front["products"]}
+    lines, unknown = [], []
+    for item in args.get("items") or []:
+        p = by_sku.get(str(item.get("sku")))
+        qty = item.get("qty")
+        if not p or not isinstance(qty, int) or not 1 <= qty <= 20:
+            unknown.append(str(item.get("sku")))
+            continue
+        lines.append({"sku": p["sku"], "name": p["name"], "price": int(p["price"]), "qty": qty})
+    if unknown or not lines:
+        return f"Ошибка: таких товаров нет в каталоге или неверное количество ({', '.join(unknown) or 'пусто'}). Уточни у клиента."
+    total = sum(l["price"] * l["qty"] for l in lines)
+    minimum = int(front.get("min_order") or 0)
+    if total < minimum:
+        return f"Ошибка: сумма {money(total)} меньше минимального заказа {money(minimum)}. Предложи добавить товары."
+    if not chat.phone:
+        return "Ошибка: не знаем номер клиента. Попроси номер телефона."
+    zones = [z["name"] for z in front["delivery"]]
+    zone = str(args.get("zone") or "").strip()
+    if zones and zone not in zones:
+        zone = zones[0] if len(zones) == 1 else ""
+        if not zone:
+            return f"Ошибка: уточни район доставки, один из: {', '.join(zones)}."
+    order = {"items": [{"sku": l["sku"], "qty": l["qty"]} for l in lines], "name": str(args.get("name") or chat.name or "Клиент"),
+             "phone": chat.phone, "address": str(args.get("address") or ""), "zone": zone,
+             "wanted": str(args.get("wanted") or ""), "comment": ("WhatsApp. " + str(args.get("comment") or "")).strip(),
+             "adult": True}
+    summary = "\n".join([*(f"• {l['name']} × {l['qty']} — {money(l['price'] * l['qty'])}" for l in lines),
+                         f"Итого: {money(total)}", f"📍 {order['address']}" + (f" ({zone})" if zone else ""),
+                         *([f"🕒 {order['wanted']}"] if order["wanted"] else []), f"📞 {chat.phone}"])
+    chat.pending = {"order": order, "summary": summary, "at": time.time()}
+    adult = " Ответом «Да» клиент подтверждает, что ему есть 18 лет." if front.get("adult_only") else ""
+    return ("Заказ посчитан. Покажи клиенту этот итог дословно и попроси ответить «Да», чтобы оформить." + adult
+            + "\n\n" + summary)
+
+
+async def call_staff(client: httpx.AsyncClient, slug: str, chat_id: str, chat: Chat, front: dict[str, Any], reason: str) -> str:
+    from services.news_agent import bot_token, tg
+    from core.database import db_manager
+    async with db_manager.async_session_maker() as db:
+        targets = await partner_shop.chats(db, slug)
+    if not targets or not bot_token():
+        return "Менеджера позвать не получилось — дай клиенту телефон магазина."
+    phone = chat.phone.lstrip("+") or chat_id.split("@")[0]
+    text = (f"💬 <b>{html.escape(front.get('name') or slug)}: нужен ответ в WhatsApp</b>\n"
+            f"Клиент: {html.escape(chat.name or 'без имени')}, +{html.escape(phone)}\n"
+            f"Вопрос: {html.escape(reason[:500])}\n\nОтветьте ему в WhatsApp — бот в этом чате замолчит на 6 часов.")
+    for target in targets:
+        try:
+            await tg(client, "sendMessage", {"chat_id": target, "text": text, "parse_mode": "HTML", "disable_web_page_preview": True,
+                                             "reply_markup": {"inline_keyboard": [[{"text": "Открыть чат", "url": f"https://wa.me/{phone}"}]]}})
+        except Exception as exc:
+            logger.warning("[ShopWA] staff call to %s failed: %s", target, exc)
+    return "Менеджер позван, он ответит в этом чате."
+
+
+async def run_tool(client, slug, chat_id, chat, front, name: str, args: dict[str, Any]) -> str:
+    if name == "send_photos":
+        return await send_photos(client, slug, chat_id, chat, front, [str(s) for s in args.get("skus") or []])
+    if name == "prepare_order":
+        return prepare_order(front, chat, args)
+    if name == "call_staff":
+        return await call_staff(client, slug, chat_id, chat, front, str(args.get("reason") or ""))
+    return "Ошибка: нет такого инструмента."
+
+
+# ── AI ──────────────────────────────────────────────────────────────────────
+
+async def ask_ai(client: httpx.AsyncClient, slug: str, chat_id: str, chat: Chat, front: dict[str, Any], facts: str, text: str) -> Optional[str]:
+    key = (os.getenv("ANTHROPIC_API_KEY") or "").strip()
+    if not key:
+        return None
+    history = [m for exchange in chat.history[-HISTORY_EXCHANGES:] for m in exchange]
+    exchange: list[dict[str, Any]] = [{"role": "user", "content": text[:2000]}]
+    reply = None
+    for _ in range(MAX_TOOL_ROUNDS):
+        r = await client.post("https://api.anthropic.com/v1/messages", timeout=90,
+                              headers={"x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json"},
+                              json={"model": os.getenv("SHOP_WA_MODEL", "claude-haiku-5-5"), "max_tokens": 1500,
+                                    "system": system_prompt(front, facts, chat.name), "tools": TOOLS, "messages": history + exchange})
+        if r.status_code >= 400:
+            logger.warning("[ShopWA] AI error %s: %s", r.status_code, r.text[:300])
+        r.raise_for_status()
+        content = r.json().get("content", [])
+        exchange.append({"role": "assistant", "content": content})
+        uses = [b for b in content if b.get("type") == "tool_use"]
+        if not uses:
+            reply = "".join(b.get("text", "") for b in content if b.get("type") == "text").strip()
+            break
+        results = []
+        for use in uses:
+            out = await run_tool(client, slug, chat_id, chat, front, use["name"], use.get("input") or {})
+            results.append({"type": "tool_result", "tool_use_id": use["id"], "content": out[:8000]})
+        exchange.append({"role": "user", "content": results})
+    # memory keeps only the plain conversation: tool calls never break the next request
+    chat.history = (chat.history + [[{"role": "user", "content": text[:2000]},
+                                     {"role": "assistant", "content": reply or "…"}]])[-HISTORY_EXCHANGES:]
+    return reply or None
+
+
+# ── WhatsApp I/O ────────────────────────────────────────────────────────────
+
+def _remember_sent(chat: Chat, response: httpx.Response) -> None:
+    try:
+        data = response.json()
+    except ValueError:
+        return
+    mid = data.get("id") if isinstance(data, dict) else None
+    mid = mid.get("_serialized") if isinstance(mid, dict) else mid
+    if mid:
+        chat.sent_ids = (chat.sent_ids + [str(mid)])[-40:]
+
+
+async def send_text(client: httpx.AsyncClient, slug: str, chat_id: str, text: str, chat: Chat) -> None:
+    base, headers = shop_wa.gateway(slug), {"X-Api-Key": shop_wa.api_key()}
+    chat.sent = (chat.sent + [text.strip()])[-20:]
+    chat.replies_at = (chat.replies_at + [time.time()])[-10:]
+    try:
+        await client.post(f"{base}/api/sendSeen", headers=headers, json={"session": shop_wa.SESSION, "chatId": chat_id}, timeout=10)
+    except httpx.HTTPError:
+        pass
+    r = await client.post(f"{base}/api/sendText", headers=headers, timeout=20,
+                          json={"session": shop_wa.SESSION, "chatId": chat_id, "text": text[:3500]})
+    r.raise_for_status()
+    _remember_sent(chat, r)
+
+
+async def transcribe(client: httpx.AsyncClient, slug: str, media: dict[str, Any]) -> Optional[str]:
+    whisper = (os.getenv("WHISPER_URL") or "").rstrip("/")
+    url = str((media or {}).get("url") or "")
+    if not whisper or not url:
+        return None
+    audio = await client.get(re.sub(r"^https?://[^/]+", shop_wa.gateway(slug), url), headers={"X-Api-Key": shop_wa.api_key()}, timeout=30)
+    audio.raise_for_status()
+    if len(audio.content) > 15 * 1024 * 1024:
+        return None
+    r = await client.post(f"{whisper}/asr", params={"task": "transcribe", "output": "txt", "encode": "true"}, timeout=120,
+                          files={"audio_file": ("voice.ogg", audio.content, media.get("mimetype") or "audio/ogg")})
+    r.raise_for_status()
+    return r.text.strip() or None
+
+
+# ── one incoming event ──────────────────────────────────────────────────────
+
+@dataclass
+class Outcome:
+    action: str
+    reply: str = ""
+
+
+async def handle_event(event: dict[str, Any], client: httpx.AsyncClient, slug: str) -> Outcome:
+    if event.get("event") not in ("message", "message.any"):
+        return Outcome("ignored")
+    p = event.get("payload") or {}
+    chat_id = str((p.get("to") if p.get("fromMe") else p.get("from")) or "")
+    if not re.search(r"@(c\.us|s\.whatsapp\.net|lid)$", chat_id) or chat_id.startswith("status@"):
+        return Outcome("ignored")   # groups, channels, statuses
+    if _duplicate(str(p.get("id") or "")):
+        return Outcome("ignored")
+    from core.database import db_manager
+    async with db_manager.async_session_maker() as db:
+        try:
+            front = await partner_shop.storefront(db, slug)
+            shop = await partner_shop._shop(db, slug)
+        except Exception:
+            return Outcome("ignored")   # the storefront is closed: the bot is too
+    settings = bot_settings(shop)
+    if not settings.get("enabled"):
+        return Outcome("ignored")
+    return await _handle(client, slug, chat_id, _chat(slug, chat_id), p, front, str(settings.get("facts") or ""))
+
+
+def _ours(chat: Chat, p: dict[str, Any], body: str) -> bool:
+    norm = re.sub(r"\s+", " ", body)
+    return (str(p.get("source") or "").lower() == "api" or str(p.get("id") or "") in chat.sent_ids
+            or any(norm == re.sub(r"\s+", " ", t) for t in chat.sent))
+
+
+async def _handle(client, slug: str, chat_id: str, chat: Chat, p: dict[str, Any], front: dict[str, Any], facts: str) -> Outcome:
+    now = time.time()
+    body = str(p.get("body") or "").strip()
+    ts = float(p.get("timestamp") or now)
+    if p.get("fromMe"):
+        if _ours(chat, p, body):
+            return Outcome("ignored")
+        if chat.last_in_ts and abs(ts - chat.last_in_ts) <= AUTO_WINDOW:
+            return Outcome("ignored")   # the Business app's automatic greeting, not a person
+        chat.staff_seen = {"ts": ts}
+        chat.muted_until = ts + MUTE_AFTER_STAFF
+        chat.pending = None
+        return Outcome("staff_seen")
+    chat.last_in_ts = ts
+    if now < chat.muted_until:
+        return Outcome("muted")
+    sender = _phone_from(chat_id, p)
+    if sender and sender in {_kz_phone(front.get("phone") or ""), _kz_phone(front.get("whatsapp") or "")}:
+        return Outcome("ignored")
+    chat.replies_at = [t for t in chat.replies_at if now - t < 60]
+    if len(chat.replies_at) >= LOOP_LIMIT:
+        chat.muted_until = now + 600
+        return Outcome("loop_stopped")
+    chat.recent = [t for t in chat.recent if now - t < 3600]
+    if len(chat.recent) >= MAX_PER_HOUR:
+        return Outcome("limited")
+    chat.recent.append(now)
+    data = p.get("_data") or {}
+    chat.name = str(data.get("pushName") or (data.get("Info") or {}).get("PushName") or chat.name or "")
+    chat.phone = chat.phone or sender
+
+    text = body
+    media = p.get("media") if isinstance(p.get("media"), dict) else {}
+    if p.get("hasMedia") and str(media.get("mimetype") or "").startswith("audio"):
+        try:
+            text = await transcribe(client, slug, media) or ""
+        except Exception as exc:
+            logger.warning("[ShopWA] transcribe failed: %s", exc)
+            text = ""
+        if not text:
+            reply = "Не получилось прослушать голосовое 🙏 Напишите, пожалуйста, текстом."
+            await send_text(client, slug, chat_id, reply, chat)
+            return Outcome("replied", reply)
+    elif p.get("hasMedia") and not text:
+        text = "(клиент прислал фото или файл без подписи)"
+    text = text or special_text(p)
+    if not text:
+        return Outcome("ignored")
+
+    if not chat.phone:
+        typed = _kz_phone(text)
+        if typed:
+            chat.phone, text = typed, f"Мой номер {typed}"
+
+    # The customer's own «да» to the last summary places the order. The AI cannot do this.
+    if chat.pending and is_yes(text) and now - chat.pending["at"] < CONFIRM_MINUTES * 60:
+        pending, chat.pending = chat.pending, None
+        from core.database import db_manager
+        try:
+            async with db_manager.async_session_maker() as db:
+                placed = await partner_shop.place_order(db, slug, pending["order"])
+        except Exception as exc:
+            detail = getattr(exc, "detail", None) or "не получилось оформить"
+            reply = f"Не получилось оформить: {detail}. Напишите, пожалуйста, ещё раз, что выбрали."
+            await send_text(client, slug, chat_id, reply, chat)
+            return Outcome("order_failed", reply)
+        reply = (f"✅ Заказ №{placed['id']} оформлен!\n\n{pending['summary']}\n\n"
+                 "Менеджер свяжется с вами, чтобы подтвердить время. Спасибо, что выбрали нас! 🎆")
+        chat.history = (chat.history + [[{"role": "user", "content": text}, {"role": "assistant", "content": reply}]])[-HISTORY_EXCHANGES:]
+        await send_text(client, slug, chat_id, reply, chat)
+        return Outcome("order_created", reply)
+    if chat.pending and NO_RE.match(text):
+        chat.pending = None
+
+    reply = None
+    try:
+        reply = await ask_ai(client, slug, chat_id, chat, front, facts, text)
+    except Exception as exc:
+        logger.warning("[ShopWA] AI failed: %s", exc)
+    if not reply:
+        reply = (f"Здравствуйте! Это «{front.get('name') or slug}» 🎆 Все товары и цены: {shop_wa.SITE}/shop/{slug}\n"
+                 "Напишите, что вас интересует, — менеджер ответит здесь.")
+        await call_staff(client, slug, chat_id, chat, front, "бот не смог ответить: " + text[:300])
+    await send_text(client, slug, chat_id, reply, chat)
+    return Outcome("replied", reply)

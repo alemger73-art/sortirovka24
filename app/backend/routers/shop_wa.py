@@ -2,16 +2,19 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 
 import httpx
 from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, JSONResponse, Response
 
-from services import shop_wa
+from services import shop_wa, shop_wa_bot
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/v1/shop-wa", tags=["shop-wa"])
+_tasks: set[asyncio.Task] = set()
+_locks: dict[str, asyncio.Lock] = {}
 NO_STORE = {"Cache-Control": "no-store", "X-Robots-Tag": "noindex"}
 
 PAGE = """<!doctype html><html lang="ru"><head><meta charset="utf-8">
@@ -82,9 +85,30 @@ async def link_qr(slug: str, token: str):
     return Response(png, media_type="image/png", headers=NO_STORE)
 
 
+async def _process(slug: str, event: dict) -> None:
+    p = event.get("payload") or {}
+    chat = str((p.get("to") if p.get("fromMe") else p.get("from")) or "")
+    async with _locks.setdefault(f"{slug}:{chat}", asyncio.Lock()):   # one message at a time per chat
+        try:
+            async with httpx.AsyncClient() as client:
+                outcome = await shop_wa_bot.handle_event(event, client, slug)
+            if outcome.action != "ignored":
+                logger.info("[ShopWA] %s: %s", slug, outcome.action)
+        except Exception as exc:
+            logger.warning("[ShopWA] %s event failed: %s", slug, exc)
+
+
 @router.post("/{slug}/waha")
 async def waha_webhook(slug: str, request: Request, key: str = Query("")):
-    """Incoming messages of the shop's number. The answering bot plugs in here; until then nothing is sent."""
+    """Incoming messages of the shop's number; the bot answers in the background so WAHA never waits for the AI."""
     if shop_wa.gateway(slug) is None or not shop_wa.hook_ok(key):
         raise HTTPException(403, "forbidden")
+    try:
+        event = await request.json()
+    except ValueError:
+        raise HTTPException(400, "bad json")
+    if isinstance(event, dict):
+        task = asyncio.create_task(_process(slug, event))
+        _tasks.add(task)
+        task.add_done_callback(_tasks.discard)
     return {"ok": True}
