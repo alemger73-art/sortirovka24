@@ -34,6 +34,7 @@ services:
       ENVIRONMENT: production
       WHISPER_URL: http://whisper:9000
       WAHA_DAM_URL: http://waha-dam:3000
+      WAHA_RAKETA_URL: http://waha-raketa:3000
     depends_on:
       db:
         condition: service_healthy
@@ -92,6 +93,28 @@ services:
     mem_limit: 512m
     networks: [web]
 
+  # WhatsApp of the partner shop «Ракета» (its own number, linked by QR from a secret page).
+  waha-raketa:
+    image: devlikeapro/waha@sha256:1ae3c6a994ee97e5039bf41103193d7bf9175f1a31db73ba89bdeed6277901bc
+    restart: unless-stopped
+    environment:
+      WHATSAPP_DEFAULT_ENGINE: GOWS
+      WAHA_API_KEY: ${WAHA_API_KEY:-}
+      WHATSAPP_START_SESSION: default
+      WHATSAPP_RESTART_ALL_SESSIONS: "True"
+      WAHA_DASHBOARD_ENABLED: "False"
+      WHATSAPP_SWAGGER_ENABLED: "False"
+      WAHA_PRINT_QR: "False"
+      WHATSAPP_HOOK_URL: http://app:8000/api/v1/shop-wa/raketa/waha?key=${WAHA_API_KEY:-}
+      WHATSAPP_HOOK_EVENTS: message.any
+      WHATSAPP_DOWNLOAD_MEDIA: "True"
+      WAHA_EVENTS_DOWNLOAD_MEDIA: "True"
+      TZ: Asia/Almaty
+    volumes:
+      - waha-raketa-sessions:/app/.sessions
+    mem_limit: 384m
+    networks: [web]
+
   # Speech-to-text for voice notes to the support bot (Whisper on CPU, not exposed).
   whisper:
     image: onerahmet/openai-whisper-asr-webservice@sha256:0616c3d5fc6924e9d59aa8a7a3a944fbe8f3a5d701e5fc1fa2ce5b933dfecb73
@@ -123,6 +146,7 @@ services:
 volumes:
   waha-sessions:
   waha-dam-sessions:
+  waha-raketa-sessions:
   whisper-models:
   db-data:
   caddy-data:
