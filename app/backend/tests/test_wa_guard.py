@@ -124,8 +124,9 @@ async def test_fuse_on_failed_sends(monkeypatch):
     assert len([u for u, _ in log if "api.telegram.org" in u]) == 1
 
 
-def test_only_the_support_and_dam_bots_send_whatsapp_messages():
-    """Regression guard: no other code may call WAHA sendText (site-initiated messages got the number restricted)."""
+def test_only_the_reply_bots_send_whatsapp_messages():
+    """Regression guard: no other code may call WAHA sendText (site-initiated messages got the number restricted).
+    The three bots only answer people who wrote first: the support bot, DAM ALEM and partner shops (own numbers)."""
     root = os.path.join(os.path.dirname(__file__), "..")
     found = []
     for folder in ("services", "routers", "core", "utils"):
@@ -133,4 +134,4 @@ def test_only_the_support_and_dam_bots_send_whatsapp_messages():
             for name in files:
                 if name.endswith(".py") and "/api/sendText" in open(os.path.join(dirpath, name), encoding="utf-8").read():
                     found.append(name)
-    assert sorted(found) == ["dam_wa_bot.py", "support_bot.py"]
+    assert sorted(found) == ["dam_wa_bot.py", "shop_wa_bot.py", "support_bot.py"]
