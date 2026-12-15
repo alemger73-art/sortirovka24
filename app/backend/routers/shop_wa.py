@@ -70,7 +70,11 @@ async def link_page(slug: str, token: str):
 async def link_status(slug: str, token: str):
     _check(slug, token)
     async with httpx.AsyncClient() as client:
-        return JSONResponse({"status": await shop_wa.status(client, slug)}, headers=NO_STORE)
+        status = await shop_wa.status(client, slug)
+        if status in ("FAILED", "STOPPED"):
+            await shop_wa.restart(client, slug)   # the page is open: someone is ready to scan
+            status = "STARTING"
+        return JSONResponse({"status": status}, headers=NO_STORE)
 
 
 @router.get("/{slug}/link/{token}/qr.png")

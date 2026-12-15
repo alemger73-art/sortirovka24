@@ -55,6 +55,14 @@ async def status(client: httpx.AsyncClient, slug: str) -> str:
         return "OFFLINE"
 
 
+async def restart(client: httpx.AsyncClient, slug: str) -> None:
+    """WAHA gives up after a few unscanned QR codes (FAILED): the open page starts a fresh round."""
+    try:
+        await client.post(f"{gateway(slug)}/api/sessions/{SESSION}/restart", headers={"X-Api-Key": api_key()}, timeout=30)
+    except httpx.HTTPError:
+        pass
+
+
 async def qr_png(client: httpx.AsyncClient, slug: str) -> Optional[bytes]:
     try:
         r = await client.get(f"{gateway(slug)}/api/{SESSION}/auth/qr", params={"format": "image"},

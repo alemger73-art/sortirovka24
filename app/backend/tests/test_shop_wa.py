@@ -18,6 +18,9 @@ def app(monkeypatch):
         assert request.headers["X-Api-Key"] == "k"
         if request.url.path == "/api/sessions/default":
             return httpx.Response(200, json={"status": state["status"]})
+        if request.url.path == "/api/sessions/default/restart":
+            state["status"] = "SCAN_QR_CODE"
+            return httpx.Response(201, json={})
         if request.url.path == "/api/default/auth/qr":
             return httpx.Response(200, content=b"\x89PNG", headers={"content-type": "image/png"})
         return httpx.Response(404)
@@ -39,6 +42,14 @@ def test_the_secret_page_shows_the_live_qr_until_linked(app):
     state["status"] = "WORKING"
     assert client.get(base + "/status").json() == {"status": "WORKING"}
     assert client.get(base + "/qr.png").status_code == 409          # linked: no QR any more
+
+
+def test_an_open_page_restarts_a_gateway_that_gave_up(app):
+    client, state = app
+    state["status"] = "FAILED"
+    base = f"/api/v1/shop-wa/raketa/link/{S.link_token('raketa')}"
+    assert client.get(base + "/status").json() == {"status": "STARTING"}
+    assert client.get(base + "/status").json() == {"status": "SCAN_QR_CODE"}
 
 
 def test_a_wrong_token_or_shop_sees_nothing(app):
