@@ -5,9 +5,9 @@ Safety rules (enforced here, not by the AI):
   * prices, goods and photos come only from the storefront; the AI cannot invent a product;
   * the AI only *prepares* an order; it is placed after the customer's own «да» to that summary,
     through the storefront's normal checkout (so it reaches the shop's Telegram and the cabinet);
-  * the bot talks only to new customers: a chat where a person from the shop wrote before the bot ever did
-    (family, suppliers, regular clients) is never answered; when a person from the shop answers a customer
-    the bot talked to, the bot stays out of that chat for 12 hours — even mid-answer,
+  * the bot talks to customers, never to people saved in the shop phone's contacts (family, suppliers, people the
+    owner knows); when a person from the shop has written in a chat, the bot stays out of it for 12 hours after
+    that message — even mid-answer,
     even across restarts (kept in the database), even before the bot was switched on;
   * the bot only answers people who wrote first — it never starts a chat.
 
@@ -68,6 +68,7 @@ class Chat:
     updated: float = 0.0
     warmed: bool = False      # mute state loaded from the database and WhatsApp history
     staff_called: float = 0.0  # last time the manager was called to this chat
+    saved: Optional[bool] = None  # the number is in the shop phone's contacts (family, suppliers, people it knows)
 
 
 def muted(chat: Chat) -> bool:
@@ -395,12 +396,14 @@ async def handle_event(event: dict[str, Any], client: httpx.AsyncClient, slug: s
     settings = bot_settings(shop)
     chat = _chat(slug, chat_id)
     greeting = str(settings.get("auto_greeting") or "").strip()
-    if not chat.warmed:
-        await warm(client, slug, chat_id, chat, greeting)
-    if p.get("fromMe"):
-        return await _from_shop(slug, chat, p, greeting)   # noted even while the bot is off: it must know who is talking
     testers = {_kz_phone(str(t)) for t in settings.get("test_phones") or []} - {None, ""}
     sender = _phone_from(chat_id, p)
+    if not chat.warmed:
+        await warm(client, slug, chat_id, chat, greeting, tester=sender in testers)
+    if p.get("fromMe"):
+        return await _from_shop(slug, chat, p, greeting)   # noted even while the bot is off: it must know who is talking
+    if chat.saved and sender not in testers:
+        return Outcome("ignored")   # someone the owner saved in his phone: family, suppliers, friends
     if sender in OUR_BOTS - testers:
         return Outcome("ignored")   # our own bots answer automatically: two bots would talk forever
     if not settings.get("enabled") and sender not in testers:
@@ -412,10 +415,22 @@ def _automatic(body: str, greeting: str) -> bool:
     return bool(greeting) and body.strip().startswith(greeting)
 
 
-async def warm(client: httpx.AsyncClient, slug: str, chat_id: str, chat: Chat, greeting: str = "") -> None:
-    """First event of a chat since start: restore its mute and read the last messages. The shop's number is also
-    a personal and a supplier number: a chat where a person from the shop ever wrote belongs to people."""
+async def saved_contact(client: httpx.AsyncClient, slug: str, chat_id: str) -> Optional[bool]:
+    """Is this number saved in the shop phone's contacts? None when WhatsApp cannot tell."""
+    try:
+        r = await client.get(f"{shop_wa.gateway(slug)}/api/contacts", headers={"X-Api-Key": shop_wa.api_key()}, timeout=10,
+                             params={"session": shop_wa.SESSION, "contactId": chat_id})
+        return bool(str(r.json().get("name") or "").strip()) if r.status_code == 200 else None
+    except (httpx.HTTPError, ValueError, AttributeError):
+        return None
+
+
+async def warm(client: httpx.AsyncClient, slug: str, chat_id: str, chat: Chat, greeting: str = "", tester: bool = False) -> None:
+    """First event of a chat since start: restore its mute, ask whether the number is a saved contact and read the
+    last messages. The shop's number is also a personal and a supplier number: saved contacts are people's, and a
+    chat with no answer from the bot where a person wrote, of a number WhatsApp could not check, is too."""
     chat.warmed = True
+    chat.saved = await saved_contact(client, slug, chat_id)
     chat.muted_until = max(chat.muted_until, await shop_wa_store.muted_until(slug, chat_id))
     try:
         r = await client.get(f"{shop_wa.gateway(slug)}/api/{shop_wa.SESSION}/chats/{chat_id}/messages",
@@ -428,7 +443,8 @@ async def warm(client: httpx.AsyncClient, slug: str, chat_id: str, chat: Chat, g
     ours = await shop_wa_store.sent_ids(slug, [str(m.get("id")) for m in mine])
     people = [float(m.get("timestamp") or 0) for m in mine if str(m.get("id")) not in ours]
     if people:
-        hold = MUTE_AFTER_STAFF if ours else PEOPLES_CHAT   # the bot never spoke here: it is a people's chat
+        customer = tester or ours or chat.saved is False   # an unsaved number is a customer, even an old one
+        hold = MUTE_AFTER_STAFF if customer else PEOPLES_CHAT
         chat.muted_until = max(chat.muted_until, max(people) + hold)
 
 

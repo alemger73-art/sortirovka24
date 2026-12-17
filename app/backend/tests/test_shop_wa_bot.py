@@ -57,6 +57,7 @@ def bot(monkeypatch):
     monkeypatch.setattr(shop_wa_store, "_db", real_db)
     monkeypatch.setattr(shop_wa_store, "_ready", False)
     B.HISTORY = state["history"]
+    B.SAVED = state.setdefault("saved", {})
     return state
 
 
@@ -77,6 +78,8 @@ def transport(log, script):
             return httpx.Response(200, json={"content": script.pop(0)})
         if url.split("?")[0].endswith("/messages"):
             return httpx.Response(200, json=B.HISTORY)
+        if url.split("?")[0].endswith("/api/contacts"):
+            return httpx.Response(200, json={"id": "x", "name": B.SAVED.get(str(request.url.params.get("contactId")), ""), "pushname": "x"})
         return httpx.Response(201, json={"id": f"sent-{len(log)}"})
     return httpx.AsyncClient(transport=httpx.MockTransport(handler))
 
@@ -215,13 +218,27 @@ async def test_while_off_it_notes_the_manager_and_answers_only_testers(bot):
 
 
 
-async def test_family_and_suppliers_are_never_answered(bot):
-    """The shop's number is also personal: an old chat where the owner wrote, even weeks ago, is not the bot's."""
-    bot["history"].append({"id": "family", "fromMe": True, "body": "Привезу вечером", "timestamp": time.time() - 20 * 86400})
+async def test_people_saved_in_the_shop_phone_are_never_answered(bot):
+    """The shop's number is also personal: family and suppliers are saved contacts, the bot leaves them alone."""
+    bot["saved"]["77015556677@c.us"] = "Жена"
     log = []
     async with transport(log, []) as client:
-        assert (await B.handle_event(msg("Комп у тебя?", ts=time.time()), client, "raketa")).action == "muted"
+        assert (await B.handle_event(msg("Комп у тебя?", ts=time.time()), client, "raketa")).action == "ignored"
     assert sent_texts(log) == []
+
+
+async def test_an_old_customer_gets_the_bot_once_the_owner_is_quiet(bot):
+    """An unsaved number the owner answered weeks ago is a returning customer: the bot answers again."""
+    bot["history"].append({"id": "by-hand", "fromMe": True, "body": "Есть, приезжайте", "timestamp": time.time() - 20 * 86400})
+    async with transport([], [[{"type": "text", "text": "Снова здравствуйте 🎆"}]]) as client:
+        assert (await B.handle_event(msg("а сеты остались?", ts=time.time()), client, "raketa")).reply == "Снова здравствуйте 🎆"
+
+
+async def test_a_tester_is_answered_even_from_a_saved_number(bot):
+    bot["saved"]["77015556677@c.us"] = "Алемгер"
+    bot["testers"] = ["+7 701 555 66 77"]
+    async with transport([], [[{"type": "text", "text": "Тест ок"}]]) as client:
+        assert (await B.handle_event(msg("тест", ts=time.time()), client, "raketa")).reply == "Тест ок"
 
 
 async def test_the_business_greeting_is_not_a_person(bot):
