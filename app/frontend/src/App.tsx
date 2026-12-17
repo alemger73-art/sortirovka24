@@ -19,6 +19,7 @@ import { refreshAccountProfile } from "@/lib/localAuth";
 import Index from "./pages/Index";
 
 const DeleteAccount = lazy(() => import('./pages/DeleteAccount'));
+const AIStudio = lazy(() => import('./pages/AIStudio'));
 
 // Lazy-loaded pages via named export wrappers
 const MastersCatalog = lazy(() => import("./pages/Masters").then(m => ({ default: m.MastersCatalog })));
@@ -192,6 +193,7 @@ function App() {
               <Route path="/questions/:id" element={<ModuleRoute module="questions"><QuestionDetail /></ModuleRoute>} />
               <Route path="/directory" element={<ModuleRoute module="directory"><DirectoryPage /></ModuleRoute>} />
               <Route path="/more" element={<MorePage />} />
+              <Route path="/ai-studio" element={<AIStudio />} />
               <Route path="/taxi" element={<TaxiPage />} />
               <Route path="/taxi/driver" element={<TaxiDriverHub />} />
               <Route path="/delivery/courier" element={<Navigate to="/food/courier" replace />} />

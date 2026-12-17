@@ -10,6 +10,7 @@ from sqlalchemy import String, inspect, and_, cast, delete, false, func, or_, se
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from models.account_deletion import AccountDeletionRequest
+from models.ai_studio import AIStudioDraft
 from models.auth import User
 from models.user_addresses import UserAddress
 from models.user_management import UserSession
@@ -158,7 +159,7 @@ The endpoint requires an explicit operational attestation, not just a boolean
     tables = await available_tables(db)
     # These stores have no accounting purpose; always remove them ourselves,
     # even when staff has already cleared related data in other systems.
-    for model in (UserAddress, User_preferences, UserNotification, PushDevice, PushCampaignRecipient, UserSession):
+    for model in (UserAddress, User_preferences, UserNotification, PushDevice, PushCampaignRecipient, UserSession, AIStudioDraft):
         if model is not None and model.__tablename__ in tables:
             await db.execute(delete(model).where(model.user_id == user.id))
     for model in (Announcements, Real_estate, Complaints, Become_master_requests):

@@ -2,7 +2,7 @@ import { getLegalDocuments } from '@/content/legal';
 import { Link } from 'react-router-dom';
 import {
   User, Bus, BookOpen, Car, Newspaper, AlertTriangle, Briefcase, HelpCircle,
-  ShoppingBag, Shield, Heart, Landmark, Store, UtensilsCrossed, ChevronRight, LogIn, Cross, Wine, Bug,
+  ShoppingBag, Shield, Heart, Landmark, Store, UtensilsCrossed, ChevronRight, LogIn, Cross, Wine, Bug, Sparkles,
 } from 'lucide-react';
 import Layout from '@/components/Layout';
 import InstallAppBanner from '@/components/InstallAppBanner';
@@ -43,6 +43,7 @@ export default function More() {
     {
       titleKey: 'more.sectionServices',
       items: [
+        { path: '/ai-studio', key: 'studio.title', label: 'S24 AI Studio', icon: Sparkles, accent: 'bg-blue-600' },
         { path: '/transport', key: 'nav.transport', icon: Bus, accent: 'bg-emerald-600' },
         { path: '/directory', key: 'nav.directory', icon: BookOpen, accent: 'bg-violet-600' },
         { path: '/taxi', key: 'nav.taxi', icon: Car, accent: 'bg-amber-500', hidden: taxiEnabled === false },
