@@ -251,3 +251,24 @@ async def test_after_a_restart_a_bot_chat_is_held_12_hours_and_a_people_chat_for
     log = []
     async with transport(log, [[{"type": "text", "text": "Снова на связи"}]]) as client:
         assert (await B.handle_event(msg("а завтра?", ts=time.time()), client, "raketa")).reply == "Снова на связи"
+
+
+
+async def test_another_bot_cannot_keep_it_talking(bot):
+    """Two auto-answering numbers would talk forever: after 8 answers in ten minutes the bot stops in that chat."""
+    log = []
+    script = [[{"type": "text", "text": f"Ответ {i}"}] for i in range(12)]
+    outcomes = []
+    async with transport(log, script) as client:
+        for i in range(12):
+            B._chats.get(("raketa", "77015556677@c.us"), B.Chat()).replies_at[:] = [
+                t - 61 for t in B._chats.get(("raketa", "77015556677@c.us"), B.Chat()).replies_at]  # spread over minutes
+            outcomes.append((await B.handle_event(msg(f"вопрос {i}", ts=time.time()), client, "raketa")).action)
+    assert outcomes.count("replied") == 8 and "loop_stopped" in outcomes
+
+
+async def test_our_own_bot_numbers_are_never_answered(bot):
+    event = msg("Передал вопрос живому человеку")
+    event["payload"]["from"] = "77004280280@c.us"
+    async with transport([], []) as client:
+        assert (await B.handle_event(event, client, "raketa")).action == "ignored"

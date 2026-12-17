@@ -39,6 +39,8 @@ MUTE_AFTER_STAFF = 12 * 3600    # a person from the shop answered a new customer
 PEOPLES_CHAT = 365 * 86400      # chats the shop had before the bot (family, suppliers, regulars) are never the bot's
 HISTORY_LOOKBACK = 50           # messages checked when a chat is first seen
 LOOP_LIMIT = 6             # bot replies per chat per minute
+RUN_LIMIT = 8              # bot replies per chat in 10 minutes: more looks like another bot on the other side
+OUR_BOTS = {"+77004280280", "+77470304096"}   # Сортировка 24 and DAM ALEM numbers answer automatically
 MAX_PER_HOUR = 40          # bot replies per chat per hour
 MAX_TOOL_ROUNDS = 5
 MAX_PHOTOS = 6
@@ -329,7 +331,7 @@ async def send_text(client: httpx.AsyncClient, slug: str, chat_id: str, text: st
     base, headers = shop_wa.gateway(slug), {"X-Api-Key": shop_wa.api_key()}
     text = re.sub(r"\*\*(.+?)\*\*", r"*\1*", text)   # WhatsApp bold is a single asterisk
     chat.sent = (chat.sent + [text.strip()])[-20:]
-    chat.replies_at = (chat.replies_at + [time.time()])[-10:]
+    chat.replies_at = (chat.replies_at + [time.time()])[-RUN_LIMIT:]
     try:
         await client.post(f"{base}/api/sendSeen", headers=headers, json={"session": shop_wa.SESSION, "chatId": chat_id}, timeout=10)
     except httpx.HTTPError:
@@ -387,8 +389,11 @@ async def handle_event(event: dict[str, Any], client: httpx.AsyncClient, slug: s
         await warm(client, slug, chat_id, chat, greeting)
     if p.get("fromMe"):
         return await _from_shop(slug, chat, p, greeting)   # noted even while the bot is off: it must know who is talking
-    testers = {_kz_phone(str(t)) for t in settings.get("test_phones") or []}
-    if not settings.get("enabled") and _phone_from(chat_id, p) not in testers - {None, ""}:
+    testers = {_kz_phone(str(t)) for t in settings.get("test_phones") or []} - {None, ""}
+    sender = _phone_from(chat_id, p)
+    if sender in OUR_BOTS - testers:
+        return Outcome("ignored")   # our own bots answer automatically: two bots would talk forever
+    if not settings.get("enabled") and sender not in testers:
         return Outcome("ignored")
     return await _handle(client, slug, chat_id, chat, p, front, str(settings.get("facts") or ""))
 
@@ -444,9 +449,9 @@ async def _handle(client, slug: str, chat_id: str, chat: Chat, p: dict[str, Any]
     sender = _phone_from(chat_id, p)
     if sender and sender in {_kz_phone(front.get("phone") or ""), _kz_phone(front.get("whatsapp") or "")}:
         return Outcome("ignored")
-    chat.replies_at = [t for t in chat.replies_at if now - t < 60]
-    if len(chat.replies_at) >= LOOP_LIMIT:
-        chat.muted_until = now + 600
+    chat.replies_at = [t for t in chat.replies_at if now - t < 600]
+    if len([t for t in chat.replies_at if now - t < 60]) >= LOOP_LIMIT or len(chat.replies_at) >= RUN_LIMIT:
+        chat.muted_until = now + 3600   # an hour of silence breaks any bot ping-pong
         return Outcome("loop_stopped")
     chat.recent = [t for t in chat.recent if now - t < 3600]
     if len(chat.recent) >= MAX_PER_HOUR:

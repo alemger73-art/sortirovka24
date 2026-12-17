@@ -472,7 +472,8 @@ async def handle_event(event: dict[str, Any], client: httpx.AsyncClient, modules
             await send_text(client, chat_id, reply)
         return Outcome("operator", reply)
     # Never talk to another bot of ours (DAM ALEM sales number), whatever id format WhatsApp uses.
-    if _phone_from(chat_id, p) in OWN_NUMBERS:
+    from services.shop_wa import BOT_NUMBERS
+    if _phone_from(chat_id, p) in OWN_NUMBERS | BOT_NUMBERS:   # another of our bots: never answer, or two bots talk forever
         return Outcome("ignored")
     from services import pos_bonus
     stop = None if p.get("fromMe") else pos_bonus.stop_word(body)

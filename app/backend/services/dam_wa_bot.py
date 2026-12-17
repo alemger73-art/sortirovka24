@@ -79,7 +79,7 @@ _menu_cache: dict[str, Any] = {"at": 0.0, "text": "", "ids": set()}
 _auto_texts: set[str] = set()  # WhatsApp Business greeting / away messages learned on the fly
 AUTO_WINDOW = 15  # seconds: the Business app answers this fast only automatically
 # Our own WhatsApp numbers (support bot etc.): the sales bot never talks to another bot of ours.
-OWN_NUMBERS = {"+77004280280"}
+OWN_NUMBERS = {"+77004280280", "+77475206180"}   # the S24 number and partner shop bots
 LOOP_LIMIT = 6  # max bot replies in one chat per minute (a person types slower)
 
 

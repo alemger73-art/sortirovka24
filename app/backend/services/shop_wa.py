@@ -18,6 +18,8 @@ SITE = "https://www.sortirovka24.kz"
 SESSION = "default"
 # shop slug -> env var with its WAHA address (one WAHA container per number)
 GATEWAYS = {"raketa": "WAHA_RAKETA_URL"}
+# the shops' own WhatsApp numbers: our other bots must never answer them (two bots would talk forever)
+BOT_NUMBERS = {"+77475206180"}
 
 
 def api_key() -> str:
