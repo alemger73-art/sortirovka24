@@ -232,3 +232,22 @@ async def test_the_business_greeting_is_not_a_person(bot):
         greet = msg("Здравствуйте! Вас приветствует магазин «РАКЕТА»!", from_me=True, ts=time.time())
         assert (await B.handle_event(greet, client, "raketa")).action == "ignored"
         assert (await B.handle_event(msg("есть салюты?", ts=time.time()), client, "raketa")).reply == "Подберём салют 🎆"
+
+
+
+async def test_a_manager_answer_holds_the_bot_for_half_a_day_only(bot):
+    """A new customer the manager took over gets the bot back the next day; a people's chat never does."""
+    now = time.time()
+    async with transport([], []) as client:
+        await B.handle_event(msg("Отвечу сам", from_me=True, ts=now), client, "raketa")
+    held = B._chats[("raketa", "77015556677@c.us")].muted_until - now
+    assert 11 * 3600 < held <= 12 * 3600
+
+
+async def test_after_a_restart_a_bot_chat_is_held_12_hours_and_a_people_chat_for_good(bot):
+    await shop_wa_store.mark_sent("raketa", "bot-1")
+    bot["history"][:] = [{"id": "bot-1", "fromMe": True, "body": "Подберём салют", "timestamp": time.time() - 20 * 3600},
+                         {"id": "asset", "fromMe": True, "body": "Привезём в 8", "timestamp": time.time() - 13 * 3600}]
+    log = []
+    async with transport(log, [[{"type": "text", "text": "Снова на связи"}]]) as client:
+        assert (await B.handle_event(msg("а завтра?", ts=time.time()), client, "raketa")).reply == "Снова на связи"

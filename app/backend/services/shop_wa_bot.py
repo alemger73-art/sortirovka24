@@ -5,8 +5,9 @@ Safety rules (enforced here, not by the AI):
   * prices, goods and photos come only from the storefront; the AI cannot invent a product;
   * the AI only *prepares* an order; it is placed after the customer's own «да» to that summary,
     through the storefront's normal checkout (so it reaches the shop's Telegram and the cabinet);
-  * the bot talks only to new customers: any chat where a person from the shop has written (family,
-    suppliers, regular clients) is left to people — for 30 days after their last message, even mid-answer,
+  * the bot talks only to new customers: a chat where a person from the shop wrote before the bot ever did
+    (family, suppliers, regular clients) is never answered; when a person from the shop answers a customer
+    the bot talked to, the bot stays out of that chat for 12 hours — even mid-answer,
     even across restarts (kept in the database), even before the bot was switched on;
   * the bot only answers people who wrote first — it never starts a chat.
 
@@ -34,7 +35,8 @@ logger = logging.getLogger(__name__)
 
 HISTORY_EXCHANGES = 12
 HISTORY_TTL = 48 * 3600
-MUTE_AFTER_STAFF = 30 * 86400   # once a person from the shop wrote in a chat, it is theirs: the bot stays out
+MUTE_AFTER_STAFF = 12 * 3600    # a person from the shop answered a new customer: the bot waits till the day is over
+PEOPLES_CHAT = 365 * 86400      # chats the shop had before the bot (family, suppliers, regulars) are never the bot's
 HISTORY_LOOKBACK = 50           # messages checked when a chat is first seen
 LOOP_LIMIT = 6             # bot replies per chat per minute
 MAX_PER_HOUR = 40          # bot replies per chat per hour
@@ -411,7 +413,8 @@ async def warm(client: httpx.AsyncClient, slug: str, chat_id: str, chat: Chat, g
     ours = await shop_wa_store.sent_ids(slug, [str(m.get("id")) for m in mine])
     people = [float(m.get("timestamp") or 0) for m in mine if str(m.get("id")) not in ours]
     if people:
-        chat.muted_until = max(chat.muted_until, max(people) + MUTE_AFTER_STAFF)
+        hold = MUTE_AFTER_STAFF if ours else PEOPLES_CHAT   # the bot never spoke here: it is a people's chat
+        chat.muted_until = max(chat.muted_until, max(people) + hold)
 
 
 async def _from_shop(slug: str, chat: Chat, p: dict[str, Any], greeting: str = "") -> Outcome:
