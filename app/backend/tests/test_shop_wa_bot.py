@@ -254,6 +254,18 @@ async def test_a_testers_word_lifts_the_managers_hold_and_others_cannot(bot):
         assert (await B.handle_event(msg("тест", ts=time.time()), client, "raketa")).action == "muted"
 
 
+async def test_a_customers_photo_is_shown_to_the_ai(bot):
+    """A customer sends a picture of the firework he wants: the AI sees the picture, not a note that it cannot."""
+    log = []
+    photo = msg("", ts=time.time())
+    photo["payload"].update(hasMedia=True, media={"url": "http://localhost:3000/api/files/p.jpeg", "mimetype": "image/jpeg"})
+    async with transport(log, [[{"type": "text", "text": "Это похоже на «Корсар 3» 🎆"}]]) as client:
+        assert (await B.handle_event(photo, client, "raketa")).reply == "Это похоже на «Корсар 3» 🎆"
+    asked = [b for u, b in log if "anthropic" in u][0]["messages"][-1]["content"]
+    assert asked[0]["type"] == "image" and asked[0]["source"]["media_type"] == "image/jpeg"
+    assert any(u.startswith("http://waha-raketa:3000/api/files/p.jpeg") for u, _ in log)
+
+
 async def test_the_business_greeting_is_not_a_person(bot):
     bot["history"].append({"id": "greet", "fromMe": True, "body": "Здравствуйте! Вас приветствует магазин «РАКЕТА»!",
                            "timestamp": time.time() - 60})

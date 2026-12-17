@@ -18,6 +18,7 @@ greeting, so that automatic message is not taken for a person.
 
 from __future__ import annotations
 
+import base64
 import html
 import logging
 import os
@@ -139,7 +140,8 @@ def system_prompt(front: dict[str, Any], facts: str, name: str, chat_phone: str 
     return f"""Ты — вежливый консультант магазина «{front.get('name') or slug}» в WhatsApp. Клиента зовут: {name or 'не знаем'}.
 Пиши коротко и по-человечески, как продавец в мессенджере: 1–5 строк, без канцелярита, можно 1–2 эмодзи.
 Это WhatsApp: жирный — *одна звёздочка*, без **двойных**, без заголовков и таблиц.
-Отвечай на языке клиента (русский или казахский).
+Отвечай на языке клиента: начал по-казахски — продолжай по-казахски всю переписку (названия товаров можно оставить как в каталоге), по-русски — по-русски. Только кириллица, без латинских букв в словах.
+Если клиент прислал фото — посмотри, что на нём (салют, петарда, упаковка, название), и найди это или самое похожее в каталоге; не пиши, что не можешь открыть фото.
 
 ЧТО ТЫ ЗНАЕШЬ (только это — ничего не придумывай):
 {chr(10).join('- ' + k for k in known)}
@@ -286,12 +288,14 @@ async def run_tool(client, slug, chat_id, chat, front, name: str, args: dict[str
 
 # ── AI ──────────────────────────────────────────────────────────────────────
 
-async def ask_ai(client: httpx.AsyncClient, slug: str, chat_id: str, chat: Chat, front: dict[str, Any], facts: str, text: str) -> Optional[str]:
+async def ask_ai(client: httpx.AsyncClient, slug: str, chat_id: str, chat: Chat, front: dict[str, Any], facts: str, text: str,
+                 image: Optional[dict[str, Any]] = None) -> Optional[str]:
     key = (os.getenv("ANTHROPIC_API_KEY") or "").strip()
     if not key:
         return None
     history = [m for exchange in chat.history[-HISTORY_EXCHANGES:] for m in exchange]
-    exchange: list[dict[str, Any]] = [{"role": "user", "content": text[:2000]}]
+    first: Any = [image, {"type": "text", "text": text[:2000]}] if image else text[:2000]
+    exchange: list[dict[str, Any]] = [{"role": "user", "content": first}]
     reply, called = None, False
     for _ in range(MAX_TOOL_ROUNDS):
         r = await client.post("https://api.anthropic.com/v1/messages", timeout=90,
@@ -368,6 +372,18 @@ async def transcribe(client: httpx.AsyncClient, slug: str, media: dict[str, Any]
                           files={"audio_file": ("voice.ogg", audio.content, media.get("mimetype") or "audio/ogg")})
     r.raise_for_status()
     return r.text.strip() or None
+
+
+async def picture(client: httpx.AsyncClient, slug: str, media: dict[str, Any]) -> Optional[dict[str, Any]]:
+    """The customer's photo as an image block for the AI; None when it is not a photo or too big."""
+    url, mime = str((media or {}).get("url") or ""), str((media or {}).get("mimetype") or "").split(";")[0]
+    if not url or mime not in ("image/jpeg", "image/png", "image/webp"):
+        return None
+    r = await client.get(re.sub(r"^https?://[^/]+", shop_wa.gateway(slug), url), headers={"X-Api-Key": shop_wa.api_key()}, timeout=30)
+    r.raise_for_status()
+    if len(r.content) > 4 * 1024 * 1024:
+        return None
+    return {"type": "image", "source": {"type": "base64", "media_type": mime, "data": base64.b64encode(r.content).decode()}}
 
 
 # ── one incoming event ──────────────────────────────────────────────────────
@@ -504,8 +520,14 @@ async def _handle(client, slug: str, chat_id: str, chat: Chat, p: dict[str, Any]
             reply = "Не получилось прослушать голосовое 🙏 Напишите, пожалуйста, текстом."
             await send_text(client, slug, chat_id, reply, chat)
             return Outcome("replied", reply)
-    elif p.get("hasMedia") and not text:
-        text = "(клиент прислал фото или файл без подписи)"
+    image = None
+    if p.get("hasMedia") and not str(media.get("mimetype") or "").startswith("audio"):
+        try:
+            image = await picture(client, slug, media)
+        except Exception as exc:
+            logger.warning("[ShopWA] photo failed: %s", exc)
+        if not text:
+            text = "(клиент прислал фото без подписи)" if image else "(клиент прислал файл без подписи)"
     text = text or special_text(p)
     if not text:
         return Outcome("ignored")
@@ -537,7 +559,7 @@ async def _handle(client, slug: str, chat_id: str, chat: Chat, p: dict[str, Any]
 
     reply = None
     try:
-        reply = await ask_ai(client, slug, chat_id, chat, front, facts, text)
+        reply = await ask_ai(client, slug, chat_id, chat, front, facts, text, image)
     except Exception as exc:
         logger.warning("[ShopWA] AI failed: %s", exc)
     if muted(chat):
