@@ -241,6 +241,19 @@ async def test_a_tester_is_answered_even_from_a_saved_number(bot):
         assert (await B.handle_event(msg("тест", ts=time.time()), client, "raketa")).reply == "Тест ок"
 
 
+async def test_a_testers_word_lifts_the_managers_hold_and_others_cannot(bot):
+    """The owner tests from a number the manager talks to: «тест» brings the bot back, a customer's message does not."""
+    bot["testers"] = ["+7 701 555 66 77"]
+    bot["history"].append({"id": "by-hand", "fromMe": True, "body": "Хорошо понял", "timestamp": time.time() - 60})
+    async with transport([], [[{"type": "text", "text": "Тест ок"}]]) as client:
+        assert (await B.handle_event(msg("как дела", ts=time.time()), client, "raketa")).action == "muted"
+        assert (await B.handle_event(msg("Тест: есть салюты?", ts=time.time()), client, "raketa")).reply == "Тест ок"
+    bot["testers"] = []
+    B._chats.clear()
+    async with transport([], []) as client:
+        assert (await B.handle_event(msg("тест", ts=time.time()), client, "raketa")).action == "muted"
+
+
 async def test_the_business_greeting_is_not_a_person(bot):
     bot["history"].append({"id": "greet", "fromMe": True, "body": "Здравствуйте! Вас приветствует магазин «РАКЕТА»!",
                            "timestamp": time.time() - 60})

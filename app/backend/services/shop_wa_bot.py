@@ -36,6 +36,7 @@ logger = logging.getLogger(__name__)
 HISTORY_EXCHANGES = 12
 HISTORY_TTL = 48 * 3600
 MUTE_AFTER_STAFF = 12 * 3600    # a person from the shop answered a new customer: the bot waits till the day is over
+TEST_WORD = re.compile(r"\s*тест", re.IGNORECASE)   # a tester's message that starts with «тест» lifts the manager's hold
 PEOPLES_CHAT = 365 * 86400      # chats the shop had before the bot (family, suppliers, regulars) are never the bot's
 HISTORY_LOOKBACK = 50           # messages checked when a chat is first seen
 LOOP_LIMIT = 6             # bot replies per chat per minute
@@ -402,6 +403,10 @@ async def handle_event(event: dict[str, Any], client: httpx.AsyncClient, slug: s
         await warm(client, slug, chat_id, chat, greeting, tester=sender in testers)
     if p.get("fromMe"):
         return await _from_shop(slug, chat, p, greeting)   # noted even while the bot is off: it must know who is talking
+    if sender in testers and TEST_WORD.match(str(p.get("body") or "")):
+        chat.muted_until = 0.0   # a tester starting a check: the bot speaks even if a manager wrote here before
+        chat.pending = None
+        await shop_wa_store.mute(slug, chat_id, 0.0)
     if chat.saved and sender not in testers:
         return Outcome("ignored")   # someone the owner saved in his phone: family, suppliers, friends
     if sender in OUR_BOTS - testers:
