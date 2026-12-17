@@ -36,7 +36,8 @@ def bot(monkeypatch):
         return FRONT
 
     async def shop(db, slug, **kw):
-        return {"wa_bot": {"enabled": state["enabled"], "facts": "Оплата: Kaspi QR, наличные", "test_phones": state["testers"]}}
+        return {"wa_bot": {"enabled": state["enabled"], "facts": "Оплата: Kaspi QR, наличные", "test_phones": state["testers"],
+                           "auto_greeting": "Здравствуйте! Вас приветствует"}}
 
     async def place_order(db, slug, body, user_id=None):
         state["orders"].append(body)
@@ -211,3 +212,23 @@ async def test_while_off_it_notes_the_manager_and_answers_only_testers(bot):
     other["payload"]["from"] = "77019998877@c.us"
     async with transport([], []) as client:
         assert (await B.handle_event(other, client, "raketa")).action == "ignored"
+
+
+
+async def test_family_and_suppliers_are_never_answered(bot):
+    """The shop's number is also personal: an old chat where the owner wrote, even weeks ago, is not the bot's."""
+    bot["history"].append({"id": "family", "fromMe": True, "body": "Привезу вечером", "timestamp": time.time() - 20 * 86400})
+    log = []
+    async with transport(log, []) as client:
+        assert (await B.handle_event(msg("Комп у тебя?", ts=time.time()), client, "raketa")).action == "muted"
+    assert sent_texts(log) == []
+
+
+async def test_the_business_greeting_is_not_a_person(bot):
+    bot["history"].append({"id": "greet", "fromMe": True, "body": "Здравствуйте! Вас приветствует магазин «РАКЕТА»!",
+                           "timestamp": time.time() - 60})
+    log = []
+    async with transport(log, [[{"type": "text", "text": "Подберём салют 🎆"}]]) as client:
+        greet = msg("Здравствуйте! Вас приветствует магазин «РАКЕТА»!", from_me=True, ts=time.time())
+        assert (await B.handle_event(greet, client, "raketa")).action == "ignored"
+        assert (await B.handle_event(msg("есть салюты?", ts=time.time()), client, "raketa")).reply == "Подберём салют 🎆"

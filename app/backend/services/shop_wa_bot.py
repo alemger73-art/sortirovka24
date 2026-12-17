@@ -5,12 +5,14 @@ Safety rules (enforced here, not by the AI):
   * prices, goods and photos come only from the storefront; the AI cannot invent a product;
   * the AI only *prepares* an order; it is placed after the customer's own «да» to that summary,
     through the storefront's normal checkout (so it reaches the shop's Telegram and the cabinet);
-  * a person typing from the shop's phone silences the bot in that chat for 6 hours — even mid-answer,
+  * the bot talks only to new customers: any chat where a person from the shop has written (family,
+    suppliers, regular clients) is left to people — for 30 days after their last message, even mid-answer,
     even across restarts (kept in the database), even before the bot was switched on;
   * the bot only answers people who wrote first — it never starts a chat.
 
 The shop switches it on in its settings: {"wa_bot": {"enabled": true, "facts": "…"}}. While it is off,
-"test_phones": ["+7…"] lets only those numbers talk to it.
+"test_phones": ["+7…"] lets only those numbers talk to it. "auto_greeting": the start of the WhatsApp Business
+greeting, so that automatic message is not taken for a person.
 """
 
 from __future__ import annotations
@@ -32,7 +34,8 @@ logger = logging.getLogger(__name__)
 
 HISTORY_EXCHANGES = 12
 HISTORY_TTL = 48 * 3600
-MUTE_AFTER_STAFF = 6 * 3600
+MUTE_AFTER_STAFF = 30 * 86400   # once a person from the shop wrote in a chat, it is theirs: the bot stays out
+HISTORY_LOOKBACK = 50           # messages checked when a chat is first seen
 LOOP_LIMIT = 6             # bot replies per chat per minute
 MAX_PER_HOUR = 40          # bot replies per chat per hour
 MAX_TOOL_ROUNDS = 5
@@ -132,11 +135,13 @@ def system_prompt(front: dict[str, Any], facts: str, name: str) -> str:
 {chr(10).join('- ' + k for k in known)}
 {('Дополнительно от магазина:' + chr(10) + facts.strip()) if facts.strip() else ''}
 
-КАТАЛОГ (в квадратных скобках — код товара для инструментов; клиенту коды не показывай):
+КАТАЛОГ ВИТРИНЫ — эти товары можно показать фото и оформить заказ здесь
+(в квадратных скобках — код товара для инструментов; клиенту коды не показывай):
 {catalog_text(front)}
 
 ПРАВИЛА:
-1. Цены, товары, состав — только из каталога. Если товара нет в каталоге — так и скажи и предложи похожее из каталога.
+1. Цены, товары, состав — только из каталога витрины и полного прайса магазина (он выше, в «Дополнительно от магазина»). Чего нет ни там, ни там — так и скажи и предложи похожее.
+   Товар из полного прайса, которого нет на витрине: назови цену, дай ссылку на видео, а заказ передай менеджеру через call_staff (с перечнем товаров и количеством).
 2. Хотят посмотреть — вызови send_photos с кодами (до {MAX_PHOTOS} шт.), а в тексте коротко назови цены. Не отправляй одни и те же фото повторно.
 3. На «что есть / что посоветуете» — спроси бюджет или повод и предложи 2–4 варианта из каталога, можно с фото. Всегда можно дать ссылку на витрину.
 4. Заказ: узнай товары и количество, адрес, когда привезти, имя. Затем вызови prepare_order — он посчитает сумму и проверит минимальный заказ.
@@ -373,38 +378,43 @@ async def handle_event(event: dict[str, Any], client: httpx.AsyncClient, slug: s
             return Outcome("ignored")   # the storefront is closed: the bot is too
     settings = bot_settings(shop)
     chat = _chat(slug, chat_id)
+    greeting = str(settings.get("auto_greeting") or "").strip()
     if not chat.warmed:
-        await warm(client, slug, chat_id, chat)
+        await warm(client, slug, chat_id, chat, greeting)
     if p.get("fromMe"):
-        return await _from_shop(slug, chat, p)   # noted even while the bot is off: it must know who is talking
+        return await _from_shop(slug, chat, p, greeting)   # noted even while the bot is off: it must know who is talking
     testers = {_kz_phone(str(t)) for t in settings.get("test_phones") or []}
     if not settings.get("enabled") and _phone_from(chat_id, p) not in testers - {None, ""}:
         return Outcome("ignored")
     return await _handle(client, slug, chat_id, chat, p, front, str(settings.get("facts") or ""))
 
 
-async def warm(client: httpx.AsyncClient, slug: str, chat_id: str, chat: Chat) -> None:
-    """First event of a chat since start: restore its mute and look at the last messages — a person from the
-    shop who wrote there in the last hours keeps the bot out, even if that happened before a restart."""
+def _automatic(body: str, greeting: str) -> bool:
+    return bool(greeting) and body.strip().startswith(greeting)
+
+
+async def warm(client: httpx.AsyncClient, slug: str, chat_id: str, chat: Chat, greeting: str = "") -> None:
+    """First event of a chat since start: restore its mute and read the last messages. The shop's number is also
+    a personal and a supplier number: a chat where a person from the shop ever wrote belongs to people."""
     chat.warmed = True
     chat.muted_until = max(chat.muted_until, await shop_wa_store.muted_until(slug, chat_id))
     try:
         r = await client.get(f"{shop_wa.gateway(slug)}/api/{shop_wa.SESSION}/chats/{chat_id}/messages",
-                             params={"limit": 20, "downloadMedia": "false"}, headers={"X-Api-Key": shop_wa.api_key()}, timeout=15)
+                             params={"limit": HISTORY_LOOKBACK, "downloadMedia": "false"}, headers={"X-Api-Key": shop_wa.api_key()}, timeout=15)
         history = r.json() if r.status_code == 200 else []
     except (httpx.HTTPError, ValueError):
         history = []
     mine = [m for m in history if isinstance(m, dict) and m.get("fromMe")
-            and time.time() - float(m.get("timestamp") or 0) < MUTE_AFTER_STAFF]
+            and not _automatic(str(m.get("body") or ""), greeting)]
     ours = await shop_wa_store.sent_ids(slug, [str(m.get("id")) for m in mine])
     people = [float(m.get("timestamp") or 0) for m in mine if str(m.get("id")) not in ours]
     if people:
         chat.muted_until = max(chat.muted_until, max(people) + MUTE_AFTER_STAFF)
 
 
-async def _from_shop(slug: str, chat: Chat, p: dict[str, Any]) -> Outcome:
+async def _from_shop(slug: str, chat: Chat, p: dict[str, Any], greeting: str = "") -> Outcome:
     body = str(p.get("body") or "").strip()
-    if _ours(chat, p, body):
+    if _ours(chat, p, body) or _automatic(body, greeting):
         return Outcome("ignored")
     ts = float(p.get("timestamp") or time.time())
     chat.staff_seen = {"ts": ts}
