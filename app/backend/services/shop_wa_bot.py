@@ -113,7 +113,7 @@ def catalog_text(front: dict[str, Any]) -> str:
     return "\n".join(lines).strip()
 
 
-def system_prompt(front: dict[str, Any], facts: str, name: str) -> str:
+def system_prompt(front: dict[str, Any], facts: str, name: str, chat_phone: str = "") -> str:
     slug = front["slug"]
     zones = "; ".join(f"{z['name']} — {z.get('price') or 'по договорённости'}" for z in front["delivery"]) or "уточняет менеджер"
     known = [f"Название: «{front.get('name') or slug}». {front.get('headline') or ''}".strip(),
@@ -145,7 +145,7 @@ def system_prompt(front: dict[str, Any], facts: str, name: str) -> str:
    Товар из полного прайса, которого нет на витрине: назови цену, дай ссылку на видео, а заказ передай менеджеру через call_staff (с перечнем товаров и количеством).
 2. Предлагаешь товары или просят «покажите» — сразу вызови send_photos с их кодами (до {MAX_PHOTOS} шт.), не спрашивай «показать фото?»; в тексте коротко назови цены. Не отправляй одни и те же фото повторно.
 3. На «что есть / что посоветуете» — спроси бюджет или повод и предложи 2–4 варианта из каталога, можно с фото. Всегда можно дать ссылку на витрину.
-4. Заказ: узнай товары и количество, адрес, когда привезти, имя. Затем вызови prepare_order — он посчитает сумму и проверит минимальный заказ.
+4. Заказ: узнай товары и количество, адрес (или самовывоз), когда привезти, имя. Телефон — тот, с которого клиент пишет ({chat_phone}); не переспрашивай его и не говори, что он «не тот». Затем вызови prepare_order — он посчитает сумму и проверит минимальный заказ.
    После этого покажи клиенту итог и попроси ответить «Да», чтобы оформить. Сам заказ оформляется только после «Да» клиента.
 5. Скидки, торг, опт, возврат, жалобы, доставка за пределы бесплатного района, всё, чего ты не знаешь, — вызови call_staff
    и скажи клиенту, что менеджер ответит здесь же в ближайшее время. Не обещай скидок и сроков сам.
@@ -234,7 +234,7 @@ def prepare_order(front: dict[str, Any], chat: Chat, args: dict[str, Any]) -> st
              "wanted": str(args.get("wanted") or ""), "comment": ("WhatsApp. " + str(args.get("comment") or "")).strip(),
              "adult": True}
     summary = "\n".join([*(f"• {l['name']} × {l['qty']} — {money(l['price'] * l['qty'])}" for l in lines),
-                         f"Итого: {money(total)}", f"📍 {order['address']}" + (f" ({zone})" if zone else ""),
+                         f"Итого: {money(total)}", (f"📍 {zone}" if zone.startswith("Самовывоз") else f"📍 {order['address']}" + (f" ({zone})" if zone else "")),
                          *([f"🕒 {order['wanted']}"] if order["wanted"] else []), f"📞 {chat.phone}"])
     chat.pending = {"order": order, "summary": summary, "at": time.time()}
     adult = " Ответом «Да» клиент подтверждает, что ему есть 18 лет." if front.get("adult_only") else ""
@@ -285,7 +285,7 @@ async def ask_ai(client: httpx.AsyncClient, slug: str, chat_id: str, chat: Chat,
         r = await client.post("https://api.anthropic.com/v1/messages", timeout=90,
                               headers={"x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json"},
                               json={"model": os.getenv("SHOP_WA_MODEL", "claude-haiku-5-5"), "max_tokens": 1500,
-                                    "system": system_prompt(front, facts, chat.name), "tools": TOOLS, "messages": history + exchange})
+                                    "system": system_prompt(front, facts, chat.name, chat.phone or "номер этого чата"), "tools": TOOLS, "messages": history + exchange})
         if r.status_code >= 400:
             logger.warning("[ShopWA] AI error %s: %s", r.status_code, r.text[:300])
         r.raise_for_status()
