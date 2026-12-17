@@ -18,6 +18,7 @@ greeting, so that automatic message is not taken for a person.
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import html
 import logging
@@ -37,6 +38,8 @@ logger = logging.getLogger(__name__)
 HISTORY_EXCHANGES = 12
 HISTORY_TTL = 48 * 3600
 MUTE_AFTER_STAFF = 12 * 3600    # a person from the shop answered a new customer: the bot waits till the day is over
+FOLLOWUP_TEXT = "{hello}удалось что-нибудь выбрать? 🎆 Если остались вопросы по салютам, доставке или оплате, пишите, помогу подобрать и оформить заказ."
+FOLLOWUP_HOURS_LOCAL = range(10, 21)   # Karaganda time: nobody is woken by a shop
 TEST_WORD = re.compile(r"\s*тест", re.IGNORECASE)   # a tester's message that starts with «тест» lifts the manager's hold
 PEOPLES_CHAT = 365 * 86400      # chats the shop had before the bot (family, suppliers, regulars) are never the bot's
 HISTORY_LOOKBACK = 50           # messages checked when a chat is first seen
@@ -71,6 +74,9 @@ class Chat:
     warmed: bool = False      # mute state loaded from the database and WhatsApp history
     staff_called: float = 0.0  # last time the manager was called to this chat
     saved: Optional[bool] = None  # the number is in the shop phone's contacts (family, suppliers, people it knows)
+    bot_at: float = 0.0        # when the bot last answered the customer
+    nudged_at: float = 0.0     # when the bot last asked a quiet customer whether he chose
+    ordered: bool = False
 
 
 def muted(chat: Chat) -> bool:
@@ -553,6 +559,7 @@ async def _handle(client, slug: str, chat_id: str, chat: Chat, p: dict[str, Any]
                  "Менеджер свяжется с вами, чтобы подтвердить время. Спасибо, что выбрали нас! 🎆")
         chat.history = (chat.history + [[{"role": "user", "content": text}, {"role": "assistant", "content": reply}]])[-HISTORY_EXCHANGES:]
         await send_text(client, slug, chat_id, reply, chat)
+        chat.ordered = True
         return Outcome("order_created", reply)
     if chat.pending and NO_RE.match(text):
         chat.pending = None
@@ -575,7 +582,59 @@ async def _handle(client, slug: str, chat_id: str, chat: Chat, p: dict[str, Any]
         return Outcome("replied", reply)
     if not await send_text(client, slug, chat_id, reply, chat):
         return Outcome("muted_late")
+    chat.bot_at = time.time()
     return Outcome("replied", reply)
+
+
+# ── one reminder to a customer who went quiet ───────────────────────────────
+
+def followup_due(chat: Chat, now: float, hours: float) -> bool:
+    """The bot answered, the customer went quiet for `hours` and ordered nothing: one reminder per answer, the same day."""
+    quiet = now - chat.bot_at
+    return (chat.bot_at > 0 and not chat.ordered and now >= chat.muted_until and chat.last_in_ts <= chat.bot_at
+            and chat.nudged_at < chat.bot_at and hours * 3600 <= quiet < 20 * 3600
+            and time.gmtime(now + 5 * 3600).tm_hour in FOLLOWUP_HOURS_LOCAL)
+
+
+async def send_followups(client: httpx.AsyncClient, now: Optional[float] = None) -> int:
+    """Ask quiet customers once whether they chose. Off unless the shop set wa_bot.followup_hours."""
+    now = now or time.time()
+    sent = 0
+    from core.database import db_manager
+    for slug in shop_wa.GATEWAYS:
+        try:
+            async with db_manager.async_session_maker() as db:
+                settings = bot_settings(await partner_shop._shop(db, slug))
+        except Exception:
+            continue
+        hours = float(settings.get("followup_hours") or 0)
+        if not settings.get("enabled") or hours <= 0:
+            continue
+        template = str(settings.get("followup_text") or FOLLOWUP_TEXT)
+        for (chat_slug, chat_id), chat in list(_chats.items()):
+            if chat_slug != slug or not followup_due(chat, now, hours):
+                continue
+            chat.nudged_at = now
+            first = (chat.name or "").split()[0] if (chat.name or "").strip() else ""
+            text = template.replace("{hello}", f"{first}, " if first else "").replace("{name}", first)
+            text = text[:1].upper() + text[1:]
+            if await send_text(client, slug, chat_id, text, chat):
+                chat.history = (chat.history + [[{"role": "user", "content": "(клиент молчит)"},
+                                                 {"role": "assistant", "content": text}]])[-HISTORY_EXCHANGES:]
+                sent += 1
+    return sent
+
+
+async def run_followups_forever(every: float = 300) -> None:
+    async with httpx.AsyncClient() as client:
+        while True:
+            try:
+                sent = await send_followups(client)
+                if sent:
+                    logger.info("[ShopWA] followups sent: %s", sent)
+            except Exception as exc:
+                logger.warning("[ShopWA] followups failed: %s", exc)
+            await asyncio.sleep(every)
 
 
 def price_list(front: dict[str, Any]) -> str:

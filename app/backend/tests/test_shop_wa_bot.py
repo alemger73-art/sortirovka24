@@ -37,7 +37,7 @@ def bot(monkeypatch):
 
     async def shop(db, slug, **kw):
         return {"wa_bot": {"enabled": state["enabled"], "facts": "Оплата: Kaspi QR, наличные", "test_phones": state["testers"],
-                           "auto_greeting": "Здравствуйте! Вас приветствует"}}
+                           "auto_greeting": "Здравствуйте! Вас приветствует", "followup_hours": state.get("followup_hours", 0)}}
 
     async def place_order(db, slug, body, user_id=None):
         state["orders"].append(body)
@@ -264,6 +264,39 @@ async def test_a_customers_photo_is_shown_to_the_ai(bot):
     asked = [b for u, b in log if "anthropic" in u][0]["messages"][-1]["content"]
     assert asked[0]["type"] == "image" and asked[0]["source"]["media_type"] == "image/jpeg"
     assert any(u.startswith("http://waha-raketa:3000/api/files/p.jpeg") for u, _ in log)
+
+
+async def test_a_quiet_customer_is_asked_once_whether_he_chose(bot):
+    """Three hours after the bot's answer, in the daytime, the customer gets one gentle question — and only one."""
+    bot["followup_hours"] = 3
+    noon = 1797490800.0   # 17.12.2026 12:00 in Karaganda
+    async with transport([], [[{"type": "text", "text": "Вот три салюта 🎆"}]]) as client:
+        assert (await B.handle_event(msg("что есть до 20 тысяч?", ts=noon - 3 * 3600 - 60), client, "raketa")).action == "replied"
+    chat = B._chats[("raketa", "77015556677@c.us")]
+    chat.bot_at = noon - 3 * 3600 - 30
+    log = []
+    async with transport(log, []) as client:
+        assert await B.send_followups(client, now=noon - 3600) == 0          # too soon
+        assert await B.send_followups(client, now=noon) == 1
+        assert await B.send_followups(client, now=noon + 600) == 0          # once
+    assert sent_texts(log) == ["Айгерим, удалось что-нибудь выбрать? 🎆 Если остались вопросы по салютам, доставке или оплате, "
+                               "пишите, помогу подобрать и оформить заказ."]
+
+
+async def test_no_reminder_at_night_after_an_order_a_manager_or_when_switched_off(bot):
+    noon, night = 1797490800.0, 1797490800.0 + 11 * 3600   # 12:00 and 23:00 in Karaganda
+    chat = B._chat("raketa", "77015556677@c.us")
+    chat.bot_at, chat.last_in_ts = noon - 4 * 3600, noon - 4 * 3600 - 60
+    assert B.followup_due(chat, noon, 3) and not B.followup_due(chat, night, 3)
+    chat.ordered = True
+    assert not B.followup_due(chat, noon, 3)
+    chat.ordered, chat.muted_until = False, noon + 3600
+    assert not B.followup_due(chat, noon, 3)
+    chat.muted_until, chat.last_in_ts = 0, noon - 3600   # the customer wrote after the bot: he is talking, not quiet
+    assert not B.followup_due(chat, noon, 3)
+    chat.last_in_ts = noon - 4 * 3600 - 60
+    async with transport([], []) as client:
+        assert await B.send_followups(client, now=noon) == 0   # followup_hours not set: off
 
 
 async def test_the_business_greeting_is_not_a_person(bot):

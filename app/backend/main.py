@@ -268,6 +268,21 @@ async def _run_ad_expiry() -> None:
         logging.getLogger(__name__).warning("Ad expiry reminders stopped: %s", exc)
 
 
+async def _run_shop_followups() -> None:
+    """Shop WhatsApp bots ask a quiet customer once whether he chose."""
+    from core.database import db_manager
+    from services.shop_wa_bot import run_followups_forever
+
+    while not (db_manager._initialized and db_manager.async_session_maker):
+        await asyncio.sleep(5)
+    try:
+        await run_followups_forever()
+    except asyncio.CancelledError:
+        raise
+    except Exception as exc:
+        logging.getLogger(__name__).warning("Shop followups stopped: %s", exc)
+
+
 async def _run_pos_menu_sync() -> None:
     """ДАМ АЛЕМ dishes and prices follow the cashier (Касса Dam Alem)."""
     from core.database import db_manager
@@ -335,11 +350,12 @@ async def lifespan(app: FastAPI):
     app.state._ad_expiry_task = asyncio.create_task(_run_ad_expiry())
     app.state._pos_menu_task = asyncio.create_task(_run_pos_menu_sync())
     app.state._local_addresses_task = asyncio.create_task(_run_local_addresses())
+    app.state._shop_followups_task = asyncio.create_task(_run_shop_followups())
 
     logger.info("=== Application startup completed (initialization running in background) ===")
     yield
 
-    for name in ("_news_agent_task", "_site_report_task", "_paid_services_task", "_ad_expiry_task", "_pos_menu_task", "_local_addresses_task"):
+    for name in ("_news_agent_task", "_site_report_task", "_paid_services_task", "_ad_expiry_task", "_pos_menu_task", "_local_addresses_task", "_shop_followups_task"):
         task = getattr(app.state, name, None)
         if task:
             task.cancel()
