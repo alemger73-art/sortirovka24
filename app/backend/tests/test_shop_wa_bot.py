@@ -1,13 +1,13 @@
 """Partner shop WhatsApp bot: answers from the storefront, sends photos, places an order only after the
 customer's «да», goes silent when the shop's staff write, and stays off unless the shop switched it on."""
 import json
-
 import time
 
 import httpx
 import pytest
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
-from services import partner_shop, shop_wa_bot as B
+from services import partner_shop, shop_wa_bot as B, shop_wa_store
 
 FRONT = {"slug": "raketa", "name": "Ракета", "headline": "Салюты", "hours": "10:00–20:00", "phone": "+7 747 520 61 80",
          "whatsapp": "", "delivery_note": "", "min_order": 6000, "notice": "", "adult_only": True,
@@ -30,13 +30,13 @@ def bot(monkeypatch):
     B._chats.clear(); B._seen.clear()
     monkeypatch.setenv("WAHA_API_KEY", "k"); monkeypatch.setenv("WAHA_RAKETA_URL", "http://waha-raketa:3000")
     monkeypatch.setenv("ANTHROPIC_API_KEY", "a"); monkeypatch.delenv("NEWS_TELEGRAM_BOT_TOKEN", raising=False)
-    state = {"enabled": True, "orders": []}
+    state = {"enabled": True, "orders": [], "testers": [], "history": []}
 
     async def storefront(db, slug):
         return FRONT
 
     async def shop(db, slug, **kw):
-        return {"wa_bot": {"enabled": state["enabled"], "facts": "Оплата: Kaspi QR, наличные"}}
+        return {"wa_bot": {"enabled": state["enabled"], "facts": "Оплата: Kaspi QR, наличные", "test_phones": state["testers"]}}
 
     async def place_order(db, slug, body, user_id=None):
         state["orders"].append(body)
@@ -47,6 +47,15 @@ def bot(monkeypatch):
     monkeypatch.setattr(partner_shop, "place_order", place_order)
     from core.database import db_manager
     monkeypatch.setattr(db_manager, "async_session_maker", lambda: _Null())
+    engine = create_async_engine("sqlite+aiosqlite://")
+    sessions = async_sessionmaker(engine)
+
+    async def real_db():
+        return sessions()
+
+    monkeypatch.setattr(shop_wa_store, "_db", real_db)
+    monkeypatch.setattr(shop_wa_store, "_ready", False)
+    B.HISTORY = state["history"]
     return state
 
 
@@ -65,6 +74,8 @@ def transport(log, script):
         log.append((url, body))
         if "anthropic" in url:
             return httpx.Response(200, json={"content": script.pop(0)})
+        if url.split("?")[0].endswith("/messages"):
+            return httpx.Response(200, json=B.HISTORY)
         return httpx.Response(201, json={"id": f"sent-{len(log)}"})
     return httpx.AsyncClient(transport=httpx.MockTransport(handler))
 
@@ -121,7 +132,7 @@ async def test_off_unless_the_shop_switched_it_on(bot):
     log = []
     async with transport(log, []) as client:
         assert (await B.handle_event(msg("привет"), client, "raketa")).action == "ignored"
-    assert log == []
+    assert [u for u, b in log if "/send" in u or "anthropic" in u] == []      # it may look, never speak
 
 
 async def test_groups_are_ignored(bot):
@@ -129,3 +140,74 @@ async def test_groups_are_ignored(bot):
     event["payload"]["from"] = "120363@g.us"
     async with transport([], []) as client:
         assert (await B.handle_event(event, client, "raketa")).action == "ignored"
+
+
+async def test_without_the_ai_the_customer_still_gets_prices_and_photos(bot, monkeypatch):
+    monkeypatch.delenv("ANTHROPIC_API_KEY")
+    calls = []
+
+    async def staff(*a, **kw):
+        calls.append(a[-1])
+        return "ok"
+
+    monkeypatch.setattr(B, "call_staff", staff)
+    log = []
+    async with transport(log, []) as client:
+        out = await B.handle_event(msg("какие сеты есть?"), client, "raketa")
+    assert "Сет «Праздник» — 7 000 ₸" in out.reply and "/shop/raketa" in out.reply
+    assert [b["caption"] for u, b in log if u.endswith("/sendImage")] == ["Сет «Праздник» — 7 000 ₸"]   # the .webp one goes as text only
+    assert calls and "какие сеты" in calls[0]
+
+
+
+async def test_a_manager_who_wrote_before_a_restart_still_keeps_the_bot_out(bot):
+    bot["history"].append({"id": "by-hand", "fromMe": True, "body": "Сейчас посмотрю", "timestamp": time.time() - 600})
+    log = []
+    async with transport(log, []) as client:
+        assert (await B.handle_event(msg("а есть фонтаны?", ts=time.time()), client, "raketa")).action == "muted"
+    assert sent_texts(log) == []
+
+
+async def test_the_bots_own_echo_does_not_silence_it(bot):
+    log = []
+    script = [[{"type": "tool_use", "id": "t1", "name": "send_photos", "input": {"skus": ["s1"]}}],
+              [{"type": "text", "text": "Вот 🎆"}]]
+    async with transport(log, script) as client:
+        await B.handle_event(msg("покажите", ts=time.time()), client, "raketa")
+        echo = msg("Сет «Праздник» — 7 000 ₸", from_me=True, ts=time.time())       # WhatsApp reports the photo back
+        assert (await B.handle_event(echo, client, "raketa")).action == "ignored"
+        reply_echo = msg("Вот 🎆", from_me=True, mid="sent-3", ts=time.time())
+        assert (await B.handle_event(reply_echo, client, "raketa")).action == "ignored"
+
+
+async def test_a_manager_writing_mid_answer_stops_the_reply(bot):
+    log = []
+    chat_id = "77015556677@c.us"
+
+    def handler(request):
+        url = str(request.url)
+        log.append((url, json.loads(request.content) if request.content else {}))
+        if "anthropic" in url:
+            B._chats[("raketa", chat_id)].muted_until = time.time() + 3600   # the manager typed while the AI thought
+            return httpx.Response(200, json={"content": [{"type": "text", "text": "Ответ бота"}]})
+        if url.split("?")[0].endswith("/messages"):
+            return httpx.Response(200, json=[])
+        return httpx.Response(201, json={"id": "x"})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        out = await B.handle_event(msg("сколько стоит?", ts=time.time()), client, "raketa")
+    assert out.action == "muted_late" and sent_texts(log) == []
+
+
+async def test_while_off_it_notes_the_manager_and_answers_only_testers(bot):
+    bot["enabled"], bot["testers"] = False, ["+7 701 555 66 77"]
+    log = []
+    async with transport(log, [[{"type": "text", "text": "Тест ок"}]]) as client:
+        assert (await B.handle_event(msg("тест", ts=time.time()), client, "raketa")).reply == "Тест ок"
+        assert (await B.handle_event(msg("Отвечу сам", from_me=True, ts=time.time()), client, "raketa")).action == "staff_seen"
+    assert await shop_wa_store.muted_until("raketa", "77015556677@c.us") > time.time()
+    bot["testers"] = []
+    other = msg("привет", ts=time.time())
+    other["payload"]["from"] = "77019998877@c.us"
+    async with transport([], []) as client:
+        assert (await B.handle_event(other, client, "raketa")).action == "ignored"

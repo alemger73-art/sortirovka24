@@ -5,10 +5,12 @@ Safety rules (enforced here, not by the AI):
   * prices, goods and photos come only from the storefront; the AI cannot invent a product;
   * the AI only *prepares* an order; it is placed after the customer's own «да» to that summary,
     through the storefront's normal checkout (so it reaches the shop's Telegram and the cabinet);
-  * a person typing from the shop's phone silences the bot in that chat for 6 hours;
+  * a person typing from the shop's phone silences the bot in that chat for 6 hours — even mid-answer,
+    even across restarts (kept in the database), even before the bot was switched on;
   * the bot only answers people who wrote first — it never starts a chat.
 
-The shop switches it on in its settings: {"wa_bot": {"enabled": true, "facts": "…"}}.
+The shop switches it on in its settings: {"wa_bot": {"enabled": true, "facts": "…"}}. While it is off,
+"test_phones": ["+7…"] lets only those numbers talk to it.
 """
 
 from __future__ import annotations
@@ -23,7 +25,7 @@ from typing import Any, Optional
 
 import httpx
 
-from services import partner_shop, shop_wa
+from services import partner_shop, shop_wa, shop_wa_store
 from services.dam_wa_bot import _kz_phone, _phone_from, is_yes, special_text
 
 logger = logging.getLogger(__name__)
@@ -31,12 +33,12 @@ logger = logging.getLogger(__name__)
 HISTORY_EXCHANGES = 12
 HISTORY_TTL = 48 * 3600
 MUTE_AFTER_STAFF = 6 * 3600
-AUTO_WINDOW = 15           # seconds: the Business app's greeting arrives this fast, a person does not
 LOOP_LIMIT = 6             # bot replies per chat per minute
 MAX_PER_HOUR = 40          # bot replies per chat per hour
 MAX_TOOL_ROUNDS = 5
 MAX_PHOTOS = 6
 CONFIRM_MINUTES = 30
+FALLBACK_PHOTOS = 4          # photos sent with the price list when the AI is unavailable
 INTERNAL_APP = "http://app:8000"   # WAHA fetches product photos from the app directly
 NO_RE = re.compile(r"^\s*(нет|не надо|отмена|отменить|жоқ|жок|no)\b", re.I)
 
@@ -55,6 +57,11 @@ class Chat:
     name: str = ""
     phone: str = ""
     updated: float = 0.0
+    warmed: bool = False      # mute state loaded from the database and WhatsApp history
+
+
+def muted(chat: Chat) -> bool:
+    return time.time() < chat.muted_until
 
 
 _chats: dict[tuple[str, str], Chat] = {}
@@ -175,12 +182,16 @@ async def send_photos(client: httpx.AsyncClient, slug: str, chat_id: str, chat: 
         if not url:
             missing.append(p["name"] if p else sku)
             continue
+        if muted(chat):
+            return "Менеджер уже отвечает в этом чате — ничего не отправляй."
+        caption = f"{p['name']} — {money(p['price'])}"
+        chat.sent = (chat.sent + [caption])[-20:]   # its echo from WhatsApp must not look like a person typing
         r = await client.post(f"{shop_wa.gateway(slug)}/api/sendImage", headers={"X-Api-Key": shop_wa.api_key()}, timeout=40,
-                              json={"session": shop_wa.SESSION, "chatId": chat_id, "caption": f"{p['name']} — {money(p['price'])}",
+                              json={"session": shop_wa.SESSION, "chatId": chat_id, "caption": caption,
                                     "file": {"url": url, "mimetype": "image/png" if url.lower().endswith(".png") else "image/jpeg",
                                              "filename": f"{sku}.jpg"}})
         if r.status_code < 300:
-            _remember_sent(chat, r)
+            await _remember_sent(slug, chat, r)
             sent.append(p["name"])
         else:
             missing.append(p["name"])
@@ -291,7 +302,7 @@ async def ask_ai(client: httpx.AsyncClient, slug: str, chat_id: str, chat: Chat,
 
 # ── WhatsApp I/O ────────────────────────────────────────────────────────────
 
-def _remember_sent(chat: Chat, response: httpx.Response) -> None:
+async def _remember_sent(slug: str, chat: Chat, response: httpx.Response) -> None:
     try:
         data = response.json()
     except ValueError:
@@ -300,9 +311,13 @@ def _remember_sent(chat: Chat, response: httpx.Response) -> None:
     mid = mid.get("_serialized") if isinstance(mid, dict) else mid
     if mid:
         chat.sent_ids = (chat.sent_ids + [str(mid)])[-40:]
+        await shop_wa_store.mark_sent(slug, str(mid))
 
 
-async def send_text(client: httpx.AsyncClient, slug: str, chat_id: str, text: str, chat: Chat) -> None:
+async def send_text(client: httpx.AsyncClient, slug: str, chat_id: str, text: str, chat: Chat) -> bool:
+    """The last gate: a person from the shop may have written while the bot was thinking — then say nothing."""
+    if muted(chat):
+        return False
     base, headers = shop_wa.gateway(slug), {"X-Api-Key": shop_wa.api_key()}
     chat.sent = (chat.sent + [text.strip()])[-20:]
     chat.replies_at = (chat.replies_at + [time.time()])[-10:]
@@ -313,7 +328,8 @@ async def send_text(client: httpx.AsyncClient, slug: str, chat_id: str, text: st
     r = await client.post(f"{base}/api/sendText", headers=headers, timeout=20,
                           json={"session": shop_wa.SESSION, "chatId": chat_id, "text": text[:3500]})
     r.raise_for_status()
-    _remember_sent(chat, r)
+    await _remember_sent(slug, chat, r)
+    return True
 
 
 async def transcribe(client: httpx.AsyncClient, slug: str, media: dict[str, Any]) -> Optional[str]:
@@ -356,9 +372,46 @@ async def handle_event(event: dict[str, Any], client: httpx.AsyncClient, slug: s
         except Exception:
             return Outcome("ignored")   # the storefront is closed: the bot is too
     settings = bot_settings(shop)
-    if not settings.get("enabled"):
+    chat = _chat(slug, chat_id)
+    if not chat.warmed:
+        await warm(client, slug, chat_id, chat)
+    if p.get("fromMe"):
+        return await _from_shop(slug, chat, p)   # noted even while the bot is off: it must know who is talking
+    testers = {_kz_phone(str(t)) for t in settings.get("test_phones") or []}
+    if not settings.get("enabled") and _phone_from(chat_id, p) not in testers - {None, ""}:
         return Outcome("ignored")
-    return await _handle(client, slug, chat_id, _chat(slug, chat_id), p, front, str(settings.get("facts") or ""))
+    return await _handle(client, slug, chat_id, chat, p, front, str(settings.get("facts") or ""))
+
+
+async def warm(client: httpx.AsyncClient, slug: str, chat_id: str, chat: Chat) -> None:
+    """First event of a chat since start: restore its mute and look at the last messages — a person from the
+    shop who wrote there in the last hours keeps the bot out, even if that happened before a restart."""
+    chat.warmed = True
+    chat.muted_until = max(chat.muted_until, await shop_wa_store.muted_until(slug, chat_id))
+    try:
+        r = await client.get(f"{shop_wa.gateway(slug)}/api/{shop_wa.SESSION}/chats/{chat_id}/messages",
+                             params={"limit": 20, "downloadMedia": "false"}, headers={"X-Api-Key": shop_wa.api_key()}, timeout=15)
+        history = r.json() if r.status_code == 200 else []
+    except (httpx.HTTPError, ValueError):
+        history = []
+    mine = [m for m in history if isinstance(m, dict) and m.get("fromMe")
+            and time.time() - float(m.get("timestamp") or 0) < MUTE_AFTER_STAFF]
+    ours = await shop_wa_store.sent_ids(slug, [str(m.get("id")) for m in mine])
+    people = [float(m.get("timestamp") or 0) for m in mine if str(m.get("id")) not in ours]
+    if people:
+        chat.muted_until = max(chat.muted_until, max(people) + MUTE_AFTER_STAFF)
+
+
+async def _from_shop(slug: str, chat: Chat, p: dict[str, Any]) -> Outcome:
+    body = str(p.get("body") or "").strip()
+    if _ours(chat, p, body):
+        return Outcome("ignored")
+    ts = float(p.get("timestamp") or time.time())
+    chat.staff_seen = {"ts": ts}
+    chat.muted_until = max(chat.muted_until, ts + MUTE_AFTER_STAFF)
+    chat.pending = None
+    await shop_wa_store.mute(slug, str((p.get("to") or "")), chat.muted_until)
+    return Outcome("staff_seen")
 
 
 def _ours(chat: Chat, p: dict[str, Any], body: str) -> bool:
@@ -370,18 +423,8 @@ def _ours(chat: Chat, p: dict[str, Any], body: str) -> bool:
 async def _handle(client, slug: str, chat_id: str, chat: Chat, p: dict[str, Any], front: dict[str, Any], facts: str) -> Outcome:
     now = time.time()
     body = str(p.get("body") or "").strip()
-    ts = float(p.get("timestamp") or now)
-    if p.get("fromMe"):
-        if _ours(chat, p, body):
-            return Outcome("ignored")
-        if chat.last_in_ts and abs(ts - chat.last_in_ts) <= AUTO_WINDOW:
-            return Outcome("ignored")   # the Business app's automatic greeting, not a person
-        chat.staff_seen = {"ts": ts}
-        chat.muted_until = ts + MUTE_AFTER_STAFF
-        chat.pending = None
-        return Outcome("staff_seen")
-    chat.last_in_ts = ts
-    if now < chat.muted_until:
+    chat.last_in_ts = float(p.get("timestamp") or now)
+    if muted(chat):
         return Outcome("muted")
     sender = _phone_from(chat_id, p)
     if sender and sender in {_kz_phone(front.get("phone") or ""), _kz_phone(front.get("whatsapp") or "")}:
@@ -446,9 +489,28 @@ async def _handle(client, slug: str, chat_id: str, chat: Chat, p: dict[str, Any]
         reply = await ask_ai(client, slug, chat_id, chat, front, facts, text)
     except Exception as exc:
         logger.warning("[ShopWA] AI failed: %s", exc)
+    if muted(chat):
+        return Outcome("muted_late")   # a manager joined while the bot was thinking
     if not reply:
-        reply = (f"Здравствуйте! Это «{front.get('name') or slug}» 🎆 Все товары и цены: {shop_wa.SITE}/shop/{slug}\n"
-                 "Напишите, что вас интересует, — менеджер ответит здесь.")
+        # Without the AI the customer still gets the price list and photos at once; a manager is called for the rest.
+        reply = price_list(front)
+        await send_text(client, slug, chat_id, reply, chat)
+        if not chat.history:
+            await send_photos(client, slug, chat_id, chat, front, [p["sku"] for p in front["products"]][:FALLBACK_PHOTOS])
+        chat.history = (chat.history + [[{"role": "user", "content": text[:2000]}, {"role": "assistant", "content": reply}]])[-HISTORY_EXCHANGES:]
         await call_staff(client, slug, chat_id, chat, front, "бот не смог ответить: " + text[:300])
-    await send_text(client, slug, chat_id, reply, chat)
+        return Outcome("replied", reply)
+    if not await send_text(client, slug, chat_id, reply, chat):
+        return Outcome("muted_late")
     return Outcome("replied", reply)
+
+
+def price_list(front: dict[str, Any]) -> str:
+    lines = [f"Здравствуйте! Это «{front.get('name') or front['slug']}» 🎆 Наши цены:"]
+    for category in front["categories"]:
+        items = [p for p in front["products"] if p["category"] == category]
+        if items:
+            lines.append(f"\n*{category}*")
+            lines += [f"• {p['name']} — {money(p['price'])}" for p in items[:12]]
+    lines.append(f"\nВсе фото и заказ: {shop_wa.SITE}/shop/{front['slug']}\nНапишите, что выбрали, — менеджер ответит здесь.")
+    return "\n".join(lines)[:3400]

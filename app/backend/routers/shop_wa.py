@@ -92,14 +92,21 @@ async def link_qr(slug: str, token: str):
 async def _process(slug: str, event: dict) -> None:
     p = event.get("payload") or {}
     chat = str((p.get("to") if p.get("fromMe") else p.get("from")) or "")
-    async with _locks.setdefault(f"{slug}:{chat}", asyncio.Lock()):   # one message at a time per chat
-        try:
-            async with httpx.AsyncClient() as client:
-                outcome = await shop_wa_bot.handle_event(event, client, slug)
-            if outcome.action != "ignored":
-                logger.info("[ShopWA] %s: %s", slug, outcome.action)
-        except Exception as exc:
-            logger.warning("[ShopWA] %s event failed: %s", slug, exc)
+    if p.get("fromMe"):
+        await _run(slug, event)   # the shop's own message is noted at once, never queued behind a bot answer
+        return
+    async with _locks.setdefault(f"{slug}:{chat}", asyncio.Lock()):   # one customer message at a time per chat
+        await _run(slug, event)
+
+
+async def _run(slug: str, event: dict) -> None:
+    try:
+        async with httpx.AsyncClient() as client:
+            outcome = await shop_wa_bot.handle_event(event, client, slug)
+        if outcome.action != "ignored":
+            logger.info("[ShopWA] %s: %s", slug, outcome.action)
+    except Exception as exc:
+        logger.warning("[ShopWA] %s event failed: %s", slug, exc)
 
 
 @router.post("/{slug}/waha")
