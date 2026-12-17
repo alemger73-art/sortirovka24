@@ -272,3 +272,22 @@ async def test_our_own_bot_numbers_are_never_answered(bot):
     event["payload"]["from"] = "77004280280@c.us"
     async with transport([], []) as client:
         assert (await B.handle_event(event, client, "raketa")).action == "ignored"
+
+
+
+async def test_a_promised_manager_is_really_called_and_only_once(bot, monkeypatch):
+    calls = []
+    real = B.call_staff
+
+    async def staff(client, slug, chat_id, chat, front, reason):
+        calls.append(reason)
+        chat.staff_called = time.time()
+        return "ok"
+
+    monkeypatch.setattr(B, "call_staff", staff)
+    script = [[{"type": "text", "text": "Менеджер ответит здесь по опту 🙂"}], [{"type": "text", "text": "Менеджер ответит здесь."}]]
+    async with transport([], script) as client:
+        await B.handle_event(msg("а оптом дешевле?", ts=time.time()), client, "raketa")
+    assert calls == ["а оптом дешевле?"]
+    chat = B._chats[("raketa", "77015556677@c.us")]
+    assert "уже позван" in await real(None, "raketa", "77015556677@c.us", chat, FRONT, "ещё раз")   # no second Telegram call

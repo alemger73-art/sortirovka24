@@ -45,6 +45,8 @@ MAX_PER_HOUR = 40          # bot replies per chat per hour
 MAX_TOOL_ROUNDS = 5
 MAX_PHOTOS = 6
 CONFIRM_MINUTES = 30
+STAFF_CALL_EVERY = 30 * 60  # one Telegram call per chat per half hour is enough
+PROMISED_MANAGER = re.compile(r"менеджер\w*\s+(?:уже\s+)?(?:вызван|позван|подключ|ответит|свяж|напиш|перезвон)|передал\w*\s+(?:ваш\s+)?(?:вопрос|заказ|заявку)", re.I)
 FALLBACK_PHOTOS = 4          # photos sent with the price list when the AI is unavailable
 INTERNAL_APP = "http://app:8000"   # WAHA fetches product photos from the app directly
 NO_RE = re.compile(r"^\s*(нет|не надо|отмена|отменить|жоқ|жок|no)\b", re.I)
@@ -65,6 +67,7 @@ class Chat:
     phone: str = ""
     updated: float = 0.0
     warmed: bool = False      # mute state loaded from the database and WhatsApp history
+    staff_called: float = 0.0  # last time the manager was called to this chat
 
 
 def muted(chat: Chat) -> bool:
@@ -247,6 +250,8 @@ def prepare_order(front: dict[str, Any], chat: Chat, args: dict[str, Any]) -> st
 
 
 async def call_staff(client: httpx.AsyncClient, slug: str, chat_id: str, chat: Chat, front: dict[str, Any], reason: str) -> str:
+    if time.time() - chat.staff_called < STAFF_CALL_EVERY:
+        return "Менеджер уже позван в этот чат, он ответит здесь. Повторно звать не нужно."
     from services.news_agent import bot_token, tg
     from core.database import db_manager
     async with db_manager.async_session_maker() as db:
@@ -257,6 +262,7 @@ async def call_staff(client: httpx.AsyncClient, slug: str, chat_id: str, chat: C
     text = (f"💬 <b>{html.escape(front.get('name') or slug)}: нужен ответ в WhatsApp</b>\n"
             f"Клиент: {html.escape(chat.name or 'без имени')}, +{html.escape(phone)}\n"
             f"Вопрос: {html.escape(reason[:500])}\n\nОтветьте ему в WhatsApp — бот в этом чате замолчит на 6 часов.")
+    chat.staff_called = time.time()
     for target in targets:
         try:
             await tg(client, "sendMessage", {"chat_id": target, "text": text, "parse_mode": "HTML", "disable_web_page_preview": True,
@@ -284,7 +290,7 @@ async def ask_ai(client: httpx.AsyncClient, slug: str, chat_id: str, chat: Chat,
         return None
     history = [m for exchange in chat.history[-HISTORY_EXCHANGES:] for m in exchange]
     exchange: list[dict[str, Any]] = [{"role": "user", "content": text[:2000]}]
-    reply = None
+    reply, called = None, False
     for _ in range(MAX_TOOL_ROUNDS):
         r = await client.post("https://api.anthropic.com/v1/messages", timeout=90,
                               headers={"x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json"},
@@ -301,9 +307,13 @@ async def ask_ai(client: httpx.AsyncClient, slug: str, chat_id: str, chat: Chat,
             break
         results = []
         for use in uses:
+            called = called or use["name"] == "call_staff"
             out = await run_tool(client, slug, chat_id, chat, front, use["name"], use.get("input") or {})
             results.append({"type": "tool_result", "tool_use_id": use["id"], "content": out[:8000]})
         exchange.append({"role": "user", "content": results})
+    if reply and not called and PROMISED_MANAGER.search(reply):
+        # the AI promised a manager without calling one: make the promise true
+        await call_staff(client, slug, chat_id, chat, front, text[:300])
     # memory keeps only the plain conversation: tool calls never break the next request
     chat.history = (chat.history + [[{"role": "user", "content": text[:2000]},
                                      {"role": "assistant", "content": reply or "…"}]])[-HISTORY_EXCHANGES:]
