@@ -150,6 +150,7 @@ def system_prompt(front: dict[str, Any], facts: str, name: str, chat_phone: str 
 Пиши коротко и по-человечески, как продавец в мессенджере: 1–5 строк, без канцелярита, можно 1–2 эмодзи.
 Это WhatsApp: жирный — *одна звёздочка*, без **двойных**, без заголовков и таблиц.
 Отвечай на языке клиента: начал по-казахски — продолжай по-казахски всю переписку (названия товаров можно оставить как в каталоге), по-русски — по-русски. Только кириллица, без латинских букв в словах.
+Своих слов о фото не отменяй: если в истории написано, что фото было и ты его описал, — ты его видел.
 Если клиент прислал фото — посмотри, что на нём (салют, петарда, упаковка, название), и найди это или самое похожее в каталоге; не пиши, что не можешь открыть фото.
 
 ЧТО ТЫ ЗНАЕШЬ (только это — ничего не придумывай):
@@ -338,7 +339,8 @@ async def ask_ai(client: httpx.AsyncClient, slug: str, chat_id: str, chat: Chat,
         # the AI promised a manager without calling one: make the promise true
         await call_staff(client, slug, chat_id, chat, front, text[:300])
     # memory keeps only the plain conversation: tool calls never break the next request
-    chat.history = (chat.history + [[{"role": "user", "content": text[:2000]},
+    said = text[:2000] + (" [фото было в этом сообщении, ты его видел — твой ответ ниже про него]" if image else "")
+    chat.history = (chat.history + [[{"role": "user", "content": said},
                                      {"role": "assistant", "content": reply or "…"}]])[-HISTORY_EXCHANGES:]
     return reply or None
 
@@ -411,11 +413,21 @@ class Outcome:
     reply: str = ""
 
 
+def chat_of(p: dict[str, Any]) -> str:
+    """The customer's chat of a message. The shop's own messages name it in «to», or — with WhatsApp's
+    hidden numbers (…@lid) — leave «to» empty and name the chat in «from»."""
+    if p.get("fromMe"):
+        to = str(p.get("to") or "")
+        if to and not any(n.lstrip("+") in to for n in shop_wa.BOT_NUMBERS):
+            return to
+    return str(p.get("from") or "")
+
+
 async def handle_event(event: dict[str, Any], client: httpx.AsyncClient, slug: str) -> Outcome:
     if event.get("event") not in ("message", "message.any"):
         return Outcome("ignored")
     p = event.get("payload") or {}
-    chat_id = str((p.get("to") if p.get("fromMe") else p.get("from")) or "")
+    chat_id = chat_of(p)
     if not re.search(r"@(c\.us|s\.whatsapp\.net|lid)$", chat_id) or chat_id.startswith("status@"):
         return Outcome("ignored")   # groups, channels, statuses
     if _duplicate(str(p.get("id") or "")):
@@ -435,7 +447,7 @@ async def handle_event(event: dict[str, Any], client: httpx.AsyncClient, slug: s
     if not chat.warmed:
         await warm(client, slug, chat_id, chat, greeting, tester=sender in testers)
     if p.get("fromMe"):
-        return await _from_shop(slug, chat, p, greeting)   # noted even while the bot is off: it must know who is talking
+        return await _from_shop(slug, chat_id, chat, p, greeting)   # noted even while the bot is off: it must know who is talking
     if sender in testers and TEST_WORD.match(str(p.get("body") or "")):
         chat.muted_until = 0.0   # a tester starting a check: the bot speaks even if a manager wrote here before
         chat.pending = None
@@ -486,7 +498,7 @@ async def warm(client: httpx.AsyncClient, slug: str, chat_id: str, chat: Chat, g
         chat.muted_until = max(chat.muted_until, max(people) + hold)
 
 
-async def _from_shop(slug: str, chat: Chat, p: dict[str, Any], greeting: str = "") -> Outcome:
+async def _from_shop(slug: str, chat_id: str, chat: Chat, p: dict[str, Any], greeting: str = "") -> Outcome:
     body = str(p.get("body") or "").strip()
     if _ours(chat, p, body) or _automatic(body, greeting):
         return Outcome("ignored")
@@ -494,7 +506,7 @@ async def _from_shop(slug: str, chat: Chat, p: dict[str, Any], greeting: str = "
     chat.staff_seen = {"ts": ts}
     chat.muted_until = max(chat.muted_until, ts + MUTE_AFTER_STAFF)
     chat.pending = None
-    await shop_wa_store.mute(slug, str((p.get("to") or "")), chat.muted_until)
+    await shop_wa_store.mute(slug, chat_id, chat.muted_until)
     return Outcome("staff_seen")
 
 
@@ -646,7 +658,7 @@ async def run_followups_forever(every: float = 300) -> None:
                 if sent:
                     logger.info("[ShopWA] followups sent: %s", sent)
             except Exception as exc:
-                logger.warning("[ShopWA] followups failed: %s", exc)
+                logger.warning("[ShopWA] followups failed: %r", exc)
             await asyncio.sleep(every)
 
 

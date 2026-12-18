@@ -172,6 +172,23 @@ async def test_a_manager_who_wrote_before_a_restart_still_keeps_the_bot_out(bot)
     assert sent_texts(log) == []
 
 
+async def test_a_manager_on_a_hidden_number_chat_silences_the_bot(bot):
+    """WhatsApp now hides numbers (…@lid): the shop's own message names the chat in «from» and leaves «to» empty."""
+    lid = "117062200082578@lid"
+    customer = {"event": "message.any", "payload": {"id": "c1", "from": lid, "fromMe": False, "body": "а доставка есть?",
+                                                    "timestamp": time.time(), "_data": {"pushName": "Дима"}}}
+    manager = {"event": "message.any", "payload": {"id": "a1", "from": lid, "to": None, "fromMe": True, "source": "app",
+                                                   "body": "Да, привезём к 14:00", "timestamp": time.time()}}
+    later = dict(customer, payload=dict(customer["payload"], id="c2", body="а во сколько?"))
+    log = []
+    async with transport(log, [[{"type": "text", "text": "Есть доставка 🚚"}]]) as client:
+        assert (await B.handle_event(customer, client, "raketa")).action == "replied"
+        assert (await B.handle_event(manager, client, "raketa")).action == "staff_seen"
+        assert (await B.handle_event(later, client, "raketa")).action == "muted"
+    assert B.chat_of(manager["payload"]) == lid
+    assert B.chat_of({"fromMe": True, "from": "77475206180@c.us", "to": "77015556677@c.us"}) == "77015556677@c.us"
+
+
 async def test_the_bots_own_echo_does_not_silence_it(bot):
     log = []
     script = [[{"type": "tool_use", "id": "t1", "name": "send_photos", "input": {"skus": ["s1"]}}],
