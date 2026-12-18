@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import os
 from typing import Optional
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -105,6 +106,11 @@ def build_reply_text(intent: BotIntent, catalog: CatalogSnapshot) -> str:
     return help_text(brand=brand)
 
 
+def cloud_support_on(cfg: WhatsAppBotConfig) -> bool:
+    """With the menu bot off, the number still answers people (mailing replies) through the support brain."""
+    return bool(cfg.access_token and cfg.phone_number_id) and os.getenv("CLOUD_SUPPORT", "on") != "off"
+
+
 async def handle_inbound_message(
     db: AsyncSession,
     inbound: InboundWhatsAppMessage,
@@ -114,9 +120,16 @@ async def handle_inbound_message(
 ) -> None:
     """Process one inbound WhatsApp message. Never creates food orders."""
     cfg = config or get_whatsapp_config()
-    if not cfg.enabled:
-        return
     if inbound.event_kind != "message" or not inbound.wa_id:
+        return
+    if not cfg.enabled:
+        # The menu bot is off: replies to our mailings still get an answer from the «Сортировка 24» support brain.
+        if cloud_support_on(cfg):
+            store = get_session_store(ttl_seconds=cfg.session_ttl_seconds)
+            if inbound.message_id and not store.mark_seen(inbound.wa_id, inbound.message_id):
+                return
+            from services import cloud_support
+            await cloud_support.handle(db, inbound, cloud_client or WhatsAppCloudClient(cfg))
         return
 
     store = get_session_store(ttl_seconds=cfg.session_ttl_seconds)

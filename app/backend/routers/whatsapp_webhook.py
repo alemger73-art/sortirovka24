@@ -87,7 +87,8 @@ async def whatsapp_webhook_ingress(
         logger.warning("whatsapp_webhook signature rejected reason=%s", sig.reason)
         raise HTTPException(status_code=status, detail="Unauthorized" if status == 401 else "Forbidden")
 
-    if not config.enabled:
+    from services.whatsapp_ai_bot.handler import cloud_support_on
+    if not config.enabled and not cloud_support_on(config):
         logger.info("whatsapp_webhook received while bot disabled; acking")
         return Response(content='{"ok":true,"enabled":false}', media_type="application/json", status_code=200)
 
@@ -99,7 +100,7 @@ async def whatsapp_webhook_ingress(
         return Response(content='{"ok":true}', media_type="application/json", status_code=200)
 
     event = parse_webhook_payload(payload)
-    log_parsed_event(event, enabled=True)
+    log_parsed_event(event, enabled=config.enabled)
 
     # Fast ACK to Meta; catalog reply happens asynchronously.
     asyncio.create_task(_process_inbound_background(payload))
