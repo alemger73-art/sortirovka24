@@ -88,8 +88,8 @@ function Steps({ view, say, kz }: { view: ContestView; say: Say; kz: boolean }) 
 }
 
 /* ------------------------------ entry card ------------------------------ */
-function EntryCard({ entry, say, canVote, votedHere, busy, focused, onVote }: {
-  entry: PublicEntry; say: Say; canVote: boolean; votedHere: boolean; busy: boolean; focused: boolean; onVote: () => void;
+function EntryCard({ entry, say, canVote, votedHere, busy, focused, onVote, voteFrom }: {
+  entry: PublicEntry; say: Say; canVote: boolean; votedHere: boolean; busy: boolean; focused: boolean; onVote: () => void; voteFrom?: string;
 }) {
   return (
     <article id={`kn-e-${entry.id}`} className={`kn-card${entry.place ? ` is-place-${entry.place}` : ''}${focused ? ' is-focused' : ''}`}>
@@ -104,6 +104,7 @@ function EntryCard({ entry, say, canVote, votedHere, busy, focused, onVote }: {
         {entry.about && <p className="kn-about">{entry.about}</p>}
         <div className="kn-card-foot">
           {entry.votes !== null && <span className="kn-votes">{say(`Голосов: ${entry.votes}`, `Дауыс: ${entry.votes}`)}</span>}
+          {voteFrom && <span className="kn-soon">{say(`Голосование с ${voteFrom}`, `Дауыс беру ${voteFrom} бастап`)}</span>}
           {entry.mine && <span className="kn-mine">{say('Ваша заявка', 'Сіздің өтінім')}</span>}
           <button type="button" className="kn-icon" onClick={() => void shareEntry(entry, say)} aria-label={say('Поделиться', 'Бөлісу')}><Share2 size={18} /></button>
           {(canVote || votedHere) && !entry.mine && (
@@ -247,7 +248,7 @@ export default function ContestPage() {
   });
   const [view, setView] = useState<ContestView | null>(null);
   const [error, setError] = useState('');
-  const [tab, setTab] = useState<Nomination>('yard');
+  const [tab, setTab] = useState<Nomination | 'all'>('all');
   const [busy, setBusy] = useState(false);
   const [params] = useSearchParams();
   const focusId = Number(params.get('e')) || 0;
@@ -264,7 +265,7 @@ export default function ContestPage() {
     return () => window.clearTimeout(timer);
   }, [focusEntry]);
 
-  const shown = useMemo(() => (view?.entries || []).filter((e) => e.nomination === tab), [view, tab]);
+  const shown = useMemo(() => (view?.entries || []).filter((e) => tab === 'all' || e.nomination === tab), [view, tab]);
 
   async function vote(entry: PublicEntry) {
     if (!getAccountToken()) { askLogin(say, 'vote'); return; }
@@ -304,7 +305,10 @@ export default function ContestPage() {
             ) : (
               <>
                 <Steps view={view} say={say} kz={kz} />
-                {view.phase === 'apply' && <a href="#apply" className="kn-primary">{say('Участвовать', 'Қатысу')}</a>}
+                {view.phase === 'apply' && <div className="kn-actions">
+                  <a href="#apply" className="kn-primary">{say('Участвовать', 'Қатысу')}</a>
+                  {view.entries.length > 0 && <a href="#entries" className="kn-secondary">{say(`Смотреть участников (${view.entries.length})`, `Қатысушылар (${view.entries.length})`)}</a>}
+                </div>}
                 {view.phase === 'vote' && <a href="#entries" className="kn-primary">{say('Голосовать', 'Дауыс беру')}</a>}
               </>
             )}
@@ -312,6 +316,40 @@ export default function ContestPage() {
         </section>
 
         <div className="kn-in kn-body">
+          {view.phase !== 'off' && view.phase !== 'soon' && (
+            <section id="entries" className="kn-entries">
+              <h2>{say(`Участники конкурса — ${view.entries.length}`, `Байқау қатысушылары — ${view.entries.length}`)}</h2>
+              {view.phase === 'apply' && (
+                <p className="kn-note">{say(`Голосование откроется ${dayLabel(view.settings.vote_from, kz)}. Сейчас можно посмотреть участников и подать свою заявку — до ${dayLabel(view.settings.apply_to, kz)}.`,
+                  `Дауыс беру ${dayLabel(view.settings.vote_from, kz)} ашылады. Қазір қатысушыларды көріп, өз өтініміңізді ${dayLabel(view.settings.apply_to, kz)} дейін беруге болады.`)}</p>
+              )}
+              <div className="kn-tabs" role="tablist">
+                <button type="button" role="tab" aria-selected={tab === 'all'} onClick={() => setTab('all')}>{say('Все', 'Барлығы')} {view.entries.length}</button>
+                {NOMINATION_KEYS.map((n) => {
+                  const count = view.entries.filter((e) => e.nomination === n).length;
+                  return <button key={n} type="button" role="tab" aria-selected={tab === n} onClick={() => setTab(n)}>{kz ? NOMINATIONS[n].tabKz : NOMINATIONS[n].tabRu}{count ? ` ${count}` : ''}</button>;
+                })}
+              </div>
+              {view.phase === 'vote' && tab !== 'all' && (
+                <p className="kn-note">{view.mine.votes[tab]
+                  ? say('Сегодня вы уже голосовали здесь — приходите завтра, это ещё один билетик в розыгрыше!', 'Бүгін осында дауыс бердіңіз — ертең келіңіз, бұл ұтыста тағы бір билет!')
+                  : say('Голосовать можно раз в день в каждой номинации. Каждый день голосования — билетик в розыгрыше подарков.', 'Әр номинацияда күніне бір рет дауыс беруге болады. Дауыс берген әр күн — ұтыста бір билет.')}</p>
+              )}
+              {shown.length ? (
+                <div className="kn-grid">
+                  {shown.map((e) => (
+                    <EntryCard key={e.id} entry={e} say={say} busy={busy} focused={e.id === focusId} canVote={view.phase === 'vote' && !view.mine.votes[e.nomination]}
+                      votedHere={view.mine.votes[e.nomination] === e.id} onVote={() => void vote(e)}
+                      voteFrom={view.phase === 'apply' ? dayLabel(view.settings.vote_from, kz) : undefined} />
+                  ))}
+                </div>
+              ) : (
+                <p className="kn-empty">{view.phase === 'apply'
+                  ? say('Заявки появятся здесь после проверки. Станьте первым!', 'Өтінімдер тексерілген соң осында шығады. Бірінші болыңыз!')
+                  : say('В этой номинации пока нет участников.', 'Бұл номинацияда әзірге қатысушы жоқ.')}</p>
+              )}
+            </section>
+          )}
           <section className="kn-prizes">
             <img src="/seasonal/gift.webp" alt="" width={300} height={213} />
             <div>
@@ -357,32 +395,6 @@ export default function ContestPage() {
 
           {view.phase === 'apply' && <ApplyForm say={say} kz={kz} own={view.mine.entries} onDone={() => void load()} />}
 
-          {view.phase !== 'off' && view.phase !== 'soon' && (
-            <section id="entries" className="kn-entries">
-              <div className="kn-tabs" role="tablist">
-                {NOMINATION_KEYS.map((n) => (
-                  <button key={n} type="button" role="tab" aria-selected={tab === n} onClick={() => setTab(n)}>{kz ? NOMINATIONS[n].tabKz : NOMINATIONS[n].tabRu}</button>
-                ))}
-              </div>
-              {view.phase === 'vote' && (
-                <p className="kn-note">{view.mine.votes[tab]
-                  ? say('Сегодня вы уже голосовали здесь — приходите завтра, это ещё один билетик в розыгрыше!', 'Бүгін осында дауыс бердіңіз — ертең келіңіз, бұл ұтыста тағы бір билет!')
-                  : say('Голосовать можно раз в день в каждой номинации. Каждый день голосования — билетик в розыгрыше подарков.', 'Әр номинацияда күніне бір рет дауыс беруге болады. Дауыс берген әр күн — ұтыста бір билет.')}</p>
-              )}
-              {shown.length ? (
-                <div className="kn-grid">
-                  {shown.map((e) => (
-                    <EntryCard key={e.id} entry={e} say={say} busy={busy} focused={e.id === focusId} canVote={view.phase === 'vote' && !view.mine.votes[tab]}
-                      votedHere={view.mine.votes[tab] === e.id} onVote={() => void vote(e)} />
-                  ))}
-                </div>
-              ) : (
-                <p className="kn-empty">{view.phase === 'apply'
-                  ? say('Заявки появятся здесь после проверки. Станьте первым!', 'Өтінімдер тексерілген соң осында шығады. Бірінші болыңыз!')
-                  : say('В этой номинации пока нет участников.', 'Бұл номинацияда әзірге қатысушы жоқ.')}</p>
-              )}
-            </section>
-          )}
 
           <section className="kn-rules">
             <h2>{say('Правила', 'Ережелер')}</h2>

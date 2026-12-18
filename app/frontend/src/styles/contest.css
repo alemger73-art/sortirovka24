@@ -127,3 +127,12 @@
   .kn-step { padding: 8px; }
 }
 @media (prefers-reduced-motion: reduce) { .kn-spin { animation: none; } }
+
+/* hero buttons and the «voting from …» mark on cards before voting starts */
+.kn-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.kn-secondary {
+  display: inline-flex; align-items: center; justify-content: center; min-height: 46px; padding: 0 20px; border-radius: 14px;
+  border: 2px solid rgba(255, 255, 255, .55); color: #fff; font-weight: 700; font-size: 15px; text-decoration: none;
+}
+.kn-soon { font-size: 13px; font-weight: 700; color: #8e1a30; background: rgba(196, 33, 58, .1); padding: 4px 10px; border-radius: 999px; }
+.kn-entries h2 { font-size: 20px; font-weight: 800; }

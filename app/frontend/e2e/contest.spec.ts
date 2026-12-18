@@ -8,7 +8,7 @@ const SETTINGS = {
 };
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==', 'base64');
 
-async function contest(page: Page, phase: 'apply' | 'vote', signedIn: boolean) {
+async function contest(page: Page, phase: 'apply' | 'vote', signedIn: boolean, published = false) {
   const sent: { submit?: Record<string, unknown>; votes: number[] } = { votes: [] };
   const own: Record<string, unknown>[] = [];
   await page.addInitScript(([token]) => {
@@ -27,7 +27,7 @@ async function contest(page: Page, phase: 'apply' | 'vote', signedIn: boolean) {
     }
     if (path.endsWith('/contest/vote')) { sent.votes.push(req.postDataJSON().entry_id); return route.fulfill({ json: { ok: true } }); }
     if (path.endsWith('/contest')) {
-      const entries = phase === 'vote'
+      const entries = phase === 'vote' || published
         ? [{ id: 3, nomination: 'yard', title: 'Двор на Жекибаева', street: 'Жекибаева 129', about: '', photos: ['a1b2c3d4e5f60718'], place: null, votes: null, mine: false }]
         : [];
       return route.fulfill({ json: { phase, settings: SETTINGS, entries, signed_in: signedIn, mine: { entries: own, votes: sent.votes.length ? { yard: 3 } : {}, tickets: sent.votes.length ? 1 : 0 }, draw: [] } });
@@ -74,4 +74,17 @@ test('during voting a signed-in resident votes for an entry', async ({ page }) =
   await expect(page.getByText('Двор на Жекибаева')).toBeVisible();
   await page.getByRole('button', { name: /Голосовать|Проголосовать/ }).first().click();
   await expect.poll(() => sent.votes).toEqual([3]);
+});
+
+test('while applications are open, published entries are already on the page with the voting date', async ({ page }) => {
+  await contest(page, 'apply', false, true);
+  await page.goto('/konkurs');
+  await page.getByRole('link', { name: 'Смотреть участников (1)' }).click();
+  await expect(page.getByRole('heading', { name: 'Участники конкурса — 1' })).toBeVisible();
+  await expect(page.getByText('Голосование откроется 21 декабря')).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'Все 1' })).toHaveAttribute('aria-selected', 'true');
+  const card = page.locator('.kn-card', { hasText: 'Двор на Жекибаева' });
+  await expect(card).toBeVisible();
+  await expect(card.getByText('Голосование с 21 декабря')).toBeVisible();
+  await expect(card.getByRole('button', { name: 'Голосовать' })).toHaveCount(0);   // not before the voting days
 });
