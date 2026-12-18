@@ -68,7 +68,10 @@ export function lazyRetry<T extends ComponentType<any>>(factory: () => Promise<{
     if (reloading || reloadForNewRelease()) return whileReloading<{ default: T }>();
     throw new Error('Importing a module script failed: the page part came back empty');
   }, (err) => {
-    if (isChunkError(err) && (reloading || reloadForNewRelease())) return whileReloading<{ default: T }>();
+    // The page is already reloading for a new release: a named-export import that came back empty
+    // («undefined is not an object (evaluating 'e.NeighborsPage')») is the same event, not a bug to show.
+    if (reloading) return whileReloading<{ default: T }>();
+    if (isChunkError(err) && reloadForNewRelease()) return whileReloading<{ default: T }>();
     throw err;
   }));
 }

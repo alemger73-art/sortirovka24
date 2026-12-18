@@ -45,6 +45,7 @@ def inbound(text, kind="text", mid=None):
 def cloud_on(monkeypatch):
     monkeypatch.delenv("WHATSAPP_BOT_ENABLED", raising=False)
     monkeypatch.setenv("WHATSAPP_ACCESS_TOKEN", "t"); monkeypatch.setenv("WHATSAPP_PHONE_NUMBER_ID", "1")
+    monkeypatch.setenv("CLOUD_SUPPORT", "on")
     support_bot._chats.clear()
     cloud = MagicMock(); cloud.send_text = AsyncMock(return_value=True)
     return cloud
@@ -75,10 +76,15 @@ async def test_mailing_reply_stop_and_media(cloud_on, monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_mailing_replies_can_be_switched_off(cloud_on, monkeypatch):
-    monkeypatch.setenv("CLOUD_SUPPORT", "off")
-    await handle_inbound_message(MagicMock(), inbound("привет"), config=get_whatsapp_config(), cloud_client=cloud_on)
+async def test_by_default_the_dam_alem_number_stays_silent_but_saves_stop(cloud_on, monkeypatch):
+    monkeypatch.delenv("CLOUD_SUPPORT")
+    saved = AsyncMock()
+    monkeypatch.setattr(cloud_support.pos_bonus, "set_opt_out", saved)
+    db = MagicMock(); db.commit = AsyncMock()
+    await handle_inbound_message(db, inbound("привет"), config=get_whatsapp_config(), cloud_client=cloud_on)
+    await handle_inbound_message(db, inbound("стоп"), config=get_whatsapp_config(), cloud_client=cloud_on)
     cloud_on.send_text.assert_not_awaited()
+    saved.assert_awaited_once_with(db, "+77015550011", True)
 
 
 @pytest.mark.asyncio
@@ -87,6 +93,13 @@ async def test_webhook_passes_mailing_replies_on_while_the_menu_bot_is_off(monke
     from services.whatsapp_ai_bot.handler import cloud_support_on
     monkeypatch.delenv("WHATSAPP_BOT_ENABLED", raising=False)
     monkeypatch.setenv("WHATSAPP_ACCESS_TOKEN", "t"); monkeypatch.setenv("WHATSAPP_PHONE_NUMBER_ID", "1")
-    assert cloud_support_on(get_whatsapp_config())
-    monkeypatch.setenv("CLOUD_SUPPORT", "off")
     assert not cloud_support_on(get_whatsapp_config())
+    monkeypatch.setenv("CLOUD_SUPPORT", "on")
+    assert cloud_support_on(get_whatsapp_config())
+
+
+@pytest.mark.asyncio
+async def test_our_own_numbers_never_get_an_answer(cloud_on):
+    msg = SimpleNamespace(event_kind="message", message_id="wamid.own", wa_id="77004280280", message_type="text", text="Вход")
+    await handle_inbound_message(MagicMock(), msg, config=get_whatsapp_config(), cloud_client=cloud_on)
+    cloud_on.send_text.assert_not_awaited()

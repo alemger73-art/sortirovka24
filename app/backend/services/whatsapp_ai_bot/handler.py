@@ -107,8 +107,9 @@ def build_reply_text(intent: BotIntent, catalog: CatalogSnapshot) -> str:
 
 
 def cloud_support_on(cfg: WhatsAppBotConfig) -> bool:
-    """With the menu bot off, the number still answers people (mailing replies) through the support brain."""
-    return bool(cfg.access_token and cfg.phone_number_id) and os.getenv("CLOUD_SUPPORT", "on") != "off"
+    """With the menu bot off, the number can answer people (mailing replies) through the support brain.
+    Off by default: the owner wants the AI only on the «Сортировка 24» number; «Стоп» is still recorded silently."""
+    return bool(cfg.access_token and cfg.phone_number_id) and os.getenv("CLOUD_SUPPORT", "off") == "on"
 
 
 async def handle_inbound_message(
@@ -124,12 +125,14 @@ async def handle_inbound_message(
         return
     if not cfg.enabled:
         # The menu bot is off: replies to our mailings still get an answer from the «Сортировка 24» support brain.
+        store = get_session_store(ttl_seconds=cfg.session_ttl_seconds)
+        if inbound.message_id and not store.mark_seen(inbound.wa_id, inbound.message_id):
+            return
+        from services import cloud_support
         if cloud_support_on(cfg):
-            store = get_session_store(ttl_seconds=cfg.session_ttl_seconds)
-            if inbound.message_id and not store.mark_seen(inbound.wa_id, inbound.message_id):
-                return
-            from services import cloud_support
             await cloud_support.handle(db, inbound, cloud_client or WhatsAppCloudClient(cfg))
+        else:
+            await cloud_support.record_stop(db, inbound)
         return
 
     store = get_session_store(ttl_seconds=cfg.session_ttl_seconds)

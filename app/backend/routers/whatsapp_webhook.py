@@ -87,8 +87,7 @@ async def whatsapp_webhook_ingress(
         logger.warning("whatsapp_webhook signature rejected reason=%s", sig.reason)
         raise HTTPException(status_code=status, detail="Unauthorized" if status == 401 else "Forbidden")
 
-    from services.whatsapp_ai_bot.handler import cloud_support_on
-    if not config.enabled and not cloud_support_on(config):
+    if not config.enabled and not (config.access_token and config.phone_number_id):
         logger.info("whatsapp_webhook received while bot disabled; acking")
         return Response(content='{"ok":true,"enabled":false}', media_type="application/json", status_code=200)
 

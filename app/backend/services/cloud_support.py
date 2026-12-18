@@ -21,6 +21,12 @@ NOT_TEXT = ("Здравствуйте! 🙌 Пока на этом номере 
             "или в WhatsApp «Сортировки 24»: +7 700 428 02 80.")
 
 
+def is_own_number(wa_id: str) -> bool:
+    from services.shop_wa import BOT_NUMBERS
+    own = {n.lstrip("+") for n in support_bot.OWN_NUMBERS | set(BOT_NUMBERS)} | {"77004280280"}
+    return str(wa_id or "").lstrip("+") in own
+
+
 def _chat(wa_id: str) -> support_bot.Chat:
     return support_bot._chat(f"cloud:{wa_id}")
 
@@ -38,9 +44,21 @@ async def notify_owner(client: httpx.AsyncClient, wa_id: str, chat: support_bot.
         logger.warning("[CloudSupport] owner notify failed: %r", exc)
 
 
+async def record_stop(db, inbound) -> bool:
+    """Silent mode: a «Стоп»/«Старт» to the mailing is saved without any reply."""
+    stop = pos_bonus.stop_word(inbound.text or "") if (inbound.message_type or "text") == "text" else None
+    if stop is None or not inbound.wa_id or is_own_number(inbound.wa_id):
+        return False
+    await pos_bonus.set_opt_out(db, "+" + inbound.wa_id, stop)
+    await db.commit()
+    return True
+
+
 async def handle(db, inbound, cloud: WhatsAppCloudClient, *, http: httpx.AsyncClient | None = None) -> str:
     """Answer one inbound message; returns what happened (for tests and logs)."""
     wa_id = inbound.wa_id
+    if is_own_number(wa_id):
+        return "ignored"   # another number of ours (the «Сортировка 24» bot): never answer, or two bots talk forever
     if (inbound.message_type or "text") != "text":
         await cloud.send_text(to_wa_id=wa_id, body=NOT_TEXT)
         return "not_text"
