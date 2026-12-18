@@ -11,6 +11,7 @@ import { accountApi, setAccountToken, type OtpChannel } from '@/lib/accountApi';
 import { safeInternalPath } from '@/lib/pwa';
 import { humanizeApiError } from '@/lib/apiErrors';
 import { cacheAccountProfile } from '@/lib/localAuth';
+import { markSignedIn } from '@/components/AfterSignInOffer';
 import { linkPushTokenToAccount, syncWebPushSubscriptionToAccount } from '@/lib/pushNotifications';
 
 type Step = 'phone' | 'code' | 'whatsapp';
@@ -114,6 +115,7 @@ export default function QuickAccountAuth({ onPasswordLogin }: { onPasswordLogin:
   async function signedIn(r: { token: string; role: string }) {
     setAccountToken(r.token); clearLoginDraft();
     track('login_success', { channel: sentVia || 'sms' });
+    markSignedIn();
     void linkPushTokenToAccount(); void syncWebPushSubscriptionToAccount();
     try { const me = await accountApi.me(); cacheAccountProfile({ id: me.id, name: me.name, phone: me.phone, email: me.email, avatar: me.avatar }); } catch { /* Cabinet can retry its profile fetch. */ }
     const target = new URLSearchParams(location.search).get('redirect');

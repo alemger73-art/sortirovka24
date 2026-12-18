@@ -31,24 +31,7 @@ export default function InstallAppBanner({ manual = false }: { manual?: boolean 
     return () => { window.removeEventListener('s24:install-ready', refresh); window.removeEventListener('appinstalled', installedNow); mode.removeEventListener('change', refresh); };
   }, []);
   useEffect(() => { if (visible) pwaEvent('pwa_install_cta_shown'); }, [visible]);
-  async function install() {
-    if (busy) return;
-    pwaEvent('pwa_install_cta_clicked');
-    const prompt = takeInstallPrompt();
-    if (!prompt) {
-      // Any Android window without the system offer (other browsers, in-app windows, the «✕» window opened from
-      // WhatsApp/Telegram) → full Chrome, where a sheet with one big button waits.
-      if (environment.platform === 'android' && !(environment.browser === 'chrome' && takeChromeTried())) { pwaEvent('pwa_open_in_chrome'); window.location.href = chromeIntentUrl(); return; }
-      pwaEvent('pwa_install_help_shown'); setHelp(true); return;
-    }
-    setBusy(true);
-    try {
-      pwaEvent('pwa_install_prompt_shown'); await prompt.prompt();
-      const result = await prompt.userChoice;
-      pwaEvent(result.outcome === 'accepted' ? 'pwa_install_accepted' : 'pwa_install_dismissed');
-    } catch { setHelp(true); }
-    finally { setBusy(false); }
-  }
+  const install = () => startInstall({ busy, setBusy, setHelp });
   if (isPwaStandalone() || !visible) return null;
   return <>
     <div data-install-banner data-ready={ready} className={manual ? '' : 'fixed inset-x-0 z-[45] p-3 bottom-[calc(3.75rem+env(safe-area-inset-bottom,0px))] md:bottom-3'}>
@@ -63,6 +46,28 @@ export default function InstallAppBanner({ manual = false }: { manual?: boolean 
     </div>
     <InstallHelp open={help} onOpenChange={setHelp} />
   </>;
+}
+
+/** The one install path for every button: the system window where the browser offers it, Chrome on other Android
+ *  windows, steps otherwise. */
+export async function startInstall({ busy, setBusy, setHelp }: { busy: boolean; setBusy: (v: boolean) => void; setHelp: (v: boolean) => void }) {
+  if (busy) return;
+  const environment = pwaPlatform();
+  pwaEvent('pwa_install_cta_clicked');
+  const prompt = takeInstallPrompt();
+  if (!prompt) {
+    // Any Android window without the system offer (other browsers, in-app windows, the «✕» window opened from
+    // WhatsApp/Telegram) → full Chrome, where a sheet with one big button waits.
+    if (environment.platform === 'android' && !(environment.browser === 'chrome' && takeChromeTried())) { pwaEvent('pwa_open_in_chrome'); window.location.href = chromeIntentUrl(); return; }
+    pwaEvent('pwa_install_help_shown'); setHelp(true); return;
+  }
+  setBusy(true);
+  try {
+    pwaEvent('pwa_install_prompt_shown'); await prompt.prompt();
+    const result = await prompt.userChoice;
+    pwaEvent(result.outcome === 'accepted' ? 'pwa_install_accepted' : 'pwa_install_dismissed');
+  } catch { setHelp(true); }
+  finally { setBusy(false); }
 }
 
 const stepIcon = 'flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-600 dark:bg-blue-950';
@@ -100,7 +105,7 @@ function IosSteps() {
   </div>;
 }
 
-function InstallHelp({ open, onOpenChange, noChrome = false }: { open: boolean; onOpenChange: (v: boolean) => void; noChrome?: boolean }) {
+export function InstallHelp({ open, onOpenChange, noChrome = false }: { open: boolean; onOpenChange: (v: boolean) => void; noChrome?: boolean }) {
   const environment = pwaPlatform();
   return <Dialog open={open} onOpenChange={onOpenChange}><DialogContent className="rounded-2xl bg-white text-slate-900 dark:bg-slate-950 dark:text-white">
     <DialogTitle>Установить «Сортировка 24»</DialogTitle>

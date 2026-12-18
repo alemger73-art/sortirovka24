@@ -43,6 +43,15 @@ test('WhatsApp: the person sends the ready message and the page signs in by itse
   await expect(page.getByRole('status')).toContainText('Ждём ваше сообщение');
   await expect(page.getByRole('button', { name: /Войти через Telegram/ })).toBeVisible();
   await page.waitForURL('**/cabinet', { timeout: 15000 });
+  // Right after the sign-in, once: the bonuses are on the account — put the app on the phone.
+  const offer = page.getByRole('dialog');
+  await expect(offer).toContainText('Вы вошли — бонусы на вашем счёте!');
+  await expect(offer.getByRole('button', { name: 'Установить приложение' })).toBeVisible();
+  await offer.getByRole('button', { name: 'Позже' }).click();
+  await expect(offer).toBeHidden();
+  await page.reload();
+  await page.waitForTimeout(1500);
+  await expect(page.getByText('Вы вошли — бонусы на вашем счёте!')).toBeHidden();
 
   expect(calls.find(c => c.path.endsWith('/otp-channels'))?.query).toBe('?purpose=signin');
   expect(calls.find(c => c.path.endsWith('/signin/request-sms'))?.body).toMatchObject({ channel: 'whatsapp', legal_subject_name: 'Асия' });

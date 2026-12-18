@@ -10,6 +10,7 @@ import AuthPromptModal from '@/components/ui/AuthPromptModal';
 import { useTaxiEnabled } from '@/hooks/useTaxiEnabled';
 
 import { InstallFromLink } from '@/components/InstallAppBanner';
+import AfterSignInOffer from '@/components/AfterSignInOffer';
 import WelcomeBonusCard, { welcomeBonusDue } from '@/components/WelcomeBonusCard';
 import PushOfferFloat from '@/components/PushOfferFloat';
 import { refreshWebPushSubscription } from '@/lib/pushNotifications';
@@ -189,6 +190,7 @@ export default function Layout({
       {showBottomNav && <MobileBottomNav />}
       {showInstallBanner && (welcomeDue ? <WelcomeBonusCard onClose={closeWelcome} /> : <PushOfferFloat />)}
       <InstallFromLink />
+      <AfterSignInOffer />
     </div>
   );
 }
