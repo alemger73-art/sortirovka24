@@ -44,7 +44,8 @@ TEST_WORD = re.compile(r"\s*тест", re.IGNORECASE)   # a tester's message tha
 PEOPLES_CHAT = 365 * 86400      # chats the shop had before the bot (family, suppliers, regulars) are never the bot's
 HISTORY_LOOKBACK = 50           # messages checked when a chat is first seen
 LOOP_LIMIT = 6             # bot replies per chat per minute
-RUN_LIMIT = 8              # bot replies per chat in 10 minutes: more looks like another bot on the other side
+RUN_LIMIT = 8              # bot replies per chat in 10 minutes: more looks like another bot on the other side ...
+LONG_IN = 150              # ... but only when the other side writes long messages too: a lively customer writes short
 OUR_BOTS = {"+77004280280", "+77470304096"}   # Сортировка 24 and DAM ALEM numbers answer automatically
 MAX_PER_HOUR = 40          # bot replies per chat per hour
 MAX_TOOL_ROUNDS = 5
@@ -77,6 +78,8 @@ class Chat:
     bot_at: float = 0.0        # when the bot last answered the customer
     nudged_at: float = 0.0     # when the bot last asked a quiet customer whether he chose
     ordered: bool = False
+    photos: list[str] = field(default_factory=list)   # products whose photo this chat already got
+    long_in: list[float] = field(default_factory=list)  # when the other side sent a long message (bots write long)
 
 
 def muted(chat: Chat) -> bool:
@@ -166,7 +169,11 @@ def system_prompt(front: dict[str, Any], facts: str, name: str, chat_phone: str 
    После этого покажи клиенту итог и попроси ответить «Да», чтобы оформить. Сам заказ оформляется только после «Да» клиента.
 5. Скидки, торг, опт, возврат, жалобы, доставка за пределы бесплатного района, всё, чего ты не знаешь, — вызови call_staff
    и скажи клиенту, что менеджер ответит здесь же в ближайшее время. Не обещай скидок и сроков сам.
-6. Не начинай разговоров на посторонние темы, не давай советов по запуску сверх инструкции на товаре; про безопасность — только «соблюдайте инструкцию на упаковке, запускайте на открытом месте».
+6. Говори о себе во множественном числе, без рода: «записали», «передали», «подберём» — не «записала» и не «передал».
+7. Про менеджера пиши только «передали менеджеру, он ответит здесь». Не пиши, что менеджер «уже в чате» или «подключился».
+8. Если пишут лично Асету (обращаются «Асет», пересылают ему клиента, пишут как коллега или поставщик) — коротко ответь, что передали Асету, и вызови call_staff.
+9. «… барма?» по-казахски — это «… есть?». «Петарды барма» = «Петарды есть?».
+10. Не начинай разговоров на посторонние темы, не давай советов по запуску сверх инструкции на товаре; про безопасность — только «соблюдайте инструкцию на упаковке, запускайте на открытом месте».
 """
 
 
@@ -199,7 +206,8 @@ def _photo_url(image: str) -> Optional[str]:
 async def send_photos(client: httpx.AsyncClient, slug: str, chat_id: str, chat: Chat, front: dict[str, Any], skus: list[str]) -> str:
     by_sku = {p["sku"]: p for p in front["products"]}
     sent, missing = [], []
-    for sku in list(dict.fromkeys(str(s) for s in skus))[:MAX_PHOTOS]:
+    already = [by_sku[s]["name"] for s in dict.fromkeys(str(s) for s in skus) if s in chat.photos and s in by_sku]
+    for sku in [s for s in dict.fromkeys(str(s) for s in skus) if s not in chat.photos][:MAX_PHOTOS]:
         p = by_sku.get(sku)
         url = _photo_url(p["image"]) if p else None
         if not url:
@@ -215,11 +223,14 @@ async def send_photos(client: httpx.AsyncClient, slug: str, chat_id: str, chat: 
                                              "filename": f"{sku}.jpg"}})
         if r.status_code < 300:
             await _remember_sent(slug, chat, r)
+            chat.photos.append(sku)
             sent.append(p["name"])
         else:
             missing.append(p["name"])
     out = f"Отправлено фото: {', '.join(sent) or 'нет'}."
-    return out + (f" Без фото: {', '.join(missing)} — дай ссылку на витрину." if missing else "")
+    if already:
+        out += f" Уже были в этом чате, повторно не отправлены: {', '.join(already)}."
+    return out + (f" Фото пока нет: {', '.join(missing)} — так и скажи клиенту и дай ссылку на витрину." if missing else "")
 
 
 def prepare_order(front: dict[str, Any], chat: Chat, args: dict[str, Any]) -> str:
@@ -271,7 +282,7 @@ async def call_staff(client: httpx.AsyncClient, slug: str, chat_id: str, chat: C
     phone = chat.phone.lstrip("+") or chat_id.split("@")[0]
     text = (f"💬 <b>{html.escape(front.get('name') or slug)}: нужен ответ в WhatsApp</b>\n"
             f"Клиент: {html.escape(chat.name or 'без имени')}, +{html.escape(phone)}\n"
-            f"Вопрос: {html.escape(reason[:500])}\n\nОтветьте ему в WhatsApp — бот в этом чате замолчит на 6 часов.")
+            f"Вопрос: {html.escape(reason[:500])}\n\nОтветьте ему в WhatsApp — бот в этом чате замолчит на 12 часов.")
     chat.staff_called = time.time()
     for target in targets:
         try:
@@ -503,7 +514,9 @@ async def _handle(client, slug: str, chat_id: str, chat: Chat, p: dict[str, Any]
     if sender and sender in {_kz_phone(front.get("phone") or ""), _kz_phone(front.get("whatsapp") or "")}:
         return Outcome("ignored")
     chat.replies_at = [t for t in chat.replies_at if now - t < 600]
-    if len([t for t in chat.replies_at if now - t < 60]) >= LOOP_LIMIT or len(chat.replies_at) >= RUN_LIMIT:
+    chat.long_in = [t for t in chat.long_in if now - t < 600] + ([now] if len(body) >= LONG_IN else [])
+    bot_like = len(chat.replies_at) >= RUN_LIMIT and len(chat.long_in) >= RUN_LIMIT // 2
+    if len([t for t in chat.replies_at if now - t < 60]) >= LOOP_LIMIT or bot_like:
         chat.muted_until = now + 3600   # an hour of silence breaks any bot ping-pong
         return Outcome("loop_stopped")
     chat.recent = [t for t in chat.recent if now - t < 3600]

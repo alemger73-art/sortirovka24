@@ -338,8 +338,30 @@ async def test_another_bot_cannot_keep_it_talking(bot):
         for i in range(12):
             B._chats.get(("raketa", "77015556677@c.us"), B.Chat()).replies_at[:] = [
                 t - 61 for t in B._chats.get(("raketa", "77015556677@c.us"), B.Chat()).replies_at]  # spread over minutes
-            outcomes.append((await B.handle_event(msg(f"вопрос {i}", ts=time.time()), client, "raketa")).action)
+            long = f"Спасибо, всё понятно! Со своей стороны я передал вопрос оператору портала, он напишет здесь же по партнёрству и рекламе. {i}" * 2
+            outcomes.append((await B.handle_event(msg(long, ts=time.time()), client, "raketa")).action)
     assert outcomes.count("replied") == 8 and "loop_stopped" in outcomes
+
+
+async def test_a_lively_customer_writing_short_is_not_taken_for_a_bot(bot):
+    """A customer asking a dozen short questions in ten minutes keeps getting answers."""
+    script = [[{"type": "text", "text": f"Ответ {i}"}] for i in range(12)]
+    outcomes = []
+    async with transport([], script) as client:
+        for i in range(12):
+            chat = B._chats.get(("raketa", "77015556677@c.us"), B.Chat())
+            chat.replies_at[:] = [t - 61 for t in chat.replies_at]
+            outcomes.append((await B.handle_event(msg(f"а петарды барма {i}", ts=time.time()), client, "raketa")).action)
+    assert outcomes.count("replied") == 12
+
+
+async def test_a_photo_is_not_sent_twice_in_one_chat(bot):
+    chat = B.Chat()
+    log = []
+    async with transport(log, []) as client:
+        await B.send_photos(client, "raketa", "77015556677@c.us", chat, FRONT, [FRONT["products"][0]["sku"]])
+        out = await B.send_photos(client, "raketa", "77015556677@c.us", chat, FRONT, [FRONT["products"][0]["sku"]])
+    assert len([u for u, _ in log if u.endswith("/sendImage")]) == 1 and "повторно не отправлены" in out
 
 
 async def test_our_own_bot_numbers_are_never_answered(bot):
