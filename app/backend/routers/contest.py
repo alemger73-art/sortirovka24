@@ -87,9 +87,12 @@ async def submit(body: EntryBody, request: Request, authorization: str | None = 
     check_ip_rate_limit(request, key_prefix="contest_entry", window_seconds=3600, max_hits=20)
     user_id = await _user_id(db, authorization)
     try:
-        return await svc.submit(db, user_id, body.model_dump())
+        entry = await svc.submit(db, user_id, body.model_dump())
     except svc.ContestError as exc:
         _fail(exc)
+    from services import contest_telegram
+    await contest_telegram.notify_owner(db, entry)
+    return entry
 
 
 @router.delete("/entries/{entry_id}")

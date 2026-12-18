@@ -891,6 +891,11 @@ async def handle_update(db: AsyncSession, client: httpx.AsyncClient, update: dic
         answer = await official_ads.handle_callback(db, client, data, chat_id, msg) or "Готово"
         await tg(client, "answerCallbackQuery", {"callback_query_id": callback_id, "text": answer[:190], "show_alert": len(answer) > 60})
         return
+    if allowed and data.startswith("ct:") and data != "ct:x":
+        from services import contest_telegram
+        answer = await contest_telegram.handle_callback(db, client, data, chat_id, msg) or "Готово"
+        await tg(client, "answerCallbackQuery", {"callback_query_id": callback_id, "text": answer[:190]})
+        return
     if allowed and data.startswith("ty:") and data != "ty:x":
         from services import toy_invites
         answer = await toy_invites.handle_callback(db, client, data, chat_id, msg) or "Готово"
