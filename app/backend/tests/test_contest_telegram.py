@@ -22,7 +22,8 @@ async def test_new_entry_goes_to_telegram_and_a_tap_publishes_it(env, monkeypatc
 
     kind, method, payload, files = sent[-1]
     assert kind == "ads" and method == "sendPhoto" and "photo" in files
-    assert "Питомец" in payload["caption"] and "Кот Тёма" in payload["caption"] and "Alice" in payload["caption"]
+    assert "Питомец" in payload["caption"] and "Кот Тёма" in payload["caption"]
+    assert "Alice · +77000000000" in payload["caption"] and "ждёт проверки" in payload["caption"]
     assert payload["reply_markup"]["inline_keyboard"][0][0]["callback_data"] == f"ct:p:{entry['id']}"
 
     edits = []
@@ -34,7 +35,11 @@ async def test_new_entry_goes_to_telegram_and_a_tap_publishes_it(env, monkeypatc
     db_gen = client._transport.app.dependency_overrides  # the test app's database
     from core.database import get_db
     async for db in db_gen[get_db]():
-        answer = await contest_telegram.handle_callback(db, None, f"ct:p:{entry['id']}", 555, {"message_id": 7})
+        answer = await contest_telegram.handle_callback(db, None, f"ct:p:{entry['id']}", 555, {"message_id": 7, "photo": [{}]})
+        method, edited = edits[-1]
+        assert method == "editMessageCaption" and "Статус: <b>✅ опубликована</b>" in edited["caption"]
+        summary = await contest_telegram.summary_text(db)
+        assert "Питомец" in summary and "№%d «Кот Тёма»" % entry["id"] in summary and "голосов: 0" in summary and "+77000000000" in summary
         assert answer.startswith("Опубликовано")
         assert (await db.execute(text("SELECT status FROM contest_entries WHERE id = :i"), {"i": entry["id"]})).scalar() == "published"
         note = (await db.execute(text("SELECT title FROM user_notifications WHERE user_id = 'alice'"))).scalar()
@@ -42,6 +47,6 @@ async def test_new_entry_goes_to_telegram_and_a_tap_publishes_it(env, monkeypatc
         assert await contest_telegram.decide(db, entry["id"], True) == "Уже опубликована"
         assert (await contest_telegram.handle_callback(db, None, f"ct:r:{entry['id']}", 555, {"message_id": 7})).startswith("Отклонено")
         assert (await db.execute(text("SELECT reason FROM contest_entries WHERE id = :i"), {"i": entry["id"]})).scalar()
-    assert edits[0][0] == "editMessageReplyMarkup"
+    assert edits[-1][0] == "editMessageText"   # a card without a photo gets its text rewritten
     page = (await client.get(BASE)).json()
     assert page["entries"] == []   # rejected again: hidden from the page

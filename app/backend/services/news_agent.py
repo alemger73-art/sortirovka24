@@ -620,6 +620,7 @@ async def _replace_topic(client: httpx.AsyncClient, kind: str, dead: Any) -> dic
 def topics_text() -> str:
     lines = [f"{name} — {hint}" for name, hint in TOPICS.values()]
     return ("📌 <b>Куда приходят уведомления «Сортировка 24»</b>\n\n" + "\n\n".join(html.escape(l) for l in lines)
+            + "\n\nВсе заявки конкурса со статусами — /konkurs"
             + "\n\nКоды для входа и пульт оператора остаются в личном чате с ботом. Кнопки и ответы работают "
               "у владельца и администраторов группы, сообщения остальных участников бот не обрабатывает.")
 
@@ -804,6 +805,10 @@ async def handle_update(db: AsyncSession, client: httpx.AsyncClient, update: dic
         await migrate_workspace(db, client, message)
         if str(message.get("text") or "").strip().split("@")[0] == "/topics":
             await topics_command(db, client, message)
+            return
+        if str(message.get("text") or "").strip().split("@")[0] in ("/konkurs", "/конкурс"):
+            from services import contest_telegram
+            await contest_telegram.summary_command(db, client, message)
             return
         from services import courier_invite  # before the login handler: an invited courier's contact is theirs
         if await courier_invite.handle_message(db, client, message):
