@@ -3,7 +3,7 @@ import { getAPIBaseURL } from '@/lib/config';
 import { getAccountToken } from '@/lib/accountApi';
 
 export type OfficialCategory = { code: 'business' | 'services' | 'private'; title: string; price: number; description: string; kaspi_link?: string };
-export type OfficialConfig = { enabled: boolean; channel: string; subscribers: string; intro: string; categories: OfficialCategory[] };
+export type OfficialConfig = { enabled: boolean; channel: string; subscribers: string; intro: string; pay_phone?: string; pay_name?: string; categories: OfficialCategory[] };
 export type OfficialStatus = 'new' | 'priced' | 'paid' | 'published' | 'rejected';
 export type OfficialRequest = {
   id: number; created_at: string; updated_at?: string; body: string; photos: string[]; ann_id?: number | null;

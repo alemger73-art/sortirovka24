@@ -33,6 +33,9 @@ DEFAULTS: dict[str, Any] = {
     "subscribers": "30 000",
     "intro": ("В Sortirovka Official — 30 000 живых подписчиков, жителей Сортировки. Покажем ваше объявление "
               "местной аудитории: потенциальным клиентам, покупателям, арендаторам или сотрудникам."),
+    # Without a Kaspi link a category is paid by a Kaspi transfer to this number.
+    "pay_phone": "8 700 345 28 54",
+    "pay_name": "Асия К.",
     "categories": [
         {"code": "business", "title": "Бизнес", "price": 5000,
          "description": "Реклама компаний, магазинов, кафе, салонов, заведений, а также их товаров, акций и специальных предложений.",
@@ -90,6 +93,9 @@ def _clean_settings(raw: dict) -> dict:
     for k in ("channel", "subscribers", "intro"):
         if isinstance(raw.get(k), str) and raw[k].strip():
             out[k] = raw[k].strip()[:600]
+    for k in ("pay_phone", "pay_name"):   # may be cleared on purpose
+        if isinstance(raw.get(k), str):
+            out[k] = raw[k].strip()[:40]
     given = {c.get("code"): c for c in raw.get("categories") or [] if isinstance(c, dict)}
     for cat in out["categories"]:
         new = given.get(cat["code"]) or {}
@@ -128,7 +134,7 @@ async def save_settings(db, raw: dict) -> dict:
 
 
 def public_config(cfg: dict) -> dict:
-    return {**{k: cfg[k] for k in ("enabled", "channel", "subscribers", "intro")},
+    return {**{k: cfg[k] for k in ("enabled", "channel", "subscribers", "intro", "pay_phone", "pay_name")},
             "categories": [{k: c[k] for k in ("code", "title", "price", "description")} for c in cfg["categories"]]}
 
 
@@ -192,10 +198,17 @@ async def _update(db, req_id: int, **fields) -> None:
 
 
 # ---------------- messages ----------------
-def priced_message(cat: dict, link: str) -> str:
-    return (f"Ваше объявление относится к категории «{cat['title']}». "
-            f"Стоимость размещения — {money(cat['price'])}. Оплатить можно по ссылке: {link}\n\n"
-            "После оплаты мы опубликуем объявление в Sortirovka Official.")
+def pay_text(cfg: dict, link: str) -> str:
+    if link:
+        return f"Оплатить можно по ссылке: {link}"
+    who = f" ({cfg['pay_name']})" if cfg.get("pay_name") else ""
+    return f"Оплатить можно Kaspi переводом по номеру {cfg['pay_phone']}{who}."
+
+
+def priced_message(cat: dict, link: str, cfg: Optional[dict] = None) -> str:
+    return (f"Ваше объявление проверили: категория «{cat['title']}», размещение — {money(cat['price'])}. "
+            f"Если подтверждаете — {pay_text(cfg or DEFAULTS, link)[0].lower()}{pay_text(cfg or DEFAULTS, link)[1:]}\n\n"
+            "После оплаты пришлите, пожалуйста, скрин в WhatsApp +7 700 428 02 80 — и мы опубликуем объявление в Sortirovka Official.")
 
 
 PAID_MESSAGE = "Оплата получена, спасибо! Публикуем ваше объявление в Sortirovka Official в ближайшее время."
@@ -225,7 +238,7 @@ def card_text(req: dict, cfg: dict) -> str:
     if req.get("ann_id"):
         lines.append(f"На сайте: {SITE}/announcements/{req['ann_id']}")
     lines.append(f"📷 Фото: {len(req['photos'])}" if req["photos"] else "📷 Без фото")
-    lines += ["", esc(req.get("body") or ""), "", "<b>Выберите категорию — человек увидит цену и кнопку оплаты Kaspi на сайте:</b>"]
+    lines += ["", esc(req.get("body") or ""), "", "<b>Выберите категорию — человеку придёт уведомление с ценой и как оплатить:</b>"]
     return "\n".join(lines)[:4000]
 
 
@@ -280,12 +293,12 @@ async def decide(db, req_id: int, action: str, code: str = "") -> tuple[str, Opt
         if status not in ("new", "priced"):
             return "Заявка уже обработана", req, None
         link = cat["kaspi_link"]
-        if not link:
-            return "Сначала добавьте ссылку Kaspi для этой категории: Админка → Объявления → Sortirovka Official", req, None
+        if not link and not cfg.get("pay_phone"):
+            return "Сначала добавьте ссылку Kaspi или номер для перевода: Админка → Объявления → Sortirovka Official", req, None
         await _update(db, req_id, status="priced", category=cat["code"], price=cat["price"], pay_link=link)
         req = await get_request(db, req_id)
-        await _cabinet(db, req, "Заявка в Sortirovka Official проверена", priced_message(cat, link))
-        answer = f"{cat['title']}: {money(cat['price'])}. Человек увидит цену и кнопку оплаты в кабинете и на странице заявки"
+        await _cabinet(db, req, "Заявка в Sortirovka Official проверена", priced_message(cat, link, cfg))
+        answer = f"{cat['title']}: {money(cat['price'])}. Человеку пришло уведомление с ценой и как оплатить"
         return answer, req, after_price_keyboard(req_id)
     if action == "p":
         if status != "priced":

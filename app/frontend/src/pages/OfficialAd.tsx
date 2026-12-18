@@ -249,6 +249,13 @@ function MyRequests({ items, cfg, kz }: { items: OfficialRequest[]; cfg: Officia
               {r.status === 'priced' && r.pay_link && (
                 <a href={r.pay_link} target="_blank" rel="noopener noreferrer" className="mt-3 inline-flex h-11 items-center gap-2 rounded-xl bg-red-600 px-5 font-semibold text-white hover:bg-red-700"><CreditCard className="h-4 w-4" />{tx('Оплатить в Kaspi', 'Kaspi арқылы төлеу')} · {tenge(r.price)}</a>
               )}
+              {r.status === 'priced' && !r.pay_link && cfg.pay_phone && (
+                <p className="mt-3 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-900 dark:bg-red-950/40 dark:text-red-100">
+                  <CreditCard className="mr-1.5 inline h-4 w-4" />
+                  {tx('Оплата Kaspi переводом по номеру', 'Kaspi аударымы, нөмір')} <b>{cfg.pay_phone}</b>{cfg.pay_name ? ` (${cfg.pay_name})` : ''} · {tenge(r.price)}.
+                  {' '}{tx('Скрин оплаты пришлите в WhatsApp +7 700 428 02 80.', 'Төлем скринін WhatsApp +7 700 428 02 80 нөміріне жіберіңіз.')}
+                </p>
+              )}
             </li>
           );
         })}

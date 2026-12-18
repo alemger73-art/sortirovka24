@@ -79,10 +79,20 @@ async def test_full_paid_flow(env):
     assert req['status'] == 'new' and req['photos'] == ['https://res.cloudinary.com/x.jpg'] and req['phone'] == '+77001234567'
     assert owner and owner[0]['id'] == req['id']
 
+    cfg = (await client.get(BASE + '/admin/settings', headers=headers['panel'])).json()
+    assert cfg['pay_phone'] == '8 700 345 28 54'
+    assert (await client.put(BASE + '/admin/settings', json={**cfg, 'pay_phone': ''}, headers=headers['panel'])).status_code == 200
     async with maker() as db:
-        # No Kaspi link yet → nothing is sent, the owner is told what to do.
+        # Neither a Kaspi link nor a number to pay to → nothing is sent, the owner is told what to do.
         answer, _, markup = await svc.decide(db, req['id'], 'c', 'business')
         assert 'ссылку Kaspi' in answer and markup is None and not sent
+    assert (await client.put(BASE + '/admin/settings', json=cfg, headers=headers['panel'])).status_code == 200
+    async with maker() as db:
+        # No link, but a number: the person is told to pay by a Kaspi transfer to it.
+        answer, row, markup = await svc.decide(db, req['id'], 'c', 'services')
+    assert row['status'] == 'priced' and row['price'] == 3000 and not row['pay_link']
+    assert 'Kaspi переводом по номеру 8 700 345 28 54 (Асия К.)' in sent[-1][1] and 'Если подтверждаете' in sent[-1][1]
+    assert (await client.get(BASE + '/config')).json()['pay_phone'] == '8 700 345 28 54'
     cfg = (await client.get(BASE + '/admin/settings', headers=headers['panel'])).json()
     cfg['categories'][0]['kaspi_link'] = 'https://pay.kaspi.kz/pay/test'
     assert (await client.put(BASE + '/admin/settings', json=cfg, headers=headers['alice'])).status_code == 403
@@ -93,7 +103,7 @@ async def test_full_paid_flow(env):
     assert row['status'] == 'priced' and row['price'] == 5000
     phone, text = sent[-1]
     assert phone == '+77001234567'
-    assert 'категории «Бизнес»' in text and '5 000 тг' in text and 'https://pay.kaspi.kz/pay/test' in text
+    assert 'категория «Бизнес»' in text and '5 000 тг' in text and 'https://pay.kaspi.kz/pay/test' in text
     mine = (await client.get(BASE + '/requests/mine', headers=headers['alice'])).json()['items']
     assert mine[0]['status'] == 'priced' and mine[0]['pay_link'] == 'https://pay.kaspi.kz/pay/test'
 
