@@ -103,3 +103,22 @@ async def test_our_own_numbers_never_get_an_answer(cloud_on):
     msg = SimpleNamespace(event_kind="message", message_id="wamid.own", wa_id="77004280280", message_type="text", text="Вход")
     await handle_inbound_message(MagicMock(), msg, config=get_whatsapp_config(), cloud_client=cloud_on)
     cloud_on.send_text.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_voice_note_reaches_the_ai_marked_as_a_transcript(monkeypatch):
+    import httpx
+    from tests.test_support_bot import msg, MODULES
+    monkeypatch.setattr(support_bot, "REPLY_GRACE_SECONDS", 0)
+    monkeypatch.setattr(support_bot, "transcribe", AsyncMock(return_value="Тіркелдім бірақ бонус келген жоқ"))
+    ask = AsyncMock(return_value="Сәлем!")
+    monkeypatch.setattr(support_bot, "ask_ai", ask)
+    monkeypatch.setattr(support_bot, "send_text", AsyncMock(return_value=True))
+    support_bot._chats.clear(); support_bot._seen_ids.clear()
+    event = msg("", hasMedia=True, media={"mimetype": "audio/ogg; codecs=opus", "url": "http://waha/x.oga"})
+    async with httpx.AsyncClient() as client:
+        out = await support_bot.handle_event(event, client, MODULES)
+    assert out.action == "replied"
+    chat = ask.await_args.args[1]
+    assert chat.turns[0]["content"] == "[голосовое, расшифровка] Тіркелдім бірақ бонус келген жоқ"
+    assert "[голосовое, расшифровка]" in support_bot.system_prompt({"food": True})
