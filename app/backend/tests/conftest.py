@@ -55,3 +55,12 @@ def _couriers_and_invoices_for_legacy_tests(monkeypatch, request):
     if "simple_flow" not in request.node.name:
         monkeypatch.setenv("DAM_COURIERS", "on")
         monkeypatch.setenv("DAM_BANK_INVOICE", "manual")
+
+
+@pytest.fixture(autouse=True)
+def _no_new_year_gift_for_legacy_tests(monkeypatch, request):
+    """Production gives every account the New Year gift; older tests count the 300 welcome credit
+    alone, so they run with the gift off. Tests named «new_year_gift» check it on."""
+    if "new_year_gift" not in request.node.name:
+        from services import registration_bonus
+        monkeypatch.setattr(registration_bonus, "GIFT_ON", False)

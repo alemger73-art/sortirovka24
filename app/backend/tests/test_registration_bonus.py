@@ -178,3 +178,38 @@ async def test_failed_checkout_rolls_back_and_owner_sees_registration_liability(
     assert history.status_code==200 and any(row['type']=='REGISTRATION' for row in history.json())
     export=await client.get('/api/v1/dam-alem/loyalty/owner/export',headers=owner)
     assert export.status_code==200 and 'REGISTRATION' in export.text
+
+
+@pytest.mark.asyncio
+async def test_new_year_gift_on_registration_once_spendable_and_notified(env):
+    from models.user_notifications import UserNotification
+    client, maker, _, _ = env
+    uid, headers = await customer(maker)
+    async with maker() as db:
+        assert await R.balance(db, uid) == 10300
+        await R.gift(db, uid); await db.commit()          # a repeated bulk run grants nothing twice
+        assert await R.balance(db, uid) == 10300
+        assert await db.scalar(select(func.count()).select_from(Bonus).where(Bonus.user_id == uid, Bonus.kind == 'GIFT')) == 1
+        note = await db.scalar(select(UserNotification).where(UserNotification.user_id == uid,
+            UserNotification.event_key == f's24-newyear-2027:{uid}'))
+        assert note.title == R.GIFT_TITLE and '10 000 бонусов' in note.body
+    state = await client.get('/api/v1/dam-alem/loyalty/me', headers=headers)
+    assert state.json()['registration_balance'] == 10300
+    made = await client.post('/api/v1/entities/food_orders', headers=headers, json=body(spent=300))
+    assert made.status_code == 201, made.text
+    async with maker() as db:
+        assert await R.balance(db, uid) == 10000
+
+
+@pytest.mark.asyncio
+async def test_new_year_gift_for_an_existing_account(env):
+    _, maker, _, _ = env
+    R.GIFT_ON = False
+    try:
+        uid, _ = await customer(maker)
+    finally:
+        R.GIFT_ON = True
+    async with maker() as db:
+        assert await R.balance(db, uid) == 300
+        await R.gift(db, uid); await db.commit()
+        assert await R.balance(db, uid) == 10300

@@ -5,7 +5,7 @@ import { getAccountToken } from '@/lib/accountApi';
 import { track } from '@/lib/analytics';
 
 /**
- * A guest's first reason to register: 300 bonuses, said plainly, one button.
+ * A guest's first reason to register: 10 000 bonuses (New Year gift), said plainly, one button.
  * Shown once, 20 seconds into a guest's visit; «Позже» or ✕ hides it for two weeks.
  * After registration the regular install banner takes over (Layout shows one or the other).
  */
@@ -65,18 +65,18 @@ export default function WelcomeBonusCard({ onClose }: { onClose: () => void }) {
         <div className="flex items-center gap-3">
           <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-amber-400 text-blue-950"><Gift className="h-6 w-6" /></span>
           <div>
-            <p className="text-lg font-extrabold leading-tight">Вам 300 бонусов</p>
-            <p className="text-sm text-blue-100">За регистрацию по номеру телефона — 30 секунд, без пароля.</p>
+            <p className="text-lg font-extrabold leading-tight">Вам 10 000 бонусов</p>
+            <p className="text-sm text-blue-100">Подарок к Новому году за регистрацию по номеру телефона — 30 секунд, без пароля.</p>
           </div>
         </div>
-        <p className="mt-3 text-sm text-blue-100">Тратятся на еду в DÄM ALEM: 1 бонус = 1 ₸ скидки.</p>
+        <p className="mt-3 text-sm text-blue-100">Тратятся на еду в DÄM ALEM: 1 бонус = 1 ₸ скидки, до 20% заказа.</p>
         <div className="mt-4 flex gap-2">
           <button
             type="button"
             onClick={() => { hide('welcome_bonus_click'); navigate(`/login?redirect=${encodeURIComponent(pathname + search)}`); }}
             className="flex-1 rounded-2xl bg-amber-400 px-4 py-3 text-base font-extrabold text-blue-950 hover:bg-amber-300"
           >
-            Забрать 300 бонусов
+            Забрать 10 000 бонусов
           </button>
           <button type="button" onClick={() => hide('welcome_bonus_later')} className="rounded-2xl px-4 py-3 text-sm font-semibold text-blue-100 hover:bg-white/10">
             Позже

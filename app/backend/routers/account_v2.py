@@ -1328,9 +1328,11 @@ async def bonus_rules(
 ):
 
     from services.loyalty import rules as loyalty_rules
+    from services import registration_bonus as welcome
     values = await loyalty_rules(db)
+    points = int(welcome.POINTS + (welcome.GIFT_POINTS if welcome.GIFT_ON else 0))
     rules = {"enabled": values['spending_enabled'], "tenge_rate": 1, "max_order_percent": values['max_spend_percent'],
-        "registration": {"points": 300, "issuer": "sortirovka24", "redeemable_in": "dam_alem", "funded_by": "dam_alem", "once_per_account": True},
+        "registration": {"points": points, "issuer": "sortirovka24", "redeemable_in": "dam_alem", "funded_by": "dam_alem", "once_per_account": True},
         "earn": {"percent": values['cashback_rate'], "welcome_points": values['welcome_amount'], "award_on_status": "done"},
         "spend": {"login_required": True, "exclusive_with_promo": False, "applies_to": "food_after_discounts"}}
     await db.commit()

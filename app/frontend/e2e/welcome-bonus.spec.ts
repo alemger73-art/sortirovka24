@@ -16,9 +16,9 @@ test('a guest gets the bonus offer and lands on the sign-in page', async ({ page
   await open(page, '/?from=post');
   const card = page.getByTestId('welcome-bonus');
   await expect(card).toBeVisible({ timeout: 8000 });
-  await expect(card).toContainText('Вам 300 бонусов');
+  await expect(card).toContainText('Вам 10 000 бонусов');
   await expect(page.locator('[data-install-banner]')).toHaveCount(0); // one offer at a time
-  await card.getByRole('button', { name: 'Забрать 300 бонусов' }).click();
+  await card.getByRole('button', { name: 'Забрать 10 000 бонусов' }).click();
   await expect(page).toHaveURL(/\/login\?redirect=%2F%3Ffrom%3Dpost/);
 });
 

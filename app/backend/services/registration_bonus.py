@@ -11,7 +11,16 @@ from models.user_management import Bonus
 from services.crm import DAM, ensure_business, lock
 
 POINTS = Decimal('300.00')
-KINDS = ('REGISTRATION', 'REGISTRATION_SPEND', 'REGISTRATION_RETURN')
+KINDS = ('REGISTRATION', 'REGISTRATION_SPEND', 'REGISTRATION_RETURN', 'GIFT')
+
+# New Year 2027 gift: every account (existing and newly registered) gets it once.
+GIFT_ON = True
+GIFT_POINTS = Decimal('10000.00')
+GIFT_REASON = '10 000 бонусов — подарок к Новому году от Сортировка24 · только DAM ALEM'
+GIFT_TITLE = 'С наступающим Новым годом! 🎄'
+GIFT_TEXT = ('Дорогие соседи! Сортировка 24 поздравляет вас с наступающим Новым годом и дарит 10 000 бонусов — '
+             'они уже на вашем счёте. Тратьте их на заказы в DÄM ALEM: 1 бонус = 1 ₸, бонусами можно оплатить '
+             'до 20% заказа. Здоровья, тепла и уюта вашим семьям! Ваша Сортировка 24 🎁')
 
 
 async def balance(db, user_id, business_id=DAM):
@@ -22,7 +31,7 @@ async def balance(db, user_id, business_id=DAM):
         Bonus.kind.in_(KINDS))) or 0)
 
 
-async def post(db, user_id, delta, kind, key, reason, *, order=None):
+async def post(db, user_id, delta, kind, key, reason, *, order=None, title='Бонусы Сортировка24', text=None):
     await lock(db)
     user = await db.scalar(select(User).where(User.id == str(user_id)).with_for_update().execution_options(populate_existing=True))
     if not user:
@@ -52,14 +61,23 @@ async def post(db, user_id, delta, kind, key, reason, *, order=None):
     await db.flush()
     from services.user_notifications import enqueue_notification
     await enqueue_notification(db, user_id=str(user.id), category='bonus',
-        key=key, title='Бонусы Сортировка24', body=reason,
+        key=key, title=title, body=text or reason,
         path='/cabinet?tab=bonuses', entity_id=str(row.id), entity_type='bonuses')
     return row
 
 
 async def grant(db, user):
-    return await post(db, user.id, POINTS, 'REGISTRATION',
+    row = await post(db, user.id, POINTS, 'REGISTRATION',
         f's24-registration:{user.id}', '300 бонусов Сортировка24 за регистрацию · только DAM ALEM')
+    if GIFT_ON:
+        await gift(db, user.id)
+    return row
+
+
+async def gift(db, user_id):
+    """The New Year gift; idempotent per account, so a repeated bulk run grants nothing twice."""
+    return await post(db, user_id, GIFT_POINTS, 'GIFT', f's24-newyear-2027:{user_id}', GIFT_REASON,
+        title=GIFT_TITLE, text=GIFT_TEXT)
 
 
 async def spend(db, order, authenticated_user):

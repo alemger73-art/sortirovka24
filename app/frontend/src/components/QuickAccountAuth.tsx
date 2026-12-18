@@ -155,7 +155,7 @@ export default function QuickAccountAuth({ onPasswordLogin }: { onPasswordLogin:
   return <Layout><div className="mx-auto max-w-md px-4 py-10">
     <div className="mb-4 flex items-start gap-3 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-100">
       <Gift className="mt-0.5 h-5 w-5 shrink-0 text-amber-600 dark:text-amber-300" />
-      <p><strong>{text('300 бонусов за регистрацию.', 'Тіркелгені үшін 300 бонус.')}</strong> {text('Тратятся в DAM ALEM: 1 бонус = 1 ₸ скидки.', 'DAM ALEM-де жұмсалады: 1 бонус = 1 ₸ жеңілдік.')}</p>
+      <p><strong>{text('10 000 бонусов в подарок за регистрацию!', 'Тіркелгені үшін 10 000 бонус сыйлық!')}</strong> {text('Тратятся в DAM ALEM: 1 бонус = 1 ₸ скидки, до 20% заказа.', 'DAM ALEM-де жұмсалады: 1 бонус = 1 ₸ жеңілдік, тапсырыстың 20%-ына дейін.')}</p>
     </div>
     <div className="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm dark:border-gray-800 dark:bg-gray-900">
       <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-blue-50 text-blue-600 dark:bg-blue-950"><ShieldCheck /></div>
