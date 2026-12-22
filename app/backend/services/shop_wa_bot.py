@@ -40,6 +40,7 @@ HISTORY_TTL = 48 * 3600
 MUTE_AFTER_STAFF = 12 * 3600    # a person from the shop answered a new customer: the bot waits till the day is over
 FOLLOWUP_TEXT = "{hello}удалось что-нибудь выбрать? 🎆 Если остались вопросы по салютам, доставке или оплате, пишите, помогу подобрать и оформить заказ."
 FOLLOWUP_HOURS_LOCAL = range(10, 21)   # Karaganda time: nobody is woken by a shop
+FOLLOWUP_EVERY = 7 * 86400             # one «удалось выбрать?» per customer a week, however often he writes
 TEST_WORD = re.compile(r"\s*тест", re.IGNORECASE)   # a tester's message that starts with «тест» lifts the manager's hold
 PEOPLES_CHAT = 365 * 86400      # chats the shop had before the bot (family, suppliers, regulars) are never the bot's
 HISTORY_LOOKBACK = 50           # messages checked when a chat is first seen
@@ -614,10 +615,13 @@ async def _handle(client, slug: str, chat_id: str, chat: Chat, p: dict[str, Any]
 # ── one reminder to a customer who went quiet ───────────────────────────────
 
 def followup_due(chat: Chat, now: float, hours: float) -> bool:
-    """The bot answered, the customer went quiet for `hours` and ordered nothing: one reminder per answer, the same day."""
+    """The bot answered, the customer went quiet for `hours` and ordered nothing: one reminder, the same day, at most
+    once a week per customer, and never in a chat handed to the manager or with a saved contact."""
     quiet = now - chat.bot_at
     return (chat.bot_at > 0 and not chat.ordered and now >= chat.muted_until and chat.last_in_ts <= chat.bot_at
-            and chat.nudged_at < chat.bot_at and hours * 3600 <= quiet < 20 * 3600
+            and now - chat.nudged_at >= FOLLOWUP_EVERY and hours * 3600 <= quiet < 20 * 3600
+            and now - chat.staff_called >= 20 * 3600   # the manager was asked to answer: his chat, not the bot's
+            and chat.saved is not True                  # people the shop knows are not asked like customers
             and time.gmtime(now + 5 * 3600).tm_hour in FOLLOWUP_HOURS_LOCAL)
 
 
@@ -639,7 +643,11 @@ async def send_followups(client: httpx.AsyncClient, now: Optional[float] = None)
         for (chat_slug, chat_id), chat in list(_chats.items()):
             if chat_slug != slug or not followup_due(chat, now, hours):
                 continue
+            chat.nudged_at = max(chat.nudged_at, await shop_wa_store.nudged_at(slug, chat_id))
+            if not followup_due(chat, now, hours):
+                continue   # asked before a restart
             chat.nudged_at = now
+            await shop_wa_store.mark_nudged(slug, chat_id, now)
             first = (chat.name or "").split()[0] if (chat.name or "").strip() else ""
             text = template.replace("{hello}", f"{first}, " if first else "").replace("{name}", first)
             text = text[:1].upper() + text[1:]

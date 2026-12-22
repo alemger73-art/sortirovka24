@@ -1,5 +1,6 @@
 """What the shop bots must remember across restarts: which WhatsApp messages the bot itself sent, and in
-which chats a person from the shop answered (the bot stays silent there). Without this a restart would
+which chats a person from the shop answered (the bot stays silent there), and when a quiet customer was last
+asked whether he chose. Without this a restart would
 forget a muted chat and the bot could cut into a conversation a manager is having."""
 
 from __future__ import annotations
@@ -13,6 +14,8 @@ TABLES = (
     "sent_at DOUBLE PRECISION NOT NULL)",
     "CREATE TABLE IF NOT EXISTS shop_wa_mutes (slug VARCHAR(80) NOT NULL, chat_id VARCHAR(120) NOT NULL, "
     "until_ts DOUBLE PRECISION NOT NULL, PRIMARY KEY (slug, chat_id))",
+    "CREATE TABLE IF NOT EXISTS shop_wa_nudges (slug VARCHAR(80) NOT NULL, chat_id VARCHAR(120) NOT NULL, "
+    "nudged_ts DOUBLE PRECISION NOT NULL, PRIMARY KEY (slug, chat_id))",
 )
 _ready = False
 
@@ -62,5 +65,22 @@ async def muted_until(slug: str, chat_id: str) -> float:
     async with await _db() as db:
         await _ensure(db)
         value = await db.scalar(text("SELECT until_ts FROM shop_wa_mutes WHERE slug = :s AND chat_id = :c"),
+                                {"s": slug, "c": chat_id})
+        return float(value or 0)
+
+
+async def mark_nudged(slug: str, chat_id: str, at: float) -> None:
+    async with await _db() as db:
+        await _ensure(db)
+        await db.execute(text("INSERT INTO shop_wa_nudges (slug, chat_id, nudged_ts) VALUES (:s, :c, :t) "
+                              "ON CONFLICT (slug, chat_id) DO UPDATE SET nudged_ts = excluded.nudged_ts"),
+                         {"s": slug, "c": chat_id, "t": at})
+        await db.commit()
+
+
+async def nudged_at(slug: str, chat_id: str) -> float:
+    async with await _db() as db:
+        await _ensure(db)
+        value = await db.scalar(text("SELECT nudged_ts FROM shop_wa_nudges WHERE slug = :s AND chat_id = :c"),
                                 {"s": slug, "c": chat_id})
         return float(value or 0)

@@ -405,3 +405,36 @@ async def test_a_promised_manager_is_really_called_and_only_once(bot, monkeypatc
     assert calls == ["а оптом дешевле?"]
     chat = B._chats[("raketa", "77015556677@c.us")]
     assert "уже позван" in await real(None, "raketa", "77015556677@c.us", chat, FRONT, "ещё раз")   # no second Telegram call
+
+
+async def test_a_customer_is_asked_whether_he_chose_at_most_once_a_week(bot):
+    """He writes again the next day and goes quiet again: no second «удалось выбрать?» — not even after a restart."""
+    bot["followup_hours"] = 3
+    noon = 1797490800.0
+    chat = B._chat("raketa", "77015556677@c.us")
+    chat.bot_at, chat.last_in_ts = noon - 4 * 3600, noon - 4 * 3600 - 60
+    log = []
+    async with transport(log, []) as client:
+        assert await B.send_followups(client, now=noon) == 1
+        day = noon + 86400
+        chat.bot_at, chat.last_in_ts = day - 4 * 3600, day - 4 * 3600 - 60
+        assert await B.send_followups(client, now=day) == 0
+        B._chats.clear()                               # restart: memory is gone, the database remembers
+        again = B._chat("raketa", "77015556677@c.us")
+        again.bot_at, again.last_in_ts = day - 4 * 3600, day - 4 * 3600 - 60
+        assert await B.send_followups(client, now=day) == 0
+        week = noon + 8 * 86400
+        again.bot_at, again.last_in_ts = week - 4 * 3600, week - 4 * 3600 - 60
+        assert await B.send_followups(client, now=week) == 1
+    assert len(sent_texts(log)) == 2
+
+
+def test_no_reminder_in_a_chat_handed_to_the_manager_or_with_a_saved_contact(bot):
+    noon = 1797490800.0
+    chat = B._chat("raketa", "77015556677@c.us")
+    chat.bot_at, chat.last_in_ts = noon - 4 * 3600, noon - 4 * 3600 - 60
+    assert B.followup_due(chat, noon, 3)
+    chat.staff_called = noon - 4 * 3600
+    assert not B.followup_due(chat, noon, 3)
+    chat.staff_called, chat.saved = 0.0, True
+    assert not B.followup_due(chat, noon, 3)
