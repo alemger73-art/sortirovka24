@@ -9,6 +9,8 @@ import StorageImg from '@/components/StorageImg';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { client, withRetry } from '@/lib/api';
 import { fetchWithCache } from '@/lib/cache';
+import FeaturedSets from '@/components/FeaturedSets';
+import { parseFeaturedSets, pickSets, type SetCard } from '@/lib/featuredSets';
 
 type Dish = { id: number; name: string; price: number; image: string; to: string };
 type Cat = { slug: string; name: string; image: string };
@@ -45,6 +47,7 @@ export default function HomeFood({ banners, heroImage }: { banners: any[]; heroI
   const [cats, setCats] = useState<Cat[]>([]);
   const [dishes, setDishes] = useState<Dish[]>([]);
   const [settings, setSettings] = useState<Record<string, string>>({});
+  const [sets, setSets] = useState<SetCard[]>([]);
 
   useEffect(() => {
     let cancelled = false;
@@ -61,6 +64,9 @@ export default function HomeFood({ banners, heroImage }: { banners: any[]; heroI
       const items: any[] = (itemRes?.data?.items ?? itemRes?.items ?? []).filter((i: any) => i.is_active !== false && i.available !== false && i.image_url && Number(i.price) > 0);
       const bySlug = new Map(catRows.filter((c) => c.is_active !== false && c.slug).map((c) => [c.slug, c]));
       const catOf = (slug: string) => bySlug.get(slug)?.id;
+      const featured = parseFeaturedSets(rows.find((r) => r.setting_key === 'featured_sets')?.setting_value);
+      setSets(pickSets(featured, catRows.filter((c) => c.is_active !== false), items)
+        .map((i) => ({ id: i.id, name: String(i.name).trim(), price: Number(i.price), image: i.image_url })));
 
       setCats(CATS.flatMap((c) => {
         const id = catOf(c.slug);
@@ -91,6 +97,7 @@ export default function HomeFood({ banners, heroImage }: { banners: any[]; heroI
   }, [banners, kz]);
 
   const kitchen = kitchenNow(settings.working_hours || '');
+  const featured = parseFeaturedSets(settings.featured_sets);
   return (
     <section className="home-food a-section a-food" aria-label={tx('Доставка еды DAM ALEM', 'DAM ALEM тамақ жеткізу')}>
       <div className="a-head">
@@ -100,6 +107,11 @@ export default function HomeFood({ banners, heroImage }: { banners: any[]; heroI
         </div>
         <Link to="/food" className="a-more">{tx('Всё меню', 'Барлық мәзір')}<ArrowRight size={15} /></Link>
       </div>
+      {featured && sets.length > 0 && (
+        <div className="mb-4">
+          <FeaturedSets title={featured.title} note={featured.note} sets={sets} hrefFor={(id) => `/food#product=${id}`} pickLabel={tx('Выбрать', 'Таңдау')} />
+        </div>
+      )}
       {cats.length > 0 && (
         <nav aria-label={tx('Категории меню', 'Мәзір санаттары')} className="a-scroll a-cats">
           {cats.map((c) => (

@@ -10,6 +10,8 @@ import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import Layout from '@/components/Layout';
 import { FoodStoreHeader } from '@/components/damalem/FoodStoreLayout';
+import FeaturedSets from '@/components/FeaturedSets';
+import { parseFeaturedSets, pickSets } from '@/lib/featuredSets';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { client, withRetry } from '@/lib/api';
 import { fetchWithCache } from '@/lib/cache';
@@ -766,6 +768,9 @@ export default function Food() {
     const popular = items.filter(i => i.is_popular || i.is_recommended);
     return (popular.length > 1 ? popular : menuCategorySections.flatMap(section => section.items)).slice(0, 8);
   }, [items, menuCategorySections]);
+  // A seasonal block of sets first in the menu (food setting `featured_sets`).
+  const featuredSets = useMemo(() => parseFeaturedSets(settings.featured_sets), [settings.featured_sets]);
+  const featuredItems = useMemo(() => pickSets(featuredSets, categories, items), [featuredSets, categories, items]);
   const patchSearch = useCallback((patch: (p: URLSearchParams) => void, replace = false) => {
     setSearchParams(prev => {
       const next = new URLSearchParams(prev);
@@ -967,6 +972,17 @@ export default function Food() {
     const index = availableGiftChoices.findIndex((gift) => gift.id === selectedGiftId);
     setSelectedGiftId(availableGiftChoices[(index + 1) % availableGiftChoices.length]?.id ?? null);
   }, [availableGiftChoices, selectedGiftId]);
+  const productDeepLinkRef = useRef(0);
+  useEffect(() => {
+    if (items.length === 0 || typeof window === 'undefined') return;
+    const id = Number(new URLSearchParams(window.location.hash.replace(/^#\??/, '')).get('product'));
+    if (!id || productDeepLinkRef.current === id) return;
+    const item = items.find(i => i.id === id);
+    if (!item) return;
+    productDeepLinkRef.current = id;
+    void openItemModal(item);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [items]);
   const sectionDeepLinkRef = useRef('');
   useEffect(() => {
     if (items.length === 0 || typeof window === 'undefined') return;
@@ -2005,6 +2021,14 @@ export default function Food() {
                 </p>
               </section>
               <SectionGuideLink section="food" />
+
+              {featuredSets && featuredItems.length > 0 ? (
+                <div className="mt-3">
+                  <FeaturedSets title={featuredSets.title} note={featuredSets.note} pickLabel={st("Выбрать")}
+                    sets={featuredItems.map(i => ({ id: i.id, name: localized(i, 'name') || i.name, price: i.price, image: getItemImage(i) }))}
+                    onPick={id => { const item = items.find(i => i.id === id); if (item) void openItemModal(item); }} />
+                </div>
+              ) : null}
 
               {hitItems.length > 0 ? (
                 <section id="alem-hits" className="dam-market-hits">
