@@ -32,6 +32,11 @@ class OrderBody(BaseModel):
     params: dict[str, Any] = {}
 
 
+class CoverBody(BaseModel):
+    preset: str
+    job_id: int
+
+
 class SettingsBody(BaseModel):
     enabled: Optional[bool] = None
     kaspi_phone: Optional[str] = None
@@ -71,7 +76,7 @@ async def view(authorization: str | None = Auth, db: AsyncSession = Depends(get_
         mine = {"balance": await svc.balance(db, user_id), "jobs": await svc.own_jobs(db, user_id),
                 "topups": await svc.own_topups(db, user_id)}
     return {"open": settings["enabled"], "owner_test": owner and not settings["enabled"], "free": owner,
-            "catalog": svc.catalog(settings), "models": svc.ai_models.public_catalog(settings), "packs": settings["packs"],
+            "catalog": svc.catalog(settings), "presets": svc.ai_presets.public_list(settings), "models": svc.ai_models.public_catalog(settings), "packs": settings["packs"],
             "kaspi": {"phone": settings["kaspi_phone"], "name": settings["kaspi_name"]}, "signed_in": bool(user_id), "mine": mine}
 
 
@@ -131,7 +136,7 @@ async def file(key: str, authorization: str | None = Auth, db: AsyncSession = De
 
 
 async def _is_result(db, key: str) -> bool:
-    return bool(await db.scalar(text("SELECT 1 FROM ai_files WHERE key = :k AND kind = 'result'"), {"k": key}))
+    return bool(await db.scalar(text("SELECT 1 FROM ai_files WHERE key = :k AND kind IN ('result', 'cover')"), {"k": key}))
 
 
 async def _admin(authorization: str | None = Auth, db: AsyncSession = Depends(get_db)):
@@ -147,3 +152,11 @@ async def admin(db: AsyncSession = Depends(get_db)):
 @router.put("/admin/settings", dependencies=[Depends(_admin)])
 async def admin_settings(body: SettingsBody, db: AsyncSession = Depends(get_db)):
     return await svc.save_settings(db, body.model_dump(exclude_none=True))
+
+
+@router.put("/admin/cover", dependencies=[Depends(_admin)])
+async def admin_cover(body: CoverBody, db: AsyncSession = Depends(get_db)):
+    try:
+        return await svc.set_cover(db, body.preset, body.job_id)
+    except svc.StudioError as exc:
+        _fail(exc)

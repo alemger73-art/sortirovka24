@@ -18,14 +18,15 @@ export interface Template {
   id: TemplateId; title: string; price: number; kind: 'image' | 'video'; about: string;
   deeds?: { id: string; boy: string; girl: string }[]; motions?: string[]; styles?: string[];
 }
+export interface Preset { id: string; group: string; title: string; about: string; kind: 'image' | 'video'; price: number; cover: string | null }
 export interface Job {
-  id: number; template: TemplateId | 'free'; title: string; kind: 'image' | 'video'; status: JobStatus; status_ru: string;
+  id: number; template: TemplateId | 'free' | 'preset'; title: string; kind: 'image' | 'video'; status: JobStatus; status_ru: string;
   cost: number; result_url: string | null; error: string | null; created_at: string; params: Record<string, string>;
 }
 export interface Topup { id: number; amount: number; credits: number; status: 'pending' | 'paid' | 'rejected'; code: string; at?: string;
   kaspi_phone?: string; kaspi_name?: string }
 export interface StudioView {
-  open: boolean; owner_test: boolean; free: boolean; catalog: Template[]; models: StudioModel[]; packs: [number, number][];
+  open: boolean; owner_test: boolean; free: boolean; catalog: Template[]; presets: Preset[]; models: StudioModel[]; packs: [number, number][];
   kaspi: { phone: string; name: string }; signed_in: boolean;
   mine: { balance: number; jobs: Job[]; topups: Topup[] } | null;
 }
@@ -55,5 +56,6 @@ export const studioApi = {
   view: () => call<StudioView>(''),
   uploadPhoto: (image: string) => call<{ key: string }>('/photos', post({ image })),
   topup: (amount: number) => call<Topup>('/topups', post({ amount })),
-  order: (template: TemplateId | 'free', params: Record<string, unknown>) => call<Job>('/orders', post({ template, params })),
+  setCover: (preset: string, jobId: number) => call<unknown>('/admin/cover', { method: 'PUT', body: JSON.stringify({ preset, job_id: jobId }) }),
+  order: (template: TemplateId | 'free' | 'preset', params: Record<string, unknown>) => call<Job>('/orders', post({ template, params })),
 };

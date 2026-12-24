@@ -14,7 +14,7 @@ import { usePageSeo } from '@/hooks/usePageSeo';
 import { getAccountToken } from '@/lib/accountApi';
 import { openAuthPrompt } from '@/lib/localAuth';
 import { shrinkPhoto } from '@/lib/photo';
-import { resultKey, resultUrl, studioApi, type Job, type ModelKind, type StudioModel, type StudioView, type Template, type TemplateId, type Topup } from '@/lib/aiStudio';
+import { resultKey, resultUrl, studioApi, type Job, type ModelKind, type Preset, type StudioModel, type StudioView, type Template, type TemplateId, type Topup } from '@/lib/aiStudio';
 import '@/styles/ai-studio.css';
 
 type Say = (ru: string, kz: string) => string;
@@ -176,6 +176,99 @@ function OrderSheet({ template, view, say, onClose, onOrdered }: { template: Tem
   );
 }
 
+/* ------------------------------ templates ------------------------------ */
+function Cover({ url, kind }: { url: string; kind: 'image' | 'video' }) {
+  const src = resultUrl(url);
+  return kind === 'video' && /\.(mp4|webm|mov)(\?|$)|\/video\/upload\//.test(url)
+    ? <video src={src} muted loop autoPlay playsInline preload="metadata" />
+    : <img src={src} alt="" loading="lazy" />;
+}
+
+function Presets({ presets, say, onPick }: { presets: Preset[]; say: Say; onPick: (p: Preset) => void }) {
+  const groups = useMemo(() => Array.from(new Set(presets.map((p) => p.group))), [presets]);
+  const [group, setGroup] = useState('');
+  const shown = group ? presets.filter((p) => p.group === group) : presets;
+  return (
+    <section className="ais-in ais-presets" aria-label={say('Шаблоны', 'Үлгілер')}>
+      <div className="ais-presets-head">
+        <h2 className="ais-h2">{say('Шаблоны: одно фото — и готово', 'Үлгілер: бір фото — болды')}</h2>
+        <div className="ais-opt" role="tablist">
+          <button type="button" role="tab" aria-selected={!group} className={!group ? 'is-on' : ''} onClick={() => setGroup('')}>{say('Все', 'Барлығы')}</button>
+          {groups.map((g) => <button type="button" role="tab" key={g} aria-selected={group === g} className={group === g ? 'is-on' : ''} onClick={() => setGroup(g)}>{g}</button>)}
+        </div>
+      </div>
+      <ul className="ais-preset-grid">
+        {shown.map((p) => (
+          <li key={p.id}>
+            <button type="button" className={`ais-preset g-${groups.indexOf(p.group)}`} onClick={() => onPick(p)}>
+              {p.cover ? <Cover url={p.cover} kind={p.kind} /> : <span className="ais-preset-art" aria-hidden="true">{p.kind === 'video' ? <Film size={28} /> : <ImageIcon size={28} />}</span>}
+              <span className="ais-preset-label">
+                <strong>{p.title}</strong>
+                <span>{p.about}</span>
+                <b>{p.kind === 'video' ? say('видео · ', 'бейне · ') : say('фото · ', 'фото · ')}{money(p.price)}</b>
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function PresetSheet({ preset, view, say, onClose, onOrdered, needLogin }: { preset: Preset; view: StudioView; say: Say; onClose: () => void; onOrdered: () => void; needLogin: () => boolean }) {
+  const [photo, setPhoto] = useState('');
+  const [preview, setPreview] = useState('');
+  const [consent, setConsent] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [sending, setSending] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const balance = view.mine?.balance ?? 0;
+  const short = !view.free && !!view.mine && balance < preset.price;
+
+  async function pick(files: FileList | null) {
+    const file = files?.[0];
+    if (!file || needLogin()) return;
+    setUploading(true);
+    try {
+      const image = await shrinkPhoto(file, 1600, 0.88);
+      setPhoto((await studioApi.uploadPhoto(image)).key);
+      setPreview(image);
+    } catch (e) { toast.error(errText(e)); } finally { setUploading(false); if (fileRef.current) fileRef.current.value = ''; }
+  }
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    if (needLogin()) return;
+    setSending(true);
+    try {
+      await studioApi.order('preset', { preset: preset.id, photo, consent });
+      toast.success(say('Создаём — результат появится в «Моих работах» через пару минут.', 'Жасап жатырмыз — бірнеше минуттан кейін шығады.'));
+      onOrdered();
+    } catch (err) { toast.error(errText(err)); } finally { setSending(false); }
+  }
+  return (
+    <div className="ais-sheet" role="dialog" aria-modal="true" aria-label={preset.title}>
+      <form className="ais-sheet-card" onSubmit={submit}>
+        <button type="button" className="ais-close" onClick={onClose} aria-label={say('Закрыть', 'Жабу')}><X size={20} /></button>
+        <h2>{preset.title}</h2>
+        <p className="ais-muted">{preset.about}</p>
+        {preset.cover && <div className="ais-sheet-cover"><Cover url={preset.cover} kind={preset.kind} /></div>}
+        <button type="button" className={`ais-drop${preview ? ' has-photo' : ''}`} onClick={() => fileRef.current?.click()} disabled={uploading}>
+          {preview ? <img src={preview} alt="" /> : <><Camera size={26} /><span>{say('Ваше фото: лицо крупно и хорошо видно', 'Фотоңыз: бет анық көрінсін')}</span></>}
+          {uploading && <Loader2 className="ais-spin ais-drop-spin" size={22} />}
+        </button>
+        <input ref={fileRef} type="file" accept="image/*" hidden onChange={(e) => pick(e.target.files)} />
+        <label className="ais-check"><input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
+          {say('На фото я или люди, которые согласны. Чужие фото без разрешения загружать нельзя.', 'Фотода мен немесе келісім берген адамдар.')}</label>
+        <button type="submit" className="ais-btn" disabled={sending || short || !photo || !consent}>
+          {sending ? <Loader2 className="ais-spin" size={18} /> : <Sparkles size={18} />}
+          {view.free ? say('Создать (тест)', 'Жасау (тест)') : `${say('Создать за', 'Жасау')} ${money(preset.price)}`}
+        </button>
+        {short && <p className="ais-warn">{say(`Не хватает кредитов: на балансе ${balance}.`, `Кредит жетпейді: ${balance}.`)}</p>}
+      </form>
+    </div>
+  );
+}
+
 /* ------------------------------ composer ------------------------------ */
 type Ref = { key: string; preview: string };
 const KIND_TABS: { kind: ModelKind; ru: string; kz: string; Icon: typeof Film }[] = [
@@ -331,7 +424,7 @@ function Composer({ view, say, seed, onOrdered, needLogin }: {
 }
 
 /* ------------------------------ gallery ------------------------------ */
-function Tile({ job, say, onSeed }: { job: Job; say: Say; onSeed: (s: { kind: ModelKind; ref?: Ref; prompt?: string; model?: string }) => void }) {
+function Tile({ job, say, onSeed, owner }: { job: Job; say: Say; owner: boolean; onSeed: (s: { kind: ModelKind; ref?: Ref; prompt?: string; model?: string }) => void }) {
   const url = job.result_url ? resultUrl(job.result_url) : '';
   const key = resultKey(job.result_url);
   async function share() {
@@ -361,6 +454,11 @@ function Tile({ job, say, onSeed }: { job: Job; say: Say; onSeed: (s: { kind: Mo
             <button type="button" className="ais-mini" onClick={() => onSeed({ kind: 'video', ref, prompt: '' })}><Film size={15} />{say('Оживить', 'Жандандыру')}</button>
             <button type="button" className="ais-mini" onClick={() => onSeed({ kind: 'upscale', ref, model: 'upscale' })}><Wand2 size={15} />{say('Улучшить', 'Жақсарту')}</button>
           </>}
+          {owner && job.template === 'preset' && job.status === 'done' && (
+            <button type="button" className="ais-mini" onClick={() => studioApi.setCover(job.params.preset, job.id)
+              .then(() => toast.success(say('Теперь это обложка шаблона', 'Үлгі мұқабасы болды'))).catch((e) => toast.error(errText(e)))}>
+              <ImageIcon size={15} />{say('Сделать обложкой', 'Мұқаба ету')}</button>
+          )}
           {job.template === 'free' && job.params.prompt && (
             <button type="button" className="ais-icon" title={say('Повторить запрос', 'Қайталау')}
               onClick={() => onSeed({ kind: job.kind === 'video' ? 'video' : 'image', prompt: job.params.prompt, model: job.params.model })}><RotateCcw size={16} /></button>
@@ -384,6 +482,7 @@ export default function AiStudioPage() {
   const [view, setView] = useState<StudioView | null>(null);
   const [error, setError] = useState('');
   const [ordering, setOrdering] = useState<Template | null>(null);
+  const [preset, setPreset] = useState<Preset | null>(null);
   const [toppingUp, setToppingUp] = useState(false);
   const [seed, setSeed] = useState<{ kind: ModelKind; ref?: Ref; prompt?: string; model?: string; n: number } | null>(null);
 
@@ -420,18 +519,21 @@ export default function AiStudioPage() {
         </header>
         {pending.map((t) => <p key={t.id} className="ais-in ais-pending">{say(`Пополнение ${t.code} на ${money(t.amount)} проверяем`, `${t.code} тексерілуде`)}</p>)}
 
+        <Presets presets={view.presets} say={say} onPick={(p) => { if (!needLogin()) setPreset(p); }} />
+
+        <h2 className="ais-in ais-h2 ais-studio-title">{say('Студия: своими словами', 'Студия: өз сөзіңізбен')}</h2>
         <div className="ais-in ais-work">
           <Composer view={view} say={say} seed={seed} needLogin={needLogin} onOrdered={() => void load()} />
           <section className="ais-gallery" aria-label={say('Мои работы', 'Менің жұмыстарым')}>
             <h2 className="ais-h2">{say('Мои работы', 'Менің жұмыстарым')}</h2>
             {view.mine?.jobs.length ? (
-              <ul className="ais-grid">{view.mine.jobs.map((j) => <Tile key={j.id} job={j} say={say} onSeed={(s) => setSeed({ ...s, n: Date.now() })} />)}</ul>
+              <ul className="ais-grid">{view.mine.jobs.map((j) => <Tile key={j.id} job={j} say={say} owner={view.free} onSeed={(s) => setSeed({ ...s, n: Date.now() })} />)}</ul>
             ) : <p className="ais-muted">{say('Здесь появятся ваши фото и видео. Напишите запрос слева и нажмите «Создать».', 'Мұнда жұмыстарыңыз шығады.')}</p>}
           </section>
         </div>
 
         <section className="ais-in">
-          <h2 className="ais-h2">{say('Готовые эффекты', 'Дайын эффектілер')}</h2>
+          <h2 className="ais-h2">{say('Поздравления', 'Құттықтаулар')}</h2>
           <div className="ais-effects">
             {view.catalog.map((t) => (
               <button type="button" key={t.id} className={`ais-effect${t.id === 'ded_moroz' ? ' is-feature' : ''}`} onClick={() => { if (!needLogin()) setOrdering(t); }}>
@@ -447,6 +549,8 @@ export default function AiStudioPage() {
 
         {ordering && <OrderSheet template={ordering} view={view} say={say} onClose={() => setOrdering(null)}
           onOrdered={() => { setOrdering(null); void load(); }} />}
+        {preset && <PresetSheet preset={preset} view={view} say={say} needLogin={needLogin} onClose={() => setPreset(null)}
+          onOrdered={() => { setPreset(null); void load(); }} />}
         {toppingUp && <TopupSheet view={view} say={say} onClose={() => setToppingUp(false)} onMade={() => void load()} />}
       </main>
     </Layout>

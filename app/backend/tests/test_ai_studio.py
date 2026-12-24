@@ -290,3 +290,39 @@ async def test_free_prompt_is_checked_priced_and_run(env, fal, monkeypatch):
     other = await client.post(f'{BASE}/orders', json={'template': 'free', 'params': {'model': 'upscale', 'refs': [result_key], 'consent': True}},
                               headers=h['bob'])
     assert other.status_code == 400
+
+
+@pytest.mark.asyncio
+async def test_preset_redraws_then_animates_and_can_be_a_cover(env, fal):
+    client, h, maker = env
+    await _open(client, h)
+    await _topup(client, h, maker)
+    view = (await client.get(BASE, headers=h['alice'])).json()
+    rider = next(p for p in view['presets'] if p['id'] == 'steppe-rider')
+    portrait = next(p for p in view['presets'] if p['id'] == 'business-headshot')
+    assert rider['kind'] == 'video' and portrait['kind'] == 'image' and rider['price'] > portrait['price']
+    key = (await client.post(f'{BASE}/photos', json={'image': _photo()}, headers=h['alice'])).json()['key']
+    assert (await client.post(f'{BASE}/orders', json={'template': 'preset', 'params': {'preset': 'steppe-rider', 'photo': key}},
+                              headers=h['alice'])).status_code == 400     # no consent
+    job = (await client.post(f'{BASE}/orders', json={'template': 'preset', 'params': {'preset': 'steppe-rider', 'photo': key, 'consent': True}},
+                             headers=h['alice'])).json()
+    assert job['cost'] == rider['price'] and job['title'] == 'Всадник в степи' and job['kind'] == 'video'
+    await _run(maker)
+    (edit, redraw), (animate, motion) = fal.sent
+    assert edit == 'fal-ai/nano-banana/edit' and 'steppe' in redraw['prompt'] and redraw['image_urls'][0].startswith('data:image/jpeg')
+    assert 'image-to-video' in animate and motion['image_url'] == 'https://fal/card.jpg'
+    done = (await client.get(f"{BASE}/orders/{job['id']}", headers=h['alice'])).json()
+    assert done['status'] == 'done' and done['result_url'] == 'https://fal/video.mp4'
+
+    pic = (await client.post(f'{BASE}/orders', json={'template': 'preset', 'params': {'preset': 'business-headshot', 'photo': key, 'consent': True}},
+                             headers=h['alice'])).json()
+    await _run(maker)
+    url = (await client.get(f"{BASE}/orders/{pic['id']}", headers=h['alice'])).json()['result_url']
+    assert url.startswith('/api/v1/ai-studio/files/')
+    assert (await client.put(f'{BASE}/admin/cover', json={'preset': 'business-headshot', 'job_id': pic['id']}, headers=h['alice'])).status_code == 403
+    r = await client.put(f'{BASE}/admin/cover', json={'preset': 'business-headshot', 'job_id': pic['id']}, headers=h['panel'])
+    assert r.status_code == 200 and r.json()['covers']['business-headshot'] == url
+    async with maker() as db:
+        assert (await db.execute(text("SELECT kind FROM ai_files WHERE key = :k"), {'k': url.rsplit('/', 1)[1][:-4]})).scalar() == 'cover'
+    view = (await client.get(BASE)).json()
+    assert next(p for p in view['presets'] if p['id'] == 'business-headshot')['cover'] == url

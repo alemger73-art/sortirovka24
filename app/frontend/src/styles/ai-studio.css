@@ -128,3 +128,30 @@
   .ais-top h1 { font-size: 26px; }
 }
 @media (prefers-reduced-motion: reduce) { .ais-spin, .ais-tile2-wait { animation: none; } }
+
+/* templates */
+.ais-presets { margin-bottom: 30px; }
+.ais-presets-head { display: grid; gap: 10px; margin-bottom: 12px; }
+.ais-presets-head .ais-h2 { margin: 0; }
+.ais-presets-head .ais-opt { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+.ais-presets-head .ais-opt button { flex: none; }
+.ais-preset-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; }
+.ais-preset { position: relative; display: grid; align-content: end; width: 100%; aspect-ratio: 3 / 4; padding: 0; border-radius: 18px; overflow: hidden;
+  border: 1px solid var(--ais-line); background: var(--ais-surface); color: var(--ais-ink); text-align: left; cursor: pointer; }
+.ais-preset img, .ais-preset video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: transform .4s ease; }
+.ais-preset:hover img, .ais-preset:hover video { transform: scale(1.04); }
+.ais-preset-art { position: absolute; inset: 0; display: grid; place-items: center; color: rgba(255,255,255,.35); }
+.ais-preset.g-0 .ais-preset-art { background: radial-gradient(circle at 70% 20%, #5b2a1c, #15171c 70%); }
+.ais-preset.g-1 .ais-preset-art { background: radial-gradient(circle at 30% 20%, #23365e, #15171c 70%); }
+.ais-preset.g-2 .ais-preset-art { background: radial-gradient(circle at 70% 30%, #3a3a3f, #15171c 70%); }
+.ais-preset.g-3 .ais-preset-art { background: radial-gradient(circle at 50% 10%, #1f4a35, #15171c 70%); }
+.ais-preset.g-4 .ais-preset-art { background: radial-gradient(circle at 40% 15%, #5a4716, #15171c 70%); }
+.ais-preset-label { position: relative; display: grid; gap: 3px; padding: 46px 12px 12px; background: linear-gradient(transparent, rgba(0,0,0,.88) 50%); }
+.ais-preset-label strong { font-size: 15px; }
+.ais-preset-label span { font-size: 12px; color: #c9cdd6; line-height: 1.3; }
+.ais-preset-label b { font-size: 12px; color: #ffc49e; }
+.ais-sheet-cover { border-radius: 14px; overflow: hidden; aspect-ratio: 4 / 3; background: #000; }
+.ais-sheet-cover img, .ais-sheet-cover video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.ais-studio-title { margin-top: 6px; }
+@media (max-width: 480px) { .ais-preset-grid { grid-template-columns: 1fr 1fr; gap: 8px; } .ais-preset-label span { display: none; } }
+@media (prefers-reduced-motion: reduce) { .ais-preset img, .ais-preset video { transition: none; } }

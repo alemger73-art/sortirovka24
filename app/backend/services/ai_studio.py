@@ -24,7 +24,7 @@ import httpx
 from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageOps
 from sqlalchemy import text
 
-from services import ai_models, ai_prompt, fal_client
+from services import ai_models, ai_presets, ai_prompt, fal_client
 
 logger = logging.getLogger(__name__)
 KZ = ZoneInfo("Asia/Almaty")
@@ -53,6 +53,7 @@ DEFAULTS: dict[str, Any] = {
     "dm_voice": "r4256qLvKeOxOXgXDwuR",
     "usd_rate": 520,      # ₸ for one US dollar
     "markup": 2.5,        # resident's price = our fal cost × rate × markup
+    "covers": {},         # template id → example result shown on its card
 }
 
 # ---------------- templates ----------------
@@ -159,6 +160,10 @@ def clean_settings(raw: dict) -> dict:
             out[key] = value if low <= value <= high else out[key]
         except (TypeError, ValueError):
             pass
+    covers = raw.get("covers")
+    if isinstance(covers, dict):
+        out["covers"] = {k: v for k, v in covers.items() if k in ai_presets.PRESETS and isinstance(v, str)
+                         and (v.startswith("/api/v1/ai-studio/files/") or v.startswith("https://"))}
     prices = raw.get("prices")
     if isinstance(prices, dict):
         for name in TEMPLATES:
@@ -435,9 +440,19 @@ async def _validate_free(db, user_id: str, raw: dict, settings: dict) -> tuple[d
     return params, ai_models.price(model, duration, audio, settings)
 
 
+async def _validate_preset(db, user_id: str, raw: dict, settings: dict) -> tuple[dict, int]:
+    preset = ai_presets.PRESETS.get(str(raw.get("preset") or ""))
+    if not preset:
+        raise StudioError("Такого шаблона нет")
+    photo = await _own_ref(db, user_id, raw.get("photo"))
+    if not raw.get("consent"):
+        raise StudioError("Подтвердите, что люди на фото согласны")
+    return {"preset": preset.id, "photo": photo}, ai_presets.price(preset, settings)
+
+
 async def create_job(db, user_id: str, template: str, raw: dict, free: bool = False) -> dict:
     """Validate, take the credits and queue the generation. `free`: the owner's own tests."""
-    if template not in TEMPLATES and template != "free":
+    if template not in TEMPLATES and template not in ("free", "preset"):
         raise StudioError("Такого шаблона нет")
     await ensure_tables(db)
     active = await db.scalar(text("SELECT COUNT(*) FROM ai_jobs WHERE user_id = :u AND status IN ('queued', 'running')"), {"u": user_id})
@@ -446,6 +461,8 @@ async def create_job(db, user_id: str, template: str, raw: dict, free: bool = Fa
     settings = await get_settings(db)
     if template == "free":
         params, price = await _validate_free(db, user_id, raw or {}, settings)
+    elif template == "preset":
+        params, price = await _validate_preset(db, user_id, raw or {}, settings)
     else:
         params, price = await _validate(db, user_id, template, raw or {}), settings["prices"][template]
     cost = 0 if free else price
@@ -466,6 +483,9 @@ async def create_job(db, user_id: str, template: str, raw: dict, free: bool = Fa
 
 def _meta(template: str, params: dict) -> tuple[str, str]:
     """(title, image|video) of a job."""
+    if template == "preset":
+        preset = ai_presets.PRESETS.get(params.get("preset"))
+        return (preset.title, preset.kind) if preset else ("Шаблон", "image")
     if template == "free":
         model = ai_models.MODELS.get(params.get("model"), ai_models.MODELS["nano-banana"])
         return model.title, "video" if model.kind == "video" else "image"
@@ -512,9 +532,11 @@ def _data_uri(mime: str, data: bytes) -> str:
 
 def stages(job) -> list[tuple[str, str]]:
     """(stage name, fal endpoint) of each step of a job."""
+    params = json.loads(job.params)
+    if job.template == "preset":
+        return ai_presets.PRESETS[params["preset"]].steps()
     if job.template != "free":
         return TEMPLATES[job.template]["steps"]
-    params = json.loads(job.params)
     model = ai_models.MODELS[params["model"]]
     return [(model.output, ai_models.endpoint(model, bool(params.get("refs"))))]
 
@@ -529,6 +551,15 @@ async def _arguments(db, job, stage_name: str, outputs: dict, settings: dict) ->
                 raise fal_client.FalError("Фото заказа удалено")
             refs.append(_data_uri(found[0], found[1]))
         return ai_models.MODELS[params["model"]].build({**params, "refs": refs})
+    if job.template == "preset":
+        preset = ai_presets.PRESETS[params["preset"]]
+        found = await file_of(db, params["photo"])
+        if not found:
+            raise fal_client.FalError("Фото заказа удалено")
+        photo = _data_uri(found[0], found[1])
+        if stage_name == "edit":
+            return {"prompt": preset.edit, "image_urls": [photo], "num_images": 1, "output_format": "jpeg"}
+        return {"prompt": preset.motion, "image_url": outputs.get("edit") or photo, "duration": "5"}
     if job.template == "ded_moroz":
         if stage_name == "voice":
             return {"text": dm_script(params), "voice": settings["dm_voice"], "language_code": "ru", "stability": 0.45}
@@ -601,7 +632,8 @@ async def _keep_video(client: httpx.AsyncClient, job_id: int, url: str) -> str:
 async def _finish(db, client: httpx.AsyncClient, job, outputs: dict) -> None:
     from services.user_notifications import enqueue_notification
     params = json.loads(job.params)
-    picture = outputs.get("edit") or outputs.get("images") or outputs.get("image")
+    final = stages(job)[-1][0]
+    picture = None if final == "video" else outputs.get(final)
     if picture:
         image = (await client.get(picture, timeout=90)).content
         if job.template == "card":
@@ -740,6 +772,21 @@ async def run_forever(session_maker, every: float = 6.0) -> None:
 
 
 # ---------------- owner ----------------
+async def set_cover(db, preset_id: str, job_id: int) -> dict:
+    """The owner's finished example becomes the template's card picture; a stored picture is kept for good."""
+    if preset_id not in ai_presets.PRESETS:
+        raise StudioError("Такого шаблона нет")
+    row = (await db.execute(text("SELECT * FROM ai_jobs WHERE id = :i AND status = 'done'"), {"i": job_id})).first()
+    if not row or not row.result_url:
+        raise StudioError("Сначала дождитесь готового результата")
+    url = row.result_url
+    match = re.search(r"/files/([0-9a-f]{16})\.jpg$", url)
+    if match:
+        await db.execute(text("UPDATE ai_files SET kind = 'cover' WHERE key = :k"), {"k": match.group(1)})
+    settings = await get_settings(db)
+    return await save_settings(db, {"covers": {**settings["covers"], preset_id: url}})
+
+
 async def admin_view(db) -> dict:
     await ensure_tables(db)
     settings = await get_settings(db)
