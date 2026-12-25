@@ -1,0 +1,10 @@
+.hb { margin-top: 16px; display: grid; grid-template-columns: 132px minmax(0, 1fr); gap: 16px; align-items: center; padding: 12px; border-radius: 20px;
+  background: #1d1511; color: #f4ebe1; text-decoration: none; overflow: hidden; }
+.hb img { width: 132px; height: 132px; object-fit: cover; border-radius: 14px; display: block; }
+.hb-text { display: grid; gap: 6px; min-width: 0; }
+.hb .hb-text strong { font-size: 19px; line-height: 1.15; color: #f4ebe1; }
+.hb-text > span:not(.hb-btn) { color: #b9a596; font-size: 14px; line-height: 1.35; }
+.hb-test { color: #ffe08a; font-size: 12px; font-weight: 700; }
+.hb-btn { justify-self: start; display: inline-flex; align-items: center; gap: 6px; padding: 9px 14px; border-radius: 12px; background: #f2a54a; color: #241303; font-weight: 800; font-size: 14px; }
+.hb:focus-visible { outline: 2px solid #f2a54a; outline-offset: 3px; }
+@media (max-width: 420px) { .hb { grid-template-columns: 96px minmax(0, 1fr); gap: 12px; } .hb img { width: 96px; height: 120px; } }
