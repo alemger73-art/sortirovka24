@@ -57,10 +57,10 @@ class SettingsBody(BaseModel):
 async def _access(db, authorization) -> tuple[Optional[str], bool, dict]:
     """(user id or None, is owner, settings). While the studio is off it exists only for the owner."""
     settings = await svc.get_settings(db)
-    owner = await is_owner_admin(db, authorization)
+    user = await resolve_account_user(db, authorization)
+    owner = await is_owner_admin(db, authorization) or svc.is_tester(user, settings)
     if not settings["enabled"] and not owner:
         raise HTTPException(404, "Раздел скоро откроется")
-    user = await resolve_account_user(db, authorization)
     return (str(user.id) if user else None), owner, settings
 
 

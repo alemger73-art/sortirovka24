@@ -363,3 +363,16 @@ async def test_owner_commands_in_telegram(env):
         assert 'Не нашёл' in await bot.answer(db, ['подарить', '87779998877', '500'])
         assert 'Команды' in await bot.answer(db, ['что-то'])
     assert bot.is_command({'text': '/ai наценка 2'}) and not bot.is_command({'text': '/konkurs'})
+
+
+@pytest.mark.asyncio
+async def test_owner_phone_sees_the_closed_studio_and_tests_free(env, fal):
+    client, h, maker = env
+    assert (await client.get(BASE, headers=h['bob'])).status_code == 404
+    async with maker() as db:
+        await svc.save_settings(db, {'testers': ['+7 (700) 000-00-01']})   # bob's phone
+    view = await client.get(BASE, headers=h['bob'])
+    assert view.status_code == 200 and view.json()['owner_test'] is True and view.json()['free'] is True
+    job = (await client.post(f'{BASE}/orders', json={'template': 'ded_moroz', 'params': {'name': 'Алемгер'}}, headers=h['bob'])).json()
+    assert job['cost'] == 0
+    assert (await client.get(BASE, headers=h['alice'])).status_code == 404

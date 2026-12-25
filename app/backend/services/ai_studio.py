@@ -56,6 +56,7 @@ DEFAULTS: dict[str, Any] = {
     "covers": {},         # template id → example result shown on its card
     "welcome_credits": 60,  # a present on the first visit: one photo template free
     "last_report": "",    # the day of the last evening report to the owner
+    "testers": ["7002955045"],  # phones (last 10 digits) that see the closed studio and test it for free
 }
 
 # ---------------- templates ----------------
@@ -169,6 +170,9 @@ def clean_settings(raw: dict) -> dict:
         out["welcome_credits"] = welcome
     if isinstance(raw.get("last_report"), str):
         out["last_report"] = raw["last_report"][:10]
+    testers = raw.get("testers")
+    if isinstance(testers, list):
+        out["testers"] = [d for d in (re.sub(r"\D", "", str(t))[-10:] for t in testers[:20]) if len(d) == 10]
     covers = raw.get("covers")
     if isinstance(covers, dict):
         out["covers"] = {k: v for k, v in covers.items() if k in ai_presets.PRESETS and isinstance(v, str)
@@ -217,6 +221,12 @@ async def _move(db, user_id: str, delta: int, reason: str, ref: str) -> bool:
     await db.execute(text("INSERT INTO ai_ledger (user_id, delta, reason, ref, created_at) VALUES (:u, :d, :r, :f, :t)"),
                      {"u": user_id, "d": delta, "r": reason, "f": ref, "t": stamp})
     return True
+
+
+def is_tester(user, settings: dict) -> bool:
+    """The owner's own phone account and helpers he named: they see the studio while it is closed."""
+    phone = re.sub(r"\D", "", str(getattr(user, "phone", "") or ""))[-10:]
+    return bool(user) and len(phone) == 10 and phone in settings["testers"]
 
 
 async def give_welcome(db, user_id: str) -> int:
