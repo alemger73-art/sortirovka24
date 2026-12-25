@@ -62,3 +62,35 @@ async def check(prompt: str, with_photo: bool, client: httpx.AsyncClient | None 
     if not data.get("ok"):
         return Verdict(False, str(data.get("reason") or "Такой запрос в студии нельзя.")[:200])
     return Verdict(True, prompt_en=str(data.get("prompt_en") or prompt)[:2000])
+
+
+IMPROVE = """You help residents of a small district write prompts for an AI {kind} generator. Rewrite the user's idea in Russian as
+one vivid, concrete prompt of 1–3 sentences: subject, setting, light, mood, camera{motion}. Keep everything they asked for, invent no real
+people, brands or text on signs, keep it family-friendly. Reply with the prompt only, no quotes, no comments."""
+
+
+async def improve(idea: str, kind: str, client: httpx.AsyncClient | None = None) -> str:
+    """A richer prompt from a short idea; the idea itself when Claude is not reachable or the idea is not allowed."""
+    if _BANNED.search(idea):
+        return idea
+    key = (os.getenv("ANTHROPIC_API_KEY") or "").strip()
+    if not key:
+        return idea
+    system = IMPROVE.format(kind="video" if kind == "video" else "image",
+                            motion=", what moves and how the camera moves" if kind == "video" else "")
+    own = client is None
+    client = client or httpx.AsyncClient(timeout=30)
+    try:
+        r = await client.post("https://api.anthropic.com/v1/messages", timeout=30,
+                              headers={"x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json"},
+                              json={"model": os.getenv("AI_STUDIO_CHECK_MODEL", "claude-haiku-5-5"), "max_tokens": 400, "system": system,
+                                    "messages": [{"role": "user", "content": idea}]})
+        r.raise_for_status()
+        better = "".join(b.get("text", "") for b in r.json().get("content", []) if b.get("type") == "text").strip().strip('"«»')
+        return better[:1500] or idea
+    except Exception as exc:
+        logger.warning("[AIStudio] prompt improve unavailable: %r", exc)
+        return idea
+    finally:
+        if own:
+            await client.aclose()

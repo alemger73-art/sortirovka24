@@ -209,6 +209,7 @@ function App() {
               <Route path="/dom" element={<NeighborsPage />} />
               <Route path="/konkurs" element={<ContestPage />} />
               <Route path="/ai-studio" element={<AiStudioPage />} />
+              <Route path="/ai" element={<Navigate to="/ai-studio" replace />} />
               <Route path="/surveys" element={<SurveysPage />} />
               <Route path="/surveys/:id" element={<SurveyRunPage />} />
               <Route path="/useful" element={<UsefulPage />} />

@@ -23,6 +23,11 @@ class PhotoBody(BaseModel):
     image: str
 
 
+class IdeaBody(BaseModel):
+    idea: str
+    kind: str = "image"
+
+
 class TopupBody(BaseModel):
     amount: int
 
@@ -46,6 +51,7 @@ class SettingsBody(BaseModel):
     dm_voice: Optional[str] = None
     usd_rate: Optional[float] = None
     markup: Optional[float] = None
+    welcome_credits: Optional[int] = None
 
 
 async def _access(db, authorization) -> tuple[Optional[str], bool, dict]:
@@ -71,13 +77,15 @@ def _fail(exc: svc.StudioError):
 @router.get("")
 async def view(authorization: str | None = Auth, db: AsyncSession = Depends(get_db)):
     user_id, owner, settings = await _access(db, authorization)
-    mine = None
+    mine, welcome = None, 0
     if user_id:
+        welcome = await svc.give_welcome(db, user_id)
         mine = {"balance": await svc.balance(db, user_id), "jobs": await svc.own_jobs(db, user_id),
                 "topups": await svc.own_topups(db, user_id)}
     return {"open": settings["enabled"], "owner_test": owner and not settings["enabled"], "free": owner,
-            "catalog": svc.catalog(settings), "presets": svc.ai_presets.public_list(settings), "models": svc.ai_models.public_catalog(settings), "packs": settings["packs"],
-            "kaspi": {"phone": settings["kaspi_phone"], "name": settings["kaspi_name"]}, "signed_in": bool(user_id), "mine": mine}
+            "catalog": svc.catalog(settings), "presets": svc.ai_presets.public_list(settings, await svc.preset_uses(db), svc.now().date().isoformat()), "models": svc.ai_models.public_catalog(settings), "packs": settings["packs"],
+            "kaspi": {"phone": settings["kaspi_phone"], "name": settings["kaspi_name"]}, "signed_in": bool(user_id), "mine": mine, "welcome": welcome,
+            "welcome_credits": settings["welcome_credits"]}
 
 
 @router.post("/photos")
@@ -88,6 +96,16 @@ async def upload(body: PhotoBody, request: Request, authorization: str | None = 
         return {"key": await svc.save_upload(db, user_id, body.image)}
     except svc.StudioError as exc:
         _fail(exc)
+
+
+@router.post("/prompt/improve")
+async def improve_prompt(body: IdeaBody, request: Request, authorization: str | None = Auth, db: AsyncSession = Depends(get_db)):
+    check_ip_rate_limit(request, key_prefix="ai_studio_improve", window_seconds=3600, max_hits=30)
+    _signed_in((await _access(db, authorization))[0])
+    idea = body.idea.strip()
+    if not 3 <= len(idea) <= 600:
+        raise HTTPException(400, "Напишите идею — хотя бы пару слов")
+    return {"prompt": await svc.ai_prompt.improve(idea, body.kind)}
 
 
 @router.post("/topups")

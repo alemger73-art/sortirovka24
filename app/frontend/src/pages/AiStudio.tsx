@@ -6,7 +6,7 @@
  * While the studio is switched off the page answers 404 to everyone but the owner (test mode).
  */
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Camera, Copy, Download, Film, ImageIcon, Loader2, Maximize2, RotateCcw, Share2, Sparkles, Volume2, VolumeX, Wallet, Wand2, X } from 'lucide-react';
+import { Camera, Copy, Download, Film, Flame, Gift, ImageIcon, Link2, Loader2, Maximize2, MessageCircle, RotateCcw, Share2, Sparkles, Volume2, VolumeX, Wallet, Wand2, X } from 'lucide-react';
 import { toast } from 'sonner';
 import Layout from '@/components/Layout';
 import { useLanguage } from '@/contexts/LanguageContext';
@@ -14,7 +14,7 @@ import { usePageSeo } from '@/hooks/usePageSeo';
 import { getAccountToken } from '@/lib/accountApi';
 import { openAuthPrompt } from '@/lib/localAuth';
 import { shrinkPhoto } from '@/lib/photo';
-import { resultKey, resultUrl, studioApi, type Job, type ModelKind, type Preset, type StudioModel, type StudioView, type Template, type TemplateId, type Topup } from '@/lib/aiStudio';
+import { absoluteUrl, resultKey, resultUrl, studioApi, type Job, type ModelKind, type Preset, type StudioModel, type StudioView, type Template, type TemplateId, type Topup } from '@/lib/aiStudio';
 import '@/styles/ai-studio.css';
 
 type Say = (ru: string, kz: string) => string;
@@ -24,6 +24,12 @@ const money = (n: number) => `${n.toLocaleString('ru-RU')} ₸`;
 const COVERS: Record<TemplateId, string> = { ded_moroz: '/ai-art/ded-moroz.webp', animate: '', card: '' };
 const MOTION_RU: Record<string, string> = { smile: 'Улыбаются и моргают', snow: 'Идёт снег', wave: 'Машут рукой' };
 const STYLE_RU: Record<string, string> = { snow: 'Снежный вечер', fairy: 'Как советская открытка', fireworks: 'Салют' };
+
+const PENDING_KEY = 'ais-pending-preset';
+const shareText = (say: Say, title: string) => say(`Смотри, что я сделал(а) в ИИ-студии Сортировки — «${title}». Сделай так же:`,
+  `Сортировка ЖИ-студиясында жасадым — «${title}». Сен де жаса:`);
+const presetLink = (id: string) => `${window.location.origin}/ai-studio?t=${encodeURIComponent(id)}`;
+const minutes = (seconds: number, say: Say) => (seconds < 60 ? say(`~${seconds} сек`, `~${seconds} сек`) : say(`~${Math.round(seconds / 60)} мин`, `~${Math.round(seconds / 60)} мин`));
 
 function askLogin(say: Say) {
   openAuthPrompt('/ai-studio', { title: say('Войдите, чтобы создавать', 'Жасау үшін кіріңіз'),
@@ -188,8 +194,23 @@ function Presets({ presets, say, onPick }: { presets: Preset[]; say: Say; onPick
   const groups = useMemo(() => Array.from(new Set(presets.map((p) => p.group))), [presets]);
   const [group, setGroup] = useState('');
   const shown = group ? presets.filter((p) => p.group === group) : presets;
+  const popular = [...presets].filter((p) => p.uses > 0).sort((a, b) => b.uses - a.uses).slice(0, 8);
+  const card = (p: Preset) => (
+    <li key={p.id}>
+      <button type="button" className={`ais-preset g-${groups.indexOf(p.group)}`} onClick={() => onPick(p)}>
+        {p.cover ? <Cover url={p.cover} kind={p.kind} /> : <span className="ais-preset-art" aria-hidden="true">{p.kind === 'video' ? <Film size={28} /> : <ImageIcon size={28} />}</span>}
+        {p.badge && <em className={`ais-badge is-${p.badge}`}>{p.badge === 'hit' ? <><Flame size={12} />{say('Хит', 'Хит')}</> : say('Новое', 'Жаңа')}</em>}
+        <span className="ais-preset-label">
+          <strong>{p.title}</strong>
+          <span>{p.about}</span>
+          <b>{p.kind === 'video' ? say('видео · ', 'бейне · ') : say('фото · ', 'фото · ')}{money(p.price)}
+            {p.uses >= 10 && <i className="ais-uses">{say(` · сделали ${p.uses}`, ` · ${p.uses} рет`)}</i>}</b>
+        </span>
+      </button>
+    </li>
+  );
   return (
-    <section className="ais-in ais-presets" aria-label={say('Шаблоны', 'Үлгілер')}>
+    <section className="ais-in ais-presets" id="ais-presets" aria-label={say('Шаблоны', 'Үлгілер')}>
       <div className="ais-presets-head">
         <h2 className="ais-h2">{say('Шаблоны: одно фото — и готово', 'Үлгілер: бір фото — болды')}</h2>
         <div className="ais-opt" role="tablist">
@@ -197,20 +218,17 @@ function Presets({ presets, say, onPick }: { presets: Preset[]; say: Say; onPick
           {groups.map((g) => <button type="button" role="tab" key={g} aria-selected={group === g} className={group === g ? 'is-on' : ''} onClick={() => setGroup(g)}>{g}</button>)}
         </div>
       </div>
-      <ul className="ais-preset-grid">
-        {shown.map((p) => (
-          <li key={p.id}>
-            <button type="button" className={`ais-preset g-${groups.indexOf(p.group)}`} onClick={() => onPick(p)}>
-              {p.cover ? <Cover url={p.cover} kind={p.kind} /> : <span className="ais-preset-art" aria-hidden="true">{p.kind === 'video' ? <Film size={28} /> : <ImageIcon size={28} />}</span>}
-              <span className="ais-preset-label">
-                <strong>{p.title}</strong>
-                <span>{p.about}</span>
-                <b>{p.kind === 'video' ? say('видео · ', 'бейне · ') : say('фото · ', 'фото · ')}{money(p.price)}</b>
-              </span>
-            </button>
-          </li>
-        ))}
-      </ul>
+      {group ? <ul className="ais-preset-grid">{shown.map(card)}</ul> : (
+        <div className="ais-rows">
+          {popular.length >= 3 && <div className="ais-row"><h3><Flame size={15} />{say('Популярное на Сортировке', 'Сортировкада танымал')}</h3><ul className="ais-strip">{popular.map(card)}</ul></div>}
+          {groups.map((g) => (
+            <div className="ais-row" key={g}>
+              <h3>{g}<button type="button" onClick={() => setGroup(g)}>{say('Все', 'Барлығы')} {presets.filter((p) => p.group === g).length}</button></h3>
+              <ul className="ais-strip">{presets.filter((p) => p.group === g).map(card)}</ul>
+            </div>
+          ))}
+        </div>
+      )}
     </section>
   );
 }
@@ -257,6 +275,12 @@ function PresetSheet({ preset, view, say, onClose, onOrdered, needLogin }: { pre
           {uploading && <Loader2 className="ais-spin ais-drop-spin" size={22} />}
         </button>
         <input ref={fileRef} type="file" accept="image/*" hidden onChange={(e) => pick(e.target.files)} />
+        {!preview && <ul className="ais-tips">
+          <li className="is-good">{say('Лицо крупно, смотрит в камеру', 'Бет ірі, камераға қарайды')}</li>
+          <li className="is-good">{say('Светло, без фильтров', 'Жарық, сүзгісіз')}</li>
+          <li className="is-bad">{say('Тёмные очки, маска, лицо в тени', 'Қара көзілдірік, маска, көлеңке')}</li>
+          <li className="is-bad">{say('Много людей мелко', 'Көп адам, ұсақ')}</li>
+        </ul>}
         <label className="ais-check"><input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
           {say('На фото я или люди, которые согласны. Чужие фото без разрешения загружать нельзя.', 'Фотода мен немесе келісім берген адамдар.')}</label>
         <button type="submit" className="ais-btn" disabled={sending || short || !photo || !consent}>
@@ -271,6 +295,11 @@ function PresetSheet({ preset, view, say, onClose, onOrdered, needLogin }: { pre
 
 /* ------------------------------ composer ------------------------------ */
 type Ref = { key: string; preview: string };
+/** One tap adds a touch to the prompt. */
+const IDEAS: Record<'image' | 'video', string[]> = {
+  image: ['фотореализм', 'кинематографичный свет', 'закат', 'зимний вечер и гирлянды', 'аниме', 'как картина маслом', 'вид сверху', 'крупный план'],
+  video: ['камера летит следом', 'медленное приближение', 'облёт вокруг', 'падает снег', 'закат', 'замедленная съёмка', 'дрон над городом'],
+};
 const KIND_TABS: { kind: ModelKind; ru: string; kz: string; Icon: typeof Film }[] = [
   { kind: 'image', ru: 'Фото', kz: 'Сурет', Icon: ImageIcon },
   { kind: 'video', ru: 'Видео', kz: 'Бейне', Icon: Film },
@@ -293,8 +322,16 @@ function Composer({ view, say, seed, onOrdered, needLogin }: {
   const [consent, setConsent] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [sending, setSending] = useState(false);
+  const [improving, setImproving] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const boxRef = useRef<HTMLFormElement>(null);
+
+  async function improve() {
+    if (needLogin() || !model) return;
+    setImproving(true);
+    try { setPrompt((await studioApi.improve(prompt, model.kind)).prompt); } catch (e) { toast.error(errText(e)); } finally { setImproving(false); }
+  }
+  const addIdea = (idea: string) => setPrompt((p) => (p.trim() ? `${p.trim().replace(/[.,]$/, '')}, ${idea}` : idea));
 
   // «Сделать видео» / «Улучшить» / «Повторить» in the gallery start a new generation here.
   useEffect(() => {
@@ -367,11 +404,20 @@ function Composer({ view, say, seed, onOrdered, needLogin }: {
       {model.kind !== 'upscale' && (
         <label className="ais-prompt">
           <span className="sr-only">{say('Запрос', 'Сұраныс')}</span>
-          <textarea value={prompt} onChange={(e) => setPrompt(e.target.value)} maxLength={1500} rows={4}
+          <textarea value={prompt} onChange={(e) => setPrompt(e.target.value)} maxLength={1500} rows={4} enterKeyHint="done"
             placeholder={model.kind === 'video'
               ? say('Опишите сцену: кто в кадре, что происходит, как движется камера. Например: рыжая лиса бежит по заснеженному лесу, закат, камера летит следом', 'Көріністі сипаттаңыз')
               : say('Опишите картинку. Например: уютная кофейня на Сортировке зимним вечером, гирлянды, пар над чашкой, фотореализм', 'Суретті сипаттаңыз')} />
         </label>
+      )}
+      {model.kind !== 'upscale' && (
+        <div className="ais-ideas">
+          <button type="button" className="ais-mini is-ember" onClick={improve} disabled={improving || prompt.trim().length < 3}>
+            {improving ? <Loader2 className="ais-spin" size={14} /> : <Wand2 size={14} />}{say('Улучшить запрос', 'Сұранысты жақсарту')}</button>
+          {IDEAS[model.kind === 'video' ? 'video' : 'image'].map((idea) => (
+            <button type="button" key={idea} className="ais-idea" onClick={() => addIdea(idea)}>+ {idea}</button>
+          ))}
+        </div>
       )}
 
       {model.ref && (
@@ -424,48 +470,122 @@ function Composer({ view, say, seed, onOrdered, needLogin }: {
 }
 
 /* ------------------------------ gallery ------------------------------ */
-function Tile({ job, say, onSeed, owner }: { job: Job; say: Say; owner: boolean; onSeed: (s: { kind: ModelKind; ref?: Ref; prompt?: string; model?: string }) => void }) {
-  const url = job.result_url ? resultUrl(job.result_url) : '';
+type Seed = { kind: ModelKind; ref?: Ref; prompt?: string; model?: string };
+
+/** While a job runs: its steps with the current one lit, and about how long is left. */
+function Waiting({ job, say }: { job: Job; say: Say }) {
+  const steps = job.progress?.steps ?? [];
+  const at = job.progress?.step ?? 0;
+  return (
+    <div className="ais-tile2-wait">
+      <Loader2 className="ais-spin" size={24} />
+      {steps.length > 0 ? (
+        <ol className="ais-steps">{steps.map((name, n) => <li key={name} className={n < at ? 'is-done' : n === at ? 'is-now' : ''}>{name}</li>)}</ol>
+      ) : <span>{job.status_ru}</span>}
+      {!!job.progress?.eta && <span className="ais-eta">{say('осталось', 'қалды')} {minutes(job.progress.eta, say)}</span>}
+    </div>
+  );
+}
+
+/** A finished work over the whole screen with the big actions: save, send, go on from it. */
+function Viewer({ job, say, owner, onClose, onSeed, onAgain }: {
+  job: Job; say: Say; owner: boolean; onClose: () => void; onSeed: (s: Seed) => void; onAgain: (presetId: string) => void;
+}) {
+  const url = resultUrl(job.result_url || '');
+  const link = absoluteUrl(job.result_url || '');
   const key = resultKey(job.result_url);
-  async function share() {
-    if (navigator.share) { try { await navigator.share({ title: job.title, url }); return; } catch { /* closed */ } }
-    window.open(`https://wa.me/?text=${encodeURIComponent(url)}`, '_blank', 'noopener');
-  }
   const ref = key ? { key, preview: url } : undefined;
+  const invite = job.template === 'preset' ? presetLink(job.params.preset) : `${window.location.origin}/ai-studio`;
+  const message = `${shareText(say, job.title)} ${invite}\n${link}`;
+  useEffect(() => {
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', esc);
+    return () => window.removeEventListener('keydown', esc);
+  }, [onClose]);
+  async function share() {
+    if (navigator.share) { try { await navigator.share({ title: job.title, text: shareText(say, job.title), url: invite }); return; } catch { /* closed */ } }
+    window.open(`https://wa.me/?text=${encodeURIComponent(message)}`, '_blank', 'noopener');
+  }
+  const copy = () => navigator.clipboard?.writeText(link).then(() => toast.success(say('Ссылка скопирована', 'Сілтеме көшірілді')));
+  const go = (seed: Seed) => { onClose(); onSeed(seed); };
+  return (
+    <div className="ais-viewer" role="dialog" aria-modal="true" aria-label={job.title}>
+      <button type="button" className="ais-close ais-viewer-close" onClick={onClose} aria-label={say('Закрыть', 'Жабу')}><X size={22} /></button>
+      <div className="ais-viewer-media">
+        {job.kind === 'video' ? <video src={url} controls autoPlay playsInline loop /> : <img src={url} alt={job.params.prompt || job.title} />}
+      </div>
+      <div className="ais-viewer-bar">
+        <strong>{job.title}{job.params.name ? ` · ${job.params.name}` : ''}</strong>
+        <div className="ais-viewer-actions">
+          <a className="ais-btn is-small" href={url} download target="_blank" rel="noopener"><Download size={17} />{say('Скачать', 'Жүктеу')}</a>
+          <a className="ais-btn is-small is-wa" href={`https://wa.me/?text=${encodeURIComponent(message)}`} target="_blank" rel="noopener"><MessageCircle size={17} />WhatsApp</a>
+          <button type="button" className="ais-mini" onClick={share}><Share2 size={15} />{say('Поделиться', 'Бөлісу')}</button>
+          <button type="button" className="ais-mini" onClick={copy}><Link2 size={15} />{say('Ссылка', 'Сілтеме')}</button>
+          {ref && <button type="button" className="ais-mini" onClick={() => go({ kind: 'video', ref, prompt: '' })}><Film size={15} />{say('Оживить', 'Жандандыру')}</button>}
+          {ref && <button type="button" className="ais-mini" onClick={() => go({ kind: 'upscale', ref, model: 'upscale' })}><Wand2 size={15} />{say('Улучшить ×2', 'Жақсарту ×2')}</button>}
+          {job.template === 'preset' && <button type="button" className="ais-mini" onClick={() => { onClose(); onAgain(job.params.preset); }}><RotateCcw size={15} />{say('Ещё вариант', 'Тағы нұсқа')}</button>}
+          {job.template === 'free' && job.params.prompt && <button type="button" className="ais-mini"
+            onClick={() => go({ kind: job.kind === 'video' ? 'video' : 'image', prompt: job.params.prompt, model: job.params.model })}><RotateCcw size={15} />{say('Повторить', 'Қайталау')}</button>}
+          {owner && job.template === 'preset' && <button type="button" className="ais-mini" onClick={() => studioApi.setCover(job.params.preset, job.id)
+            .then(() => toast.success(say('Теперь это обложка шаблона', 'Үлгі мұқабасы болды'))).catch((e) => toast.error(errText(e)))}><ImageIcon size={15} />{say('Сделать обложкой', 'Мұқаба ету')}</button>}
+        </div>
+        <p className="ais-muted">{say('Создано ИИ в студии Сортировки. Картинки хранятся 30 дней — скачайте, что нравится.', 'ЖИ жасаған. 30 күн сақталады.')}</p>
+      </div>
+    </div>
+  );
+}
+
+function Tile({ job, say, onOpen }: { job: Job; say: Say; onOpen: (job: Job) => void }) {
+  const url = job.result_url ? resultUrl(job.result_url) : '';
+  const done = job.status === 'done' && !!url;
   return (
     <li className={`ais-tile2 is-${job.status}`}>
-      <div className="ais-tile2-media">
-        {job.status === 'done' && url ? (job.kind === 'video'
-          ? <video src={url} controls playsInline loop preload="metadata" />
-          : <img src={url} alt={job.params.prompt || job.title} loading="lazy" />)
-          : <div className="ais-tile2-wait">{job.status === 'failed'
-            ? <span>{say('Не получилось', 'Шықпады')}{job.cost ? say(' — кредиты вернулись', ' — кредит қайтты') : ''}</span>
-            : <><Loader2 className="ais-spin" size={26} /><span>{job.status_ru}</span></>}</div>}
-      </div>
+      {done ? (
+        <button type="button" className="ais-tile2-media" onClick={() => onOpen(job)} aria-label={say(`Открыть: ${job.title}`, `Ашу: ${job.title}`)}>
+          {job.kind === 'video' ? <video src={url} muted playsInline loop autoPlay preload="metadata" /> : <img src={url} alt={job.params.prompt || job.title} loading="lazy" />}
+          {job.kind === 'video' && <span className="ais-play" aria-hidden="true"><Film size={14} /></span>}
+        </button>
+      ) : (
+        <div className="ais-tile2-media">{job.status === 'failed'
+          ? <div className="ais-tile2-wait"><span>{say('Не получилось', 'Шықпады')}{job.cost ? say(' — кредиты вернулись', ' — кредит қайтты') : ''}</span>
+            {job.error && <small>{job.error.slice(0, 120)}</small>}</div>
+          : <Waiting job={job} say={say} />}</div>
+      )}
       <div className="ais-tile2-info">
         <strong>{job.title}{job.params.name ? ` · ${job.params.name}` : ''}</strong>
         {job.params.prompt && <p>{job.params.prompt}</p>}
-        <div className="ais-job-actions">
-          {job.status === 'done' && url && <>
-            <a className="ais-icon" href={url} download target="_blank" rel="noopener" title={say('Скачать', 'Жүктеу')}><Download size={16} /></a>
-            <button type="button" className="ais-icon" onClick={share} title={say('Отправить', 'Жіберу')}><Share2 size={16} /></button>
-          </>}
-          {job.status === 'done' && ref && <>
-            <button type="button" className="ais-mini" onClick={() => onSeed({ kind: 'video', ref, prompt: '' })}><Film size={15} />{say('Оживить', 'Жандандыру')}</button>
-            <button type="button" className="ais-mini" onClick={() => onSeed({ kind: 'upscale', ref, model: 'upscale' })}><Wand2 size={15} />{say('Улучшить', 'Жақсарту')}</button>
-          </>}
-          {owner && job.template === 'preset' && job.status === 'done' && (
-            <button type="button" className="ais-mini" onClick={() => studioApi.setCover(job.params.preset, job.id)
-              .then(() => toast.success(say('Теперь это обложка шаблона', 'Үлгі мұқабасы болды'))).catch((e) => toast.error(errText(e)))}>
-              <ImageIcon size={15} />{say('Сделать обложкой', 'Мұқаба ету')}</button>
-          )}
-          {job.template === 'free' && job.params.prompt && (
-            <button type="button" className="ais-icon" title={say('Повторить запрос', 'Қайталау')}
-              onClick={() => onSeed({ kind: job.kind === 'video' ? 'video' : 'image', prompt: job.params.prompt, model: job.params.model })}><RotateCcw size={16} /></button>
-          )}
-        </div>
       </div>
     </li>
+  );
+}
+
+/* ------------------------------ hero ------------------------------ */
+function Hero({ view, say, onTry }: { view: StudioView; say: Say; onTry: () => void }) {
+  const shows = view.presets.filter((p) => p.cover).slice(0, 8);
+  const gift = view.welcome_credits > 0 && (!view.mine || view.mine.jobs.length === 0);
+  return (
+    <section className="ais-hero">
+      <div className="ais-in ais-hero-grid">
+        <div className="ais-hero-text">
+          <h1>{say('Ваше фото — в любом образе. За минуту.', 'Фотоңыз — кез келген бейнеде. Бір минутта.')}</h1>
+          <p>{say('Космонавт, герой мультика, всадник в степи, Дед Мороз, который назовёт ребёнка по имени. Лучшие нейросети мира — на русском, оплата Kaspi.',
+            'Ғарышкер, мультфильм кейіпкері, даладағы шабандоз, Аяз Ата. Әлемдік үздік нейрожелілер — Kaspi арқылы.')}</p>
+          <button type="button" className="ais-btn ais-hero-cta" onClick={onTry}>
+            {gift ? <><Gift size={18} />{say('Попробовать бесплатно', 'Тегін көру')}</> : <><Sparkles size={18} />{say('Выбрать шаблон', 'Үлгі таңдау')}</>}
+          </button>
+          {gift && <p className="ais-hero-note">{say('Первая работа — в подарок. Нужен только номер телефона.', 'Алғашқы жұмыс — сыйлық. Тек телефон нөмірі керек.')}</p>}
+        </div>
+        <div className="ais-show" aria-hidden="true">
+          {shows.length >= 3 ? shows.map((p) => <span key={p.id} className="ais-show-item"><Cover url={p.cover || ''} kind={p.kind} /><em>{p.title}</em></span>)
+            : <span className="ais-show-item is-solo"><img src={COVERS.ded_moroz} alt="" /><em>{say('Видео от Деда Мороза', 'Аяз Атадан бейне')}</em></span>}
+        </div>
+      </div>
+      <ol className="ais-in ais-how">
+        <li><b>1</b><span><strong>{say('Выберите шаблон', 'Үлгі таңдаңыз')}</strong>{say('или опишите идею своими словами', 'немесе идеяңызды жазыңыз')}</span></li>
+        <li><b>2</b><span><strong>{say('Загрузите фото', 'Фото жүктеңіз')}</strong>{say('лицо крупно — и всё', 'бет ірі көрінсін')}</span></li>
+        <li><b>3</b><span><strong>{say('Получите результат', 'Нәтиже алыңыз')}</strong>{say('за 30 секунд — 3 минуты', '30 секундтан 3 минутқа дейін')}</span></li>
+      </ol>
+    </section>
   );
 }
 
@@ -475,60 +595,90 @@ export default function AiStudioPage() {
   const kz = lang === 'kz';
   const say: Say = useCallback((ru, k) => (kz ? k : ru), [kz]);
   usePageSeo({
-    title: say('ИИ-студия Сортировки — нейросети для фото и видео', 'Сортировка ЖИ-студиясы'),
-    description: say('Veo, Kling, Nano Banana и другие нейросети в одном месте: создавайте фото и видео по описанию, оживляйте снимки, заказывайте поздравление от Деда Мороза.',
-      'Veo, Kling, Nano Banana — бір жерде.'),
+    title: say('ИИ-студия Сортировки — ваше фото в любом образе', 'Сортировка ЖИ-студиясы'),
+    description: say('Космонавт, герой мультика, всадник в степи, видео от Деда Мороза с именем ребёнка. Veo, Kling, Nano Banana — на русском, оплата Kaspi. Первая работа бесплатно.',
+      'Veo, Kling, Nano Banana — Kaspi арқылы. Алғашқы жұмыс тегін.'),
   });
   const [view, setView] = useState<StudioView | null>(null);
   const [error, setError] = useState('');
   const [ordering, setOrdering] = useState<Template | null>(null);
   const [preset, setPreset] = useState<Preset | null>(null);
   const [toppingUp, setToppingUp] = useState(false);
-  const [seed, setSeed] = useState<{ kind: ModelKind; ref?: Ref; prompt?: string; model?: string; n: number } | null>(null);
+  const [opened, setOpened] = useState<Job | null>(null);
+  const [seed, setSeed] = useState<(Seed & { n: number }) | null>(null);
+  const known = useRef<Map<number, string>>(new Map());
+  const deepLinked = useRef(false);
 
-  const load = useCallback(() => studioApi.view().then(setView).catch((e) => setError(errText(e))), []);
+  const load = useCallback(() => studioApi.view().then((next) => {
+    if (next.welcome > 0) toast.success(say(`Вам подарок: ${next.welcome} кредитов — первая работа бесплатно 🎁`, `Сыйлық: ${next.welcome} кредит 🎁`), { duration: 6000 });
+    // a work that finished while the page was open: say so and offer to open it
+    for (const job of next.mine?.jobs ?? []) {
+      const before = known.current.get(job.id);
+      if (before && before !== 'done' && job.status === 'done') {
+        toast.success(say(`Готово: ${job.title}`, `Дайын: ${job.title}`), { action: { label: say('Открыть', 'Ашу'), onClick: () => setOpened(job) }, duration: 10000 });
+      }
+      known.current.set(job.id, job.status);
+    }
+    setView(next);
+  }).catch((e) => setError(errText(e))), [say]);
   useEffect(() => { void load(); }, [load]);
   const working = view?.mine?.jobs.some((j) => j.status === 'queued' || j.status === 'running');
   useEffect(() => {
     if (!working) return undefined;
-    const timer = window.setInterval(() => { void load(); }, 6000);
+    const timer = window.setInterval(() => { void load(); }, 5000);
     return () => window.clearInterval(timer);
   }, [working, load]);
 
-  const needLogin = useCallback(() => { if (getAccountToken()) return false; askLogin(say); return true; }, [say]);
+  const needLogin = useCallback((presetId?: string) => {
+    if (getAccountToken()) return false;
+    try { if (presetId) sessionStorage.setItem(PENDING_KEY, presetId); } catch { /* storage off */ }
+    askLogin(say);
+    return true;
+  }, [say]);
+  const openPreset = useCallback((p: Preset) => { if (!needLogin(p.id)) setPreset(p); }, [needLogin]);
+
+  // ?t=<template> from a shared link, or the template chosen just before signing in
+  useEffect(() => {
+    if (!view || deepLinked.current) return;
+    deepLinked.current = true;
+    let wanted = new URLSearchParams(window.location.search).get('t') || '';
+    try { wanted ||= sessionStorage.getItem(PENDING_KEY) || ''; if (getAccountToken()) sessionStorage.removeItem(PENDING_KEY); } catch { /* storage off */ }
+    const found = view.presets.find((p) => p.id === wanted);
+    if (found) openPreset(found);
+  }, [view, openPreset]);
 
   if (error && !view) return <Layout><main className="ais"><div className="ais-in ais-empty">{error}</div></main></Layout>;
   if (!view) return <Layout><main className="ais"><div className="ais-in ais-empty"><Loader2 className="ais-spin" /></div></main></Layout>;
   const pending = view.mine?.topups.filter((t) => t.status === 'pending') ?? [];
+  const toPresets = () => document.getElementById('ais-presets')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 
   return (
     <Layout>
       <main className="ais">
         {view.owner_test && <div className="ais-test">{say('Тестовый режим: страницу видите только вы, генерации бесплатные для вас.', 'Тест режимі.')}</div>}
-        <header className="ais-in ais-top">
-          <div>
-            <h1>{say('ИИ-студия', 'ЖИ-студия')}</h1>
-            <p>{say('Лучшие нейросети мира для фото и видео — на русском и в тенге.', 'Әлемдік үздік нейрожелілер — теңгемен.')}</p>
-          </div>
+        <div className="ais-in ais-bar">
+          <span className="ais-brand"><Sparkles size={16} />{say('ИИ-студия Сортировки', 'Сортировка ЖИ-студиясы')}</span>
           {view.mine ? (
             <div className="ais-wallet">
-              <Wallet size={18} /><span><b>{view.mine.balance.toLocaleString('ru-RU')}</b> {say('кредитов', 'кредит')}</span>
+              <Wallet size={16} /><span><b>{view.mine.balance.toLocaleString('ru-RU')}</b> {say('кредитов', 'кредит')}</span>
               <button type="button" className="ais-mini is-light" onClick={() => setToppingUp(true)}>{say('Пополнить', 'Толтыру')}</button>
             </div>
-          ) : <button type="button" className="ais-btn is-light" onClick={() => askLogin(say)}>{say('Войти', 'Кіру')}</button>}
-        </header>
-        {pending.map((t) => <p key={t.id} className="ais-in ais-pending">{say(`Пополнение ${t.code} на ${money(t.amount)} проверяем`, `${t.code} тексерілуде`)}</p>)}
+          ) : <button type="button" className="ais-mini is-light" onClick={() => askLogin(say)}>{say('Войти', 'Кіру')}</button>}
+        </div>
+        {pending.map((t) => <p key={t.id} className="ais-in ais-pending">{say(`Пополнение ${t.code} на ${money(t.amount)} проверяем — кредиты придут сами`, `${t.code} тексерілуде`)}</p>)}
 
-        <Presets presets={view.presets} say={say} onPick={(p) => { if (!needLogin()) setPreset(p); }} />
+        <Hero view={view} say={say} onTry={toPresets} />
+
+        <Presets presets={view.presets} say={say} onPick={openPreset} />
 
         <h2 className="ais-in ais-h2 ais-studio-title">{say('Студия: своими словами', 'Студия: өз сөзіңізбен')}</h2>
         <div className="ais-in ais-work">
-          <Composer view={view} say={say} seed={seed} needLogin={needLogin} onOrdered={() => void load()} />
+          <Composer view={view} say={say} seed={seed} needLogin={() => needLogin()} onOrdered={() => void load()} />
           <section className="ais-gallery" aria-label={say('Мои работы', 'Менің жұмыстарым')}>
             <h2 className="ais-h2">{say('Мои работы', 'Менің жұмыстарым')}</h2>
             {view.mine?.jobs.length ? (
-              <ul className="ais-grid">{view.mine.jobs.map((j) => <Tile key={j.id} job={j} say={say} owner={view.free} onSeed={(s) => setSeed({ ...s, n: Date.now() })} />)}</ul>
-            ) : <p className="ais-muted">{say('Здесь появятся ваши фото и видео. Напишите запрос слева и нажмите «Создать».', 'Мұнда жұмыстарыңыз шығады.')}</p>}
+              <ul className="ais-grid">{view.mine.jobs.map((j) => <Tile key={j.id} job={j} say={say} onOpen={setOpened} />)}</ul>
+            ) : <p className="ais-muted">{say('Здесь появятся ваши фото и видео. Выберите шаблон выше или напишите идею своими словами.', 'Мұнда жұмыстарыңыз шығады.')}</p>}
           </section>
         </div>
 
@@ -544,14 +694,27 @@ export default function AiStudioPage() {
           </div>
         </section>
 
-        <p className="ais-in ais-fine">{say('Если генерация не получилась, кредиты вернутся на баланс сами. Ваши фото хранятся 7 дней, готовые картинки — 30 дней: скачайте то, что нравится. Запросы проверяются: нельзя реальных известных людей, откровенное, насилие и политику.',
-          'Генерация шықпаса, кредит өзі қайтады.')}</p>
+        <details className="ais-in ais-rules">
+          <summary>{say('Правила студии', 'Студия ережелері')}</summary>
+          <ul>
+            <li>{say('1 кредит = 1 ₸. Цена видна на кнопке до того, как вы нажмёте «Создать». Кредиты не сгорают.', '1 кредит = 1 ₸. Баға батырмада көрінеді. Кредит күймейді.')}</li>
+            <li>{say('Если работа не получилась, кредиты сами возвращаются на баланс.', 'Жұмыс шықпаса, кредит өзі қайтады.')}</li>
+            <li>{say('Загружайте только свои фото или фото людей, которые согласны. Детей — только в детских шаблонах.', 'Тек өз фотоңызды немесе келісім берген адамдардың фотосын жүктеңіз.')}</li>
+            <li>{say('Нельзя: откровенное, насилие, наркотики, реальные известные люди и политики, поддельные документы и чужие логотипы. Такие запросы студия не примет.', 'Болмайды: ашық-шашық, зорлық, есірткі, белгілі адамдар, саясат, жалған құжаттар.')}</li>
+            <li>{say('Ваши фото хранятся 7 дней, готовые картинки — 30 дней, потом удаляются. Мы не публикуем ваши работы без вашего согласия.', 'Фото 7 күн, дайын суреттер 30 күн сақталады.')}</li>
+            <li>{say('Всё, что создано здесь, сделано искусственным интеллектом — не выдавайте это за настоящие фото и документы.', 'Мұнда жасалғанның бәрін ЖИ жасаған.')}</li>
+            <li>{say('Вопросы и возврат пополнения — в WhatsApp +7 700 428 02 80.', 'Сұрақтар — WhatsApp +7 700 428 02 80.')}</li>
+          </ul>
+        </details>
 
         {ordering && <OrderSheet template={ordering} view={view} say={say} onClose={() => setOrdering(null)}
           onOrdered={() => { setOrdering(null); void load(); }} />}
-        {preset && <PresetSheet preset={preset} view={view} say={say} needLogin={needLogin} onClose={() => setPreset(null)}
+        {preset && <PresetSheet preset={preset} view={view} say={say} needLogin={() => needLogin(preset.id)} onClose={() => setPreset(null)}
           onOrdered={() => { setPreset(null); void load(); }} />}
         {toppingUp && <TopupSheet view={view} say={say} onClose={() => setToppingUp(false)} onMade={() => void load()} />}
+        {opened && <Viewer job={opened} say={say} owner={view.free} onClose={() => setOpened(null)}
+          onSeed={(next) => setSeed({ ...next, n: Date.now() })}
+          onAgain={(id) => { const p = view.presets.find((x) => x.id === id); if (p) openPreset(p); }} />}
       </main>
     </Layout>
   );

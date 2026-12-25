@@ -806,6 +806,10 @@ async def handle_update(db: AsyncSession, client: httpx.AsyncClient, update: dic
         if str(message.get("text") or "").strip().split("@")[0] == "/topics":
             await topics_command(db, client, message)
             return
+        from services import ai_studio_telegram
+        if ai_studio_telegram.is_command(message):
+            await ai_studio_telegram.handle(db, client, message)
+            return
         if str(message.get("text") or "").strip().split("@")[0] in ("/konkurs", "/конкурс"):
             from services import contest_telegram
             await contest_telegram.summary_command(db, client, message)

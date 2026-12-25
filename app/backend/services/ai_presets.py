@@ -7,6 +7,7 @@ Names of studios, brands and real people are not used in prompts.
 from __future__ import annotations
 
 import math
+from datetime import date, timedelta
 from dataclasses import dataclass
 from typing import Optional
 
@@ -24,6 +25,7 @@ class Preset:
     about: str
     edit: Optional[str] = None      # how to redraw the photo
     motion: Optional[str] = None    # how the picture moves
+    added: str = "2026-12-01"       # cards show «Новое» for a week after this day
 
     @property
     def kind(self) -> str:
@@ -37,6 +39,8 @@ class Preset:
 
 
 VFX, LOOKS, PORTRAITS, HOLIDAY, LOCAL = "Видео-эффекты", "Образы", "Портреты и аватарки", "Праздник", "Наше, казахское"
+BUSINESS, FAMILY, KIDS = "Для бизнеса", "Семья и той", "Детям"
+PRODUCT = "Keep the product itself exactly as in the photo: shape, colours, label and proportions unchanged. "
 
 PRESETS: dict[str, Preset] = {p.id: p for p in (
     # ---- one photo → a short effect video (motion only) ----
@@ -102,6 +106,40 @@ PRESETS: dict[str, Preset] = {p.id: p for p in (
            motion="The horse gallops across the steppe, dust rises, the clothes flutter in the wind, the camera tracks alongside."),
     Preset("yurt-evening", LOCAL, "Вечер в юрте", "Уютный вечер в юрте за дастарханом.",
            edit=KEEP + "Place the person inside a decorated Kazakh yurt at a festive dastarkhan with tea and baursaks, warm evening light, photo."),
+    # ---- business: photos and a clip of the resident's own product ----
+    Preset("product-scene", BUSINESS, "Товар на красивом фоне", "Фото товара как из рекламного каталога.", added="2026-12-25",
+           edit=PRODUCT + "Place it in a premium advertising scene that suits it, soft studio light, gentle reflections, shallow depth of field, "
+                          "clean composition with free space, commercial product photography."),
+    Preset("kaspi-white", BUSINESS, "Фото для Kaspi", "Товар на чистом белом фоне, как требуют маркетплейсы.", added="2026-12-25",
+           edit=PRODUCT + "Cut it out onto a pure white background, centred, soft natural shadow under it, even light, sharp, e-commerce catalogue photo."),
+    Preset("menu-dish", BUSINESS, "Блюдо для меню", "Еда выглядит так, что хочется заказать.", added="2026-12-25",
+           edit="Keep the dish itself as in the photo. Make it a mouth-watering restaurant menu photo: beautiful plating, warm appetising light, "
+                "light steam if hot, dark wooden table, shallow depth of field, food photography."),
+    Preset("product-video", BUSINESS, "Рекламный ролик товара", "5 секунд: камера красиво облетает ваш товар.", added="2026-12-25",
+           edit=PRODUCT + "Place it in a premium advertising scene that suits it, soft studio light, clean background, commercial photo.",
+           motion="Slow cinematic camera orbit around the product, light glints sliding across it, premium commercial feel, the product stays unchanged."),
+    # ---- family and toi ----
+    Preset("old-photo-restore", FAMILY, "Реставрация старого фото", "Старое фото родных — чёткое и в цвете.", added="2026-12-25",
+           edit="Restore this old family photograph: remove scratches, dust and creases, sharpen, natural colorization, keep every face, "
+                "expression, clothing and the composition exactly as they are, do not beautify or change anyone."),
+    Preset("old-photo-alive", FAMILY, "Оживить фото родных", "Бабушка или дедушка на старом снимке улыбается и моргает.", added="2026-12-25",
+           edit="Restore this old family photograph: remove scratches and dust, sharpen, natural colorization, keep every face and detail exactly as it is.",
+           motion="The people in the photo come gently to life: they blink, smile softly and slightly turn their heads, calm, respectful, the camera stays still."),
+    Preset("toi-couple", FAMILY, "Пара на тое", "Вы вдвоём в праздничных казахских нарядах.", added="2026-12-25",
+           edit=KEEP.replace("person's", "people's") + "Dress the couple in festive Kazakh wedding attire (a white dress with a saukele for the bride, "
+                "a shapan and kalpak for the groom), an elegant banquet hall with warm lights, wedding photo."),
+    Preset("family-portrait", FAMILY, "Семейный портрет", "Вся семья в стиле студийной фотосессии.", added="2026-12-25",
+           edit="Keep every family member's face, identity and age exactly as in the photo. Make it a warm studio family portrait: "
+                "coordinated light clothing, soft light, neutral background, everyone looks their best, photo."),
+    # ---- kids: safe looks only, no free text on children's photos ----
+    Preset("kid-cartoon", KIDS, "Герой мультфильма", "Ребёнок — главный герой доброго 3D-мультика.", added="2026-12-25",
+           edit="Redraw this child as the hero of a kind family 3D animated film: big friendly eyes, soft stylized shapes, a bright magical "
+                "forest, warm light, keep the recognisable features, hair and clothes."),
+    Preset("kid-astronaut", KIDS, "Юный космонавт", "Ребёнок в скафандре среди звёзд.", added="2026-12-25",
+           edit="Keep the child's face exactly as in the photo. Dress the child in a white child-size spacesuit with the helmet off, "
+                "smiling inside a bright spaceship with planets in the window, cheerful, photo."),
+    Preset("kid-drawing-alive", KIDS, "Рисунок оживает", "Детский рисунок начинает двигаться.", added="2026-12-25",
+           motion="The child's drawing comes to life: the drawn characters move, wave and play in the same hand-drawn crayon style, the paper stays visible, joyful."),
 )}
 
 
@@ -110,7 +148,13 @@ def price(preset: Preset, settings: dict) -> int:
     return max(10, int(math.ceil(credits / 10.0)) * 10)
 
 
-def public_list(settings: dict) -> list[dict]:
-    covers = settings.get("covers") or {}
-    return [{"id": p.id, "group": p.group, "title": p.title, "about": p.about, "kind": p.kind,
-             "price": price(p, settings), "cover": covers.get(p.id)} for p in PRESETS.values()]
+def public_list(settings: dict, uses: dict[str, int] | None = None, today: str = "") -> list[dict]:
+    """Cards for the page: the three most made templates are «Хит», those added in the last 7 days «Новое»."""
+    covers, uses = settings.get("covers") or {}, uses or {}
+    hits = {k for k, n in sorted(uses.items(), key=lambda kv: -kv[1])[:3] if n >= 3}
+    def badge(p: Preset) -> str:
+        if p.id in hits:
+            return "hit"
+        return "new" if today and date.fromisoformat(today) - date.fromisoformat(p.added) <= timedelta(days=7) else ""
+    return [{"id": p.id, "group": p.group, "title": p.title, "about": p.about, "kind": p.kind, "price": price(p, settings),
+             "cover": covers.get(p.id), "uses": uses.get(p.id, 0), "badge": badge(p)} for p in PRESETS.values()]

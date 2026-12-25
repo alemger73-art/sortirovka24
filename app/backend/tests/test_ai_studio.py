@@ -114,7 +114,7 @@ async def _run(maker, times=8):
 
 
 async def _open(client, h, **extra):
-    r = await client.put(f'{BASE}/admin/settings', json={'enabled': True, **extra}, headers=h['panel'])
+    r = await client.put(f'{BASE}/admin/settings', json={'enabled': True, 'welcome_credits': 0, **extra}, headers=h['panel'])
     assert r.status_code == 200, r.text
 
 
@@ -326,3 +326,40 @@ async def test_preset_redraws_then_animates_and_can_be_a_cover(env, fal):
         assert (await db.execute(text("SELECT kind FROM ai_files WHERE key = :k"), {'k': url.rsplit('/', 1)[1][:-4]})).scalar() == 'cover'
     view = (await client.get(BASE)).json()
     assert next(p for p in view['presets'] if p['id'] == 'business-headshot')['cover'] == url
+
+
+@pytest.mark.asyncio
+async def test_welcome_present_once_and_progress_steps(env, fal):
+    client, h, maker = env
+    await _open(client, h, welcome_credits=60)
+    first = (await client.get(BASE, headers=h['bob'])).json()
+    assert first['welcome'] == 60 and first['mine']['balance'] == 60
+    again = (await client.get(BASE, headers=h['bob'])).json()
+    assert again['welcome'] == 0 and again['mine']['balance'] == 60
+    key = (await client.post(f'{BASE}/photos', json={'image': _photo()}, headers=h['bob'])).json()['key']
+    job = (await client.post(f'{BASE}/orders', json={'template': 'preset', 'params': {'preset': 'kazakh-costume', 'photo': key, 'consent': True}},
+                             headers=h['bob'])).json()
+    assert job['cost'] == 60 and job['progress'] == {'steps': ['Рисуем образ'], 'step': 0, 'eta': 25}
+    rider = (await client.post(f'{BASE}/orders', json={'template': 'preset', 'params': {'preset': 'steppe-rider', 'photo': key, 'consent': True}},
+                               headers=h['bob']))
+    assert rider.status_code == 400 and 'Не хватает' in rider.json()['detail']   # the present covers one photo template only
+    async with maker() as db:
+        await svc.save_settings(db, {'welcome_credits': 0})
+    assert (await client.get(BASE, headers=h['alice'])).json()['welcome'] == 0
+
+
+@pytest.mark.asyncio
+async def test_owner_commands_in_telegram(env):
+    from services import ai_studio_telegram as bot
+    client, h, maker = env
+    async with maker() as db:
+        assert 'скрыта' in await bot.answer(db, [])
+        assert 'открыта' in await bot.answer(db, ['открыть'])
+        assert (await svc.get_settings(db))['enabled'] is True
+        assert '×3' in await bot.answer(db, ['наценка', '3'])
+        assert 'от 1 до 10' in await bot.answer(db, ['наценка', '50'])
+        assert '+500' in await bot.answer(db, ['подарить', '8 (700) 000-00-01', '500'])
+        assert await svc.balance(db, 'bob') == 500
+        assert 'Не нашёл' in await bot.answer(db, ['подарить', '87779998877', '500'])
+        assert 'Команды' in await bot.answer(db, ['что-то'])
+    assert bot.is_command({'text': '/ai наценка 2'}) and not bot.is_command({'text': '/konkurs'})

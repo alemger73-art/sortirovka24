@@ -54,6 +54,8 @@ DEFAULTS: dict[str, Any] = {
     "usd_rate": 520,      # ₸ for one US dollar
     "markup": 2.5,        # resident's price = our fal cost × rate × markup
     "covers": {},         # template id → example result shown on its card
+    "welcome_credits": 60,  # a present on the first visit: one photo template free
+    "last_report": "",    # the day of the last evening report to the owner
 }
 
 # ---------------- templates ----------------
@@ -88,6 +90,8 @@ TEMPLATES = {
                   "steps": [("voice", "elevenlabs/tts/eleven-v4"), ("video", "fal-ai/kling-video/ai-avatar/v2/standard")]},
 }
 STATUS_RU = {"queued": "в очереди", "running": "создаётся", "done": "готово", "failed": "не получилось"}
+STAGE_RU = {"edit": "Рисуем образ", "images": "Рисуем", "image": "Улучшаем качество", "video": "Оживляем", "voice": "Записываем голос"}
+STAGE_SECONDS = {"edit": 25, "images": 25, "image": 30, "video": 120, "voice": 15}
 _BANNED = re.compile(r"(ху[йияеё]|пизд|еба[лнт]|ёба|бля[дт]|сук[аи]|муда|пидор|залуп|гандон|шлюх|наркот|убей|убить)", re.I)
 _ready: set[int] = set()
 _last_alert: dict[str, datetime] = {}
@@ -160,6 +164,11 @@ def clean_settings(raw: dict) -> dict:
             out[key] = value if low <= value <= high else out[key]
         except (TypeError, ValueError):
             pass
+    welcome = raw.get("welcome_credits")
+    if isinstance(welcome, int) and 0 <= welcome <= 1000:
+        out["welcome_credits"] = welcome
+    if isinstance(raw.get("last_report"), str):
+        out["last_report"] = raw["last_report"][:10]
     covers = raw.get("covers")
     if isinstance(covers, dict):
         out["covers"] = {k: v for k, v in covers.items() if k in ai_presets.PRESETS and isinstance(v, str)
@@ -208,6 +217,22 @@ async def _move(db, user_id: str, delta: int, reason: str, ref: str) -> bool:
     await db.execute(text("INSERT INTO ai_ledger (user_id, delta, reason, ref, created_at) VALUES (:u, :d, :r, :f, :t)"),
                      {"u": user_id, "d": delta, "r": reason, "f": ref, "t": stamp})
     return True
+
+
+async def give_welcome(db, user_id: str) -> int:
+    """The first visit of a signed-in resident: credits for one free try, once per account. Returns what was given."""
+    amount = (await get_settings(db))["welcome_credits"]
+    if not amount or await db.scalar(text("SELECT 1 FROM ai_ledger WHERE user_id = :u AND reason = 'welcome'"), {"u": user_id}):
+        return 0
+    await _move(db, user_id, amount, "welcome", "first-visit")
+    await db.commit()
+    return amount
+
+
+async def gift(db, user_id: str, amount: int, note: str) -> None:
+    """Credits from the owner (a contest prize, a partner)."""
+    await _move(db, user_id, amount, "gift", note[:60])
+    await db.commit()
 
 
 async def history(db, user_id: str, limit: int = 30) -> list[dict]:
@@ -492,13 +517,25 @@ def _meta(template: str, params: dict) -> tuple[str, str]:
     return TEMPLATES[template]["title"], TEMPLATES[template]["kind"]
 
 
+def _progress(r) -> dict:
+    """Where a running job is: its steps in words, the current one, and about how many seconds are left."""
+    try:
+        names = [name for name, _ in stages(r)]
+    except (KeyError, ValueError):
+        return {}
+    if r.status not in ("queued", "running"):
+        return {}
+    left = sum(STAGE_SECONDS.get(n, 30) for n in names[r.stage:])
+    return {"steps": [STAGE_RU.get(n, n) for n in names], "step": min(r.stage, len(names) - 1), "eta": left}
+
+
 def _job_dict(r) -> dict:
     params = json.loads(r.params or "{}")
     title, kind = _meta(r.template, params)
     return {"id": r.id, "template": r.template, "title": title, "kind": kind, "status": r.status,
             "status_ru": STATUS_RU.get(r.status, r.status), "cost": r.cost, "result_url": r.result_url,
             "error": r.error if r.status == "failed" else None, "created_at": r.created_at,
-            "params": {k: v for k, v in params.items() if k not in ("photo", "prompt_en")}}
+            "params": {k: v for k, v in params.items() if k not in ("photo", "prompt_en")}, "progress": _progress(r)}
 
 
 async def job_view(db, job_id: int) -> dict:
@@ -666,13 +703,13 @@ async def _fail(db, job, reason: str) -> None:
     logger.warning("[AIStudio] job %s failed: %s", job.id, reason)
 
 
-async def _owner_note(db, topic: str, body: str) -> None:
+async def _owner_note(db, topic: str, body: str, html_mode: bool = False) -> None:
     from services.news_agent import approval_chat, bot_token, owner_send
     if not bot_token() or not approval_chat():
         return
     try:
         async with httpx.AsyncClient(timeout=20) as client:
-            await owner_send(client, topic, "sendMessage", {"text": body})
+            await owner_send(client, topic, "sendMessage", {"text": body, **({"parse_mode": "HTML"} if html_mode else {})})
     except Exception as exc:
         logger.info("[AIStudio] owner note failed: %r", exc)
 
@@ -764,11 +801,73 @@ async def run_forever(session_maker, every: float = 6.0) -> None:
                     async with session_maker() as db:
                         await cleanup(db)
                     last_cleanup = now()
+                if external_side_effects_allowed():
+                    async with session_maker() as db:
+                        await evening_report(db)
             except asyncio.CancelledError:
                 raise
             except Exception as exc:
                 logger.warning("[AIStudio] loop error: %r", exc)
             await asyncio.sleep(every)
+
+
+async def preset_uses(db) -> dict[str, int]:
+    """How many finished works each template has — the counter and the «Хит» mark on its card."""
+    await ensure_tables(db)
+    rows = (await db.execute(text("SELECT params FROM ai_jobs WHERE template = 'preset' AND status = 'done'"))).all()
+    uses: dict[str, int] = {}
+    for (raw,) in rows:
+        preset = json.loads(raw or "{}").get("preset")
+        if preset:
+            uses[preset] = uses.get(preset, 0) + 1
+    return uses
+
+
+async def day_stats(db, since: str) -> dict:
+    """Numbers for the owner's report from a moment on (ISO time)."""
+    await ensure_tables(db)
+    q = lambda sql: db.execute(text(sql), {"s": since})
+    jobs = (await q("SELECT status, COUNT(*) AS n, COALESCE(SUM(cost), 0) AS c FROM ai_jobs WHERE created_at >= :s GROUP BY status")).all()
+    paid = (await q("SELECT COUNT(*) AS n, COALESCE(SUM(amount), 0) AS a FROM ai_topups WHERE status = 'paid' AND decided_at >= :s")).first()
+    newcomers = await db.scalar(text("SELECT COUNT(*) FROM ai_ledger WHERE reason = 'welcome' AND created_at >= :s"), {"s": since})
+    people = await db.scalar(text("SELECT COUNT(DISTINCT user_id) FROM ai_jobs WHERE created_at >= :s"), {"s": since})
+    top = (await q("SELECT template, params FROM ai_jobs WHERE status = 'done' AND created_at >= :s")).all()
+    titles: dict[str, int] = {}
+    for row in top:
+        title = _meta(row.template, json.loads(row.params or "{}"))[0]
+        titles[title] = titles.get(title, 0) + 1
+    by = {r.status: (r.n, r.c) for r in jobs}
+    return {"done": by.get("done", (0, 0))[0], "failed": by.get("failed", (0, 0))[0], "spent": by.get("done", (0, 0))[1],
+            "topups": paid.n or 0, "revenue": paid.a or 0, "newcomers": newcomers or 0, "people": people or 0,
+            "top": sorted(titles.items(), key=lambda kv: -kv[1])[:3]}
+
+
+def _n(value: int) -> str:
+    return f"{value:,}".replace(",", " ")
+
+
+def stats_text(title: str, st: dict) -> str:
+    top = ", ".join(f"{name} — {n}" for name, n in st["top"]) or "—"
+    return (f"🤖 <b>ИИ-студия: {title}</b>\n"
+            f"Готово работ: {st['done']}, не получилось: {st['failed']}\n"
+            f"Людей создавали: {st['people']}, новых (подарок): {st['newcomers']}\n"
+            f"Пополнений: {st['topups']} на {_n(st['revenue'])} ₸\n"
+            f"Списано кредитов за работы: {_n(st['spent'])}\n"
+            f"Чаще всего: {html.escape(top)}")
+
+
+async def evening_report(db) -> bool:
+    """Once a day after 21:00 Almaty time: the day in numbers to the owner's «reports» topic."""
+    moment = now()
+    settings = await get_settings(db)
+    today = moment.date().isoformat()
+    if moment.hour < 21 or settings["last_report"] == today:
+        return False
+    await save_settings(db, {"last_report": today})
+    st = await day_stats(db, moment.replace(hour=0, minute=0, second=0).isoformat(timespec="seconds"))
+    if st["done"] or st["failed"] or st["topups"] or st["newcomers"]:
+        await _owner_note(db, TOPIC_REPORT, stats_text("итоги дня", st), html_mode=True)
+    return True
 
 
 # ---------------- owner ----------------
