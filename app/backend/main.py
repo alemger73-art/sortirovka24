@@ -283,6 +283,21 @@ async def _run_shop_followups() -> None:
         logging.getLogger(__name__).warning("Shop followups stopped: %s", exc)
 
 
+async def _run_banya() -> None:
+    """Баня: unpaid holds lapse, the evening report goes to the owner."""
+    from core.database import db_manager
+    from services.banya import run_forever
+
+    while not (db_manager._initialized and db_manager.async_session_maker):
+        await asyncio.sleep(5)
+    try:
+        await run_forever(db_manager.async_session_maker)
+    except asyncio.CancelledError:
+        raise
+    except Exception as exc:
+        logging.getLogger(__name__).warning("Banya loop stopped: %s", exc)
+
+
 async def _run_ai_studio() -> None:
     """ИИ-студия: generations at fal.ai move forward in the background."""
     from core.database import db_manager
@@ -367,11 +382,12 @@ async def lifespan(app: FastAPI):
     app.state._local_addresses_task = asyncio.create_task(_run_local_addresses())
     app.state._shop_followups_task = asyncio.create_task(_run_shop_followups())
     app.state._ai_studio_task = asyncio.create_task(_run_ai_studio())
+    app.state._banya_task = asyncio.create_task(_run_banya())
 
     logger.info("=== Application startup completed (initialization running in background) ===")
     yield
 
-    for name in ("_news_agent_task", "_site_report_task", "_paid_services_task", "_ad_expiry_task", "_pos_menu_task", "_local_addresses_task", "_shop_followups_task", "_ai_studio_task"):
+    for name in ("_news_agent_task", "_site_report_task", "_paid_services_task", "_ad_expiry_task", "_pos_menu_task", "_local_addresses_task", "_shop_followups_task", "_ai_studio_task", "_banya_task"):
         task = getattr(app.state, name, None)
         if task:
             task.cancel()

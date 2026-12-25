@@ -806,6 +806,10 @@ async def handle_update(db: AsyncSession, client: httpx.AsyncClient, update: dic
         if str(message.get("text") or "").strip().split("@")[0] == "/topics":
             await topics_command(db, client, message)
             return
+        from services import banya_telegram
+        if banya_telegram.is_command(message):
+            await banya_telegram.handle(db, client, message)
+            return
         from services import ai_studio_telegram
         if ai_studio_telegram.is_command(message):
             await ai_studio_telegram.handle(db, client, message)
@@ -903,6 +907,11 @@ async def handle_update(db: AsyncSession, client: httpx.AsyncClient, update: dic
     if allowed and data.startswith("ct:") and data != "ct:x":
         from services import contest_telegram
         answer = await contest_telegram.handle_callback(db, client, data, chat_id, msg) or "Готово"
+        await tg(client, "answerCallbackQuery", {"callback_query_id": callback_id, "text": answer[:190]})
+        return
+    if allowed and data.startswith("bn:"):
+        from services import banya_telegram
+        answer = await banya_telegram.handle_callback(db, client, data, chat_id, msg) or "Готово"
         await tg(client, "answerCallbackQuery", {"callback_query_id": callback_id, "text": answer[:190]})
         return
     if allowed and data.startswith("ai:") and data != "ai:x":

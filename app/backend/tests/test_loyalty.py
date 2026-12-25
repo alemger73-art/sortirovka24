@@ -319,3 +319,24 @@ async def test_concurrent_double_spend(store):
     async with store() as db:
         assert (await L.account(db,'a')).bonus_balance==0
         assert await db.scalar(select(func.count()).select_from(Bonus).where(Bonus.kind=='SPEND'))==1
+
+
+@pytest.mark.asyncio
+async def test_banya_spends_from_the_dam_wallet_and_gives_back_with_expiry(store):
+    from services import banya
+    async with store() as db:
+        user = await db.get(User, 'a')
+        u = await L.account(db, 'a')
+        await L.post(db, u, 'EARN', 500, 'b-short', 'Short', expires_at=L.now() + timedelta(days=1))
+        await L.post(db, u, 'EARN', 700, 'b-long', 'Long', expires_at=L.now() + timedelta(days=30))
+        await db.commit()
+        assert await banya.bonus_balance(db, user) == 1200
+        await banya.spend_bonus(db, user, 7, 600)
+        await db.commit()
+        assert await banya.bonus_balance(db, user) == 600
+        await banya.restore_bonus(db, 'a', 7)
+        await banya.restore_bonus(db, 'a', 7)      # twice changes nothing
+        await db.commit()
+        assert await banya.bonus_balance(db, user) == 1200
+        lots = sorted((l.remaining, L.aware(l.expires_at) > L.now() + timedelta(days=10)) for l in (await db.scalars(select(BonusLot).where(BonusLot.account_id == u.id, BonusLot.remaining > 0))).all())
+        assert sum(r for r, _ in lots) == 1200 and any(not far for _, far in lots)   # the short-lived part keeps its short date
