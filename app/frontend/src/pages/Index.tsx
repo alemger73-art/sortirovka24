@@ -1,4 +1,3 @@
-import HomeBanya from '@/components/HomeBanya';
 import { formatPublicText } from '@/i18n/publicLocale';
 import { getStatusLabel, getPublicCategoryLabel } from '@/lib/api';
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
@@ -253,7 +252,6 @@ export default function Index() {
       <div className="kn-teaser-wrap"><ContestTeaser /></div>
       <div>
         <div className="a-wrap">
-          <HomeBanya />
           <HomeUseful />
           {isEnabled('news') && <section className="home-news a-section" aria-label={lang === 'kz' ? 'Жаңалықтар' : 'Новости'}>
             <div className="a-head"><div><span className="a-kicker">{lang === 'kz' ? 'Жаңасы' : 'Свежее'}</span><h2>{lang === 'kz' ? 'Жаңалықтар' : 'Новости'}</h2></div><Link to="/news" className="a-more">{lang === 'kz' ? 'Барлық жаңалықтар' : 'Все новости'}<ArrowRight size={15} /></Link></div>
