@@ -148,6 +148,21 @@ async def test_same_notice_twice_is_sent_once(maker):
     assert first == again and len(fake.calls("sendMessage")) == 2
 
 
+async def test_albums_with_different_photos_are_both_sent(maker, monkeypatch):
+    """Two contest entries with two photos each have the same payload: only the files differ."""
+    sent = []
+
+    async def tg(_client, method, _payload, _timeout=20, files=None):
+        sent.append((method, files))
+        return {"ok": True}
+    monkeypatch.setattr(news_agent, "tg", tg)
+    album = {"media": [{"type": "photo", "media": "attach://p0"}, {"type": "photo", "media": "attach://p1"}]}
+    for photos in ((b"cat", b"tree"), (b"dog", b"tree"), (b"dog", b"tree")):
+        files = {f"p{i}": (f"p{i}.jpg", data, "image/jpeg") for i, data in enumerate(photos)}
+        await news_agent.owner_send(None, "ads", "sendMediaGroup", album, 60, files=files)
+    assert len(sent) == 2
+
+
 def group_message(sender, mid, **extra):
     return {"update_id": mid, "message": {"message_id": mid, "chat": {"id": GROUP, "type": "supergroup", "is_forum": True},
                                           "from": {"id": sender}, "is_topic_message": True, **extra}}

@@ -574,7 +574,9 @@ async def owner_send(client: httpx.AsyncClient, kind: str, method: str, payload:
     now = time.monotonic()
     for key in [k for k, (at, _) in _recent_sends.items() if now - at > DUPLICATE_WINDOW]:
         _recent_sends.pop(key, None)
-    key = hashlib.sha1(json.dumps([kind, method, payload], sort_keys=True, default=str).encode()).hexdigest()
+    # an album's payload only names its files («attach://p0»), so their contents tell two albums apart
+    digests = {name: hashlib.sha1(part[1]).hexdigest() for name, part in (files or {}).items()}
+    key = hashlib.sha1(json.dumps([kind, method, payload, digests], sort_keys=True, default=str).encode()).hexdigest()
     if key in _recent_sends:
         logger.info("[NewsAgent] duplicate %s notice skipped", kind)
         return _recent_sends[key][1]
