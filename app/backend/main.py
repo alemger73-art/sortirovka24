@@ -736,6 +736,8 @@ if FRONTEND_DIR.is_dir():
                 headers["Cache-Control"] = "public, max-age=31536000, immutable"
             elif candidate.suffix in {".png", ".jpg", ".jpeg", ".webp", ".svg", ".ico", ".woff2", ".mp3"}:
                 headers["Cache-Control"] = "public, max-age=86400"
+            if full_path.startswith("gorod/"):
+                headers["Cache-Control"] = "no-cache"
             if candidate.name in {"index.html", "sw.js", "push-sw.js", "manifest.json", "operator.webmanifest", "offline.html"} or full_path == "":
                 headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
                 headers["CDN-Cache-Control"] = "no-store"

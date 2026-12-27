@@ -39,7 +39,7 @@ export default defineConfig(({ mode }) => ({
         skipWaiting: false,
         globPatterns: ['**/*.{js,css,ico,png,svg,woff2}'],
         // Photos load when viewed; installing the app should not download every cover.
-        globIgnores: ['news-covers/**', 'partners/**', 'food-hero-reference.png', '**/*-v2.png', '**/*-v3.png', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png',
+        globIgnores: ['gorod/**', 'news-covers/**', 'partners/**', 'food-hero-reference.png', '**/*-v2.png', '**/*-v3.png', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png',
           // Staff screens and maps load on demand: residents installing the app should not download them.
           'assets/Admin*', 'assets/admin*', 'assets/Partner*Admin*', 'assets/PartnerAdminShell*', 'assets/CabinetAdmin*',
           'assets/CabinetDriver*', 'assets/CabinetPartner*', 'assets/Dam{Operator,AlemCourier}*', 'assets/TaxiDriverHub*',
@@ -50,6 +50,7 @@ export default defineConfig(({ mode }) => ({
         // route-specific metadata and the server-rendered SEO shell.
         navigateFallbackDenylist: [
           /^\/api(?:\/|$)/,
+          /^\/gorod\//,
           /^\/(?:news|announcements|real-estate|jobs|food|directory|transport|inspectors|business|partners|masters|salons|support|questions|complaints)(?:\/|$)/,
           /^\/(?:dam-alem|delivery|cabinet|account|partner|admin)(?:\/|$)/,
         ],
