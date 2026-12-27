@@ -19,7 +19,9 @@ let owner = ''; const token = () => owner, tokens = () => { try { return [...new
 const say = t => { $('waitText').textContent = t; };
 
 async function loadScene() {
-  let r = null;
+  let r = null; const inline = document.getElementById('scene');
+  // карта может лежать прямо в странице (сжатая) — тогда отдельный файл не нужен
+  if (inline) { const bytes = Uint8Array.from(atob(inline.textContent.trim()), c => c.charCodeAt(0)); return JSON.parse(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).text()); }
   if (LIVE) { for (const t of tokens()) { r = await fetch('/api/v1/gorod/scene', { headers: { Authorization: 'Bearer ' + t } }); if (r.ok) { owner = t; break; } } if (!owner) throw new Error('closed'); }
   else { r = await fetch('scene.json'); if (!r.ok) throw new Error('load'); }
   const parts = [], rd = r.body.getReader(); let n = 0;
