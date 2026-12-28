@@ -2,12 +2,13 @@
  * «Новогодняя Сортировка» — /konkurs: yard, house, window/balcony, snowman and New Year pet of the district.
  * Residents send photos, the owner checks them, everyone signed in votes once a day in each nomination (each voting day
  * is a ticket in the voters' draw), participants share their entry link, the owner names winners and holds the draw.
- * /konkurs?e=ID opens that entry.
+ * Places follow the votes at once. A card opens to the full screen with whole photos; /konkurs?e=ID opens that entry.
  */
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppWindow, Camera, Check, Gift, Home, Loader2, PawPrint, Share2, Snowflake, Ticket, Trash2, Trees, Trophy, X } from 'lucide-react';
-import { useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
+import ContestEntryView from '@/components/ContestEntryView';
 import Layout from '@/components/Layout';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { usePageSeo } from '@/hooks/usePageSeo';
@@ -55,8 +56,8 @@ function nextDay(iso: string): string {
   return d.toISOString().slice(0, 10);
 }
 
-function askLogin(say: Say, why: 'vote' | 'apply') {
-  openAuthPrompt('/konkurs', why === 'vote'
+function askLogin(say: Say, why: 'vote' | 'apply', entryId?: number) {
+  openAuthPrompt(entryId ? `/konkurs?e=${entryId}` : '/konkurs', why === 'vote'
     ? { title: say('Войдите, чтобы проголосовать', 'Дауыс беру үшін кіріңіз'), text: say('Голос привязан к номеру телефона — так никто не накрутит.', 'Дауыс телефон нөміріне байланады — ешкім алдай алмайды.') }
     : { title: say('Войдите, чтобы участвовать', 'Қатысу үшін кіріңіз'), text: say('Заявку подают по номеру телефона, чтобы мы могли связаться с победителем.', 'Жеңімпазбен хабарласу үшін өтінім телефон нөмірі арқылы беріледі.') });
 }
@@ -88,31 +89,43 @@ function Steps({ view, say, kz }: { view: ContestView; say: Say; kz: boolean }) 
 }
 
 /* ------------------------------ entry card ------------------------------ */
-function EntryCard({ entry, say, canVote, votedHere, busy, focused, onVote, voteFrom }: {
-  entry: PublicEntry; say: Say; canVote: boolean; votedHere: boolean; busy: boolean; focused: boolean; onVote: () => void; voteFrom?: string;
-}) {
+type EntryProps = { entry: PublicEntry; say: Say; canVote: boolean; votedHere: boolean; busy: boolean; onVote: () => void; voteFrom?: string };
+
+/** Votes, sharing and the vote button: the same on the card and in the opened entry. */
+function EntryActions({ entry, say, canVote, votedHere, busy, onVote, voteFrom }: EntryProps) {
+  return (
+    <>
+      {entry.votes !== null && <span className="kn-votes">{say(`Голосов: ${entry.votes}`, `Дауыс: ${entry.votes}`)}</span>}
+      {voteFrom && <span className="kn-soon">{say(`Голосование с ${voteFrom}`, `Дауыс беру ${voteFrom} бастап`)}</span>}
+      {entry.mine && <span className="kn-mine">{say('Ваша заявка', 'Сіздің өтінім')}</span>}
+      <button type="button" className="kn-icon" onClick={() => void shareEntry(entry, say)} aria-label={say('Поделиться', 'Бөлісу')}><Share2 size={18} /></button>
+      {(canVote || votedHere) && !entry.mine && (
+        <button type="button" className="kn-vote" onClick={onVote} disabled={busy || votedHere}>
+          {votedHere ? <><Check size={16} />{say('Голос на сегодня', 'Бүгінгі дауыс')}</> : say('Голосовать', 'Дауыс беру')}
+        </button>
+      )}
+    </>
+  );
+}
+
+function EntryCard({ focused, onOpen, ...props }: EntryProps & { focused: boolean; onOpen: (photo: number) => void }) {
+  const { entry, say } = props;
   return (
     <article id={`kn-e-${entry.id}`} className={`kn-card${entry.place ? ` is-place-${entry.place}` : ''}${focused ? ' is-focused' : ''}`}>
-      <div className="kn-photos" tabIndex={0} aria-label={say('Фото участника', 'Қатысушы фотолары')}>
-        {entry.photos.map((p, i) => <img key={p} src={photoUrl(p)} alt={i === 0 ? entry.title : ''} loading="lazy" decoding="async" />)}
+      <div className="kn-photos">
+        {entry.photos.map((p, i) => (
+          <button key={p} type="button" onClick={() => onOpen(i)} aria-label={say(`Открыть фото ${i + 1}: ${entry.title}`, `${i + 1}-фотоны ашу: ${entry.title}`)}>
+            <img src={photoUrl(p)} alt="" loading="lazy" decoding="async" />
+          </button>
+        ))}
       </div>
-      {entry.photos.length > 1 && <span className="kn-count">{say(`${entry.photos.length} фото →`, `${entry.photos.length} фото →`)}</span>}
-      {entry.place && <span className="kn-place"><Trophy size={14} />{say(`${entry.place} место`, `${entry.place} орын`)}</span>}
+      {entry.photos.length > 1 && <span className="kn-count">{entry.photos.length} фото →</span>}
+      {entry.place && <span className={`kn-medal is-${Math.min(entry.place, 4)}`}><Trophy size={14} />{say(`${entry.place} место`, `${entry.place} орын`)}</span>}
       <div className="kn-card-body">
-        <h3>{entry.title}</h3>
+        <h3><button type="button" onClick={() => onOpen(0)}>{entry.title}</button></h3>
         <p className="kn-street">{entry.street}</p>
         {entry.about && <p className="kn-about">{entry.about}</p>}
-        <div className="kn-card-foot">
-          {entry.votes !== null && <span className="kn-votes">{say(`Голосов: ${entry.votes}`, `Дауыс: ${entry.votes}`)}</span>}
-          {voteFrom && <span className="kn-soon">{say(`Голосование с ${voteFrom}`, `Дауыс беру ${voteFrom} бастап`)}</span>}
-          {entry.mine && <span className="kn-mine">{say('Ваша заявка', 'Сіздің өтінім')}</span>}
-          <button type="button" className="kn-icon" onClick={() => void shareEntry(entry, say)} aria-label={say('Поделиться', 'Бөлісу')}><Share2 size={18} /></button>
-          {(canVote || votedHere) && !entry.mine && (
-            <button type="button" className="kn-vote" onClick={onVote} disabled={busy || votedHere}>
-              {votedHere ? <><Check size={16} />{say('Голос на сегодня', 'Бүгінгі дауыс')}</> : say('Голосовать', 'Дауыс беру')}
-            </button>
-          )}
-        </div>
+        <div className="kn-card-foot"><EntryActions {...props} /></div>
       </div>
     </article>
   );
@@ -250,25 +263,43 @@ export default function ContestPage() {
   const [error, setError] = useState('');
   const [tab, setTab] = useState<Nomination | 'all'>('all');
   const [busy, setBusy] = useState(false);
-  const [params] = useSearchParams();
-  const focusId = Number(params.get('e')) || 0;
+  const [params, setParams] = useSearchParams();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const openId = Number(params.get('e')) || 0;
+  const [sharedId] = useState(openId);
+  const [startPhoto, setStartPhoto] = useState(0);
 
   const load = useCallback(() => contestApi.view().then(setView).catch((e) => setError(errText(e))), []);
   useEffect(() => { void load(); }, [load]);
 
-  // A shared link opens the entry's nomination and scrolls to it once the list is there.
-  const focusEntry = view?.entries.find((e) => e.id === focusId);
+  // Someone who left the page open sees fresh votes and places when they come back to it.
   useEffect(() => {
-    if (!focusEntry) return;
-    setTab(focusEntry.nomination);
-    const timer = window.setTimeout(() => document.getElementById(`kn-e-${focusEntry.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 150);
-    return () => window.clearTimeout(timer);
-  }, [focusEntry]);
+    const refresh = () => { if (document.visibilityState === 'visible') void load(); };
+    document.addEventListener('visibilitychange', refresh);
+    return () => document.removeEventListener('visibilitychange', refresh);
+  }, [load]);
+
+  // Behind an entry opened by a shared link the list is already at its card.
+  const loaded = !!view;
+  useEffect(() => {
+    if (loaded && sharedId) document.getElementById(`kn-e-${sharedId}`)?.scrollIntoView({ block: 'center' });
+  }, [loaded, sharedId]);
+
+  const openEntry = (id: number, photo: number) => {
+    setStartPhoto(photo);
+    setParams({ e: String(id) }, { state: { fromList: true }, preventScrollReset: true });
+  };
+  /** The phone's «Back» closes the entry too, so closing one opened from the list is a step back. */
+  const closeEntry = () => {
+    if (location.state?.fromList) navigate(-1);
+    else setParams({}, { replace: true, preventScrollReset: true });
+  };
 
   const shown = useMemo(() => (view?.entries || []).filter((e) => tab === 'all' || e.nomination === tab), [view, tab]);
 
   async function vote(entry: PublicEntry) {
-    if (!getAccountToken()) { askLogin(say, 'vote'); return; }
+    if (!getAccountToken()) { askLogin(say, 'vote', entry.id); return; }
     setBusy(true);
     try {
       await contestApi.vote(entry.id);
@@ -289,6 +320,11 @@ export default function ContestPage() {
   if (error) return <Layout><div className="kn"><p className="kn-empty" role="alert">{error}</p></div></Layout>;
   if (!view) return <Layout><div className="kn kn-loading"><Loader2 className="kn-spin" size={28} /></div></Layout>;
 
+  const opened = view.entries.find((e) => e.id === openId);
+  const entryProps = (e: PublicEntry): EntryProps => ({
+    entry: e, say, busy, canVote: view.phase === 'vote' && !view.mine.votes[e.nomination], votedHere: view.mine.votes[e.nomination] === e.id,
+    onVote: () => void vote(e), voteFrom: view.phase === 'apply' ? dayLabel(view.settings.vote_from, kz) : undefined,
+  });
   const statusText = { pending: say('На проверке', 'Тексерілуде'), published: say('Участвует', 'Қатысуда'), rejected: say('Нужно поправить', 'Түзету керек') };
 
   return (
@@ -315,6 +351,12 @@ export default function ContestPage() {
           </div>
         </section>
 
+        {opened && (
+          <ContestEntryView key={opened.id} entry={opened} nomination={kz ? NOMINATIONS[opened.nomination].kz : NOMINATIONS[opened.nomination].ru}
+            startAt={startPhoto} say={say} onClose={closeEntry}>
+            <EntryActions {...entryProps(opened)} />
+          </ContestEntryView>
+        )}
         <div className="kn-in kn-body">
           {view.phase !== 'off' && view.phase !== 'soon' && (
             <section id="entries" className="kn-entries">
@@ -330,6 +372,10 @@ export default function ContestPage() {
                   return <button key={n} type="button" role="tab" aria-selected={tab === n} onClick={() => setTab(n)}>{kz ? NOMINATIONS[n].tabKz : NOMINATIONS[n].tabRu}{count ? ` ${count}` : ''}</button>;
                 })}
               </div>
+              {view.phase === 'vote' && (
+                <p className="kn-note">{say('Места — по голосам среди всех участников, меняются сразу. При равных голосах место общее. Нажмите на фото, чтобы открыть его целиком.',
+                  'Орындар барлық қатысушылар арасындағы дауыс саны бойынша бірден өзгереді. Дауыс тең болса, орын ортақ. Фотоны толық ашу үшін басыңыз.')}</p>
+              )}
               {view.phase === 'vote' && tab !== 'all' && (
                 <p className="kn-note">{view.mine.votes[tab]
                   ? say('Сегодня вы уже голосовали здесь — приходите завтра, это ещё один билетик в розыгрыше!', 'Бүгін осында дауыс бердіңіз — ертең келіңіз, бұл ұтыста тағы бір билет!')
@@ -338,9 +384,7 @@ export default function ContestPage() {
               {shown.length ? (
                 <div className="kn-grid">
                   {shown.map((e) => (
-                    <EntryCard key={e.id} entry={e} say={say} busy={busy} focused={e.id === focusId} canVote={view.phase === 'vote' && !view.mine.votes[e.nomination]}
-                      votedHere={view.mine.votes[e.nomination] === e.id} onVote={() => void vote(e)}
-                      voteFrom={view.phase === 'apply' ? dayLabel(view.settings.vote_from, kz) : undefined} />
+                    <EntryCard key={e.id} {...entryProps(e)} focused={e.id === sharedId} onOpen={(photo) => openEntry(e.id, photo)} />
                   ))}
                 </div>
               ) : (

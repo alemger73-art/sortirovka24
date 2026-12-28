@@ -306,8 +306,20 @@ async def hold_draw(db) -> list[dict]:
     return (await admin_view(db))["draw"]
 
 
+def set_places(entries: list[dict]) -> None:
+    """Places by votes across all nominations, as the prizes are given: equal votes share a place, no votes — no place.
+
+    Places marked by the owner are final and replace the count.
+    """
+    if any(e["place"] for e in entries):
+        return
+    for e in entries:
+        if e["votes"]:
+            e["place"] = 1 + sum(1 for other in entries if other["votes"] > e["votes"])
+
+
 async def public_view(db, user_id: Optional[str]) -> dict:
-    """Everything the contest page shows. Vote counts appear only once voting has started."""
+    """Everything the contest page shows. Vote counts and places appear only once voting has started."""
     settings = await get_settings(db)
     current = phase(settings)
     counts = await _votes(db) if current in ("vote", "results") else {}
@@ -317,6 +329,8 @@ async def public_view(db, user_id: Optional[str]) -> dict:
         e = _row(r)
         entries.append({k: e[k] for k in ("id", "nomination", "title", "street", "about", "photos", "place")}
                        | {"votes": counts.get(e["id"], 0) if counts else None, "mine": e["user_id"] == user_id})
+    if counts:
+        set_places(entries)
     if current in ("vote", "results"):
         entries.sort(key=lambda e: (e["place"] or 99, -(e["votes"] or 0), e["id"]))
     mine: dict = {"entries": [], "votes": {}, "tickets": 0}

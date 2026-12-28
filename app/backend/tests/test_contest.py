@@ -154,6 +154,7 @@ async def test_daily_votes_tickets_and_draw(env, monkeypatch):
     page = (await client.get(BASE, headers=h['bob'])).json()
     assert page['mine']['tickets'] == 2 and page['mine']['votes'] == {'yard': yard['id'], 'pet': pet['id']}
     assert {e['id']: e['votes'] for e in page['entries']} == {yard['id']: 2, pet['id']: 2}
+    assert [e['place'] for e in page['entries']] == [1, 1]  # equal votes share the place
 
     early = await client.post(f'{BASE}/admin/draw', headers=h['panel'])
     assert early.status_code == 400  # only after voting
@@ -166,6 +167,15 @@ async def test_daily_votes_tickets_and_draw(env, monkeypatch):
     public = (await client.get(BASE)).json()
     assert sorted(public['draw']) == ['Bob, …01', 'Carol, …02'] and 'phone' not in str(public['draw'])
     assert (await client.post(f'{BASE}/admin/draw', headers=h['alice'])).status_code == 403
+
+
+def test_places_follow_votes_until_the_owner_marks_winners():
+    entries = [{'votes': v, 'place': None} for v in (9, 5, 5, 2, 0)]
+    svc.set_places(entries)
+    assert [e['place'] for e in entries] == [1, 2, 2, 4, None]
+    marked = [{'votes': 9, 'place': 2}, {'votes': 5, 'place': 1}, {'votes': 4, 'place': None}]
+    svc.set_places(marked)
+    assert [e['place'] for e in marked] == [2, 1, None]
 
 
 def test_phase_order():

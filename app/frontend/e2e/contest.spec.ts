@@ -18,7 +18,7 @@ async function contest(page: Page, phase: 'apply' | 'vote', signedIn: boolean, p
   await page.route('**/api/**', async (route) => {
     const req = route.request(); const path = new URL(req.url()).pathname;
     if (path.endsWith('/contest/photos') && req.method() === 'POST') return route.fulfill({ status: 201, json: { key: 'a1b2c3d4e5f60718' } });
-    if (path.endsWith('/contest/photos/a1b2c3d4e5f60718.jpg')) return route.fulfill({ body: PNG, contentType: 'image/png' });
+    if (/\/contest\/photos\/a1b2c3d4e5f6071\d\.jpg$/.test(path)) return route.fulfill({ body: PNG, contentType: 'image/png' });
     if (path.endsWith('/contest/entries') && req.method() === 'POST') {
       sent.submit = req.postDataJSON();
       const entry = { id: 7, ...sent.submit, status: 'pending', reason: '', place: null };
@@ -28,7 +28,8 @@ async function contest(page: Page, phase: 'apply' | 'vote', signedIn: boolean, p
     if (path.endsWith('/contest/vote')) { sent.votes.push(req.postDataJSON().entry_id); return route.fulfill({ json: { ok: true } }); }
     if (path.endsWith('/contest')) {
       const entries = phase === 'vote' || published
-        ? [{ id: 3, nomination: 'yard', title: 'Двор на Жекибаева', street: 'Жекибаева 129', about: '', photos: ['a1b2c3d4e5f60718'], place: null, votes: null, mine: false }]
+        ? [{ id: 3, nomination: 'yard', title: 'Двор на Жекибаева', street: 'Жекибаева 129', about: '', photos: ['a1b2c3d4e5f60718', 'a1b2c3d4e5f60719'],
+            place: phase === 'vote' ? 1 : null, votes: phase === 'vote' ? 12 : null, mine: false }]
         : [];
       return route.fulfill({ json: { phase, settings: SETTINGS, entries, signed_in: signedIn, mine: { entries: own, votes: sent.votes.length ? { yard: 3 } : {}, tickets: sent.votes.length ? 1 : 0 }, draw: [] } });
     }
@@ -87,4 +88,36 @@ test('while applications are open, published entries are already on the page wit
   await expect(card).toBeVisible();
   await expect(card.getByText('Голосование с 21 декабря')).toBeVisible();
   await expect(card.getByRole('button', { name: 'Голосовать' })).toHaveCount(0);   // not before the voting days
+});
+
+test('a tapped photo opens the whole entry; «Back» and the cross close it', async ({ page }) => {
+  const sent = await contest(page, 'vote', true);
+  await page.goto('/konkurs');
+  const card = page.locator('.kn-card', { hasText: 'Двор на Жекибаева' });
+  await expect(card.getByText('1 место')).toBeVisible();
+  await card.getByRole('button', { name: 'Открыть фото 1: Двор на Жекибаева' }).click();
+  const view = page.getByRole('dialog', { name: 'Двор на Жекибаева' });
+  await expect(view.getByText('1 / 2')).toBeVisible();
+  await view.getByRole('button', { name: 'Следующее фото' }).click();
+  await expect(view.getByText('2 / 2')).toBeVisible();
+  await page.goBack();
+  await expect(view).toBeHidden();
+  await expect(page).toHaveURL(/\/konkurs$/);
+  await card.getByRole('button', { name: 'Двор на Жекибаева', exact: true }).click();
+  await view.getByRole('button', { name: 'Голосовать' }).click();
+  await expect.poll(() => sent.votes).toEqual([3]);
+  await expect(view.getByRole('button', { name: 'Голос на сегодня' })).toBeVisible();
+  await view.getByRole('button', { name: 'Закрыть' }).click();
+  await expect(view).toBeHidden();
+});
+
+test('a shared link opens the entry; a stranger who votes is asked to sign in', async ({ page }) => {
+  await contest(page, 'vote', false);
+  await page.goto('/konkurs?e=3');
+  const view = page.getByRole('dialog', { name: 'Двор на Жекибаева' });
+  await view.getByRole('button', { name: 'Голосовать' }).click();
+  await expect(page.getByText('Войдите, чтобы проголосовать')).toBeVisible();
+  await page.reload();
+  await view.getByRole('button', { name: 'Закрыть' }).click();
+  await expect(page).toHaveURL(/\/konkurs$/);
 });
