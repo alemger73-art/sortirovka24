@@ -15,7 +15,7 @@ import { usePageSeo } from '@/hooks/usePageSeo';
 import { getAccountToken } from '@/lib/accountApi';
 import { openAuthPrompt } from '@/lib/localAuth';
 import { shrinkPhoto } from '@/lib/photo';
-import { contestApi, dayLabel, entryLink, photoUrl, type ContestView, type Nomination, type OwnEntry, type PublicEntry } from '@/lib/contest';
+import { contestApi, dayLabel, entryLink, photoUrl, voteEnd, type ContestView, type Nomination, type OwnEntry, type PublicEntry } from '@/lib/contest';
 import '@/styles/contest.css';
 
 type Say = (ru: string, kz: string) => string;
@@ -67,8 +67,8 @@ function Steps({ view, say, kz }: { view: ContestView; say: Say; kz: boolean }) 
   const s = view.settings;
   const steps = [
     { key: 'apply', title: say('Заявки', 'Өтінімдер'), when: `${dayLabel(s.apply_from, kz)} – ${dayLabel(s.apply_to, kz)}` },
-    { key: 'vote', title: say('Голосование', 'Дауыс беру'), when: `${dayLabel(s.vote_from, kz)} – ${dayLabel(s.vote_to, kz)}` },
-    { key: 'results', title: say('Итоги и подарки', 'Қорытынды мен сыйлықтар'), when: dayLabel(nextDay(s.vote_to), kz) },
+    { key: 'vote', title: say('Голосование', 'Дауыс беру'), when: `${dayLabel(s.vote_from, kz)} – ${voteEnd(s, kz)}` },
+    { key: 'results', title: say('Итоги и подарки', 'Қорытынды мен сыйлықтар'), when: dayLabel(s.vote_close ? s.vote_to : nextDay(s.vote_to), kz) },
   ];
   const order = ['soon', 'apply', 'wait', 'vote', 'results'];
   const at = order.indexOf(view.phase);
@@ -373,8 +373,8 @@ export default function ContestPage() {
                 })}
               </div>
               {view.phase === 'vote' && (
-                <p className="kn-note">{say('Места — по голосам среди всех участников, меняются сразу. При равных голосах место общее. Нажмите на фото, чтобы открыть его целиком.',
-                  'Орындар барлық қатысушылар арасындағы дауыс саны бойынша бірден өзгереді. Дауыс тең болса, орын ортақ. Фотоны толық ашу үшін басыңыз.')}</p>
+                <p className="kn-note">{say(`Голосуем до ${voteEnd(view.settings, false)}. Места — по голосам среди всех участников, меняются сразу. При равных голосах место общее. Нажмите на фото, чтобы открыть его целиком.`,
+                  `Дауыс беру ${voteEnd(view.settings, true)} дейін. Орындар барлық қатысушылар арасындағы дауыс саны бойынша бірден өзгереді. Дауыс тең болса, орын ортақ. Фотоны толық ашу үшін басыңыз.`)}</p>
               )}
               {view.phase === 'vote' && tab !== 'all' && (
                 <p className="kn-note">{view.mine.votes[tab]

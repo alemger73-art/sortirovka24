@@ -117,6 +117,8 @@ export default function AdminContest() {
             <label key={d.key} className="text-sm"><span className="mb-1 block font-medium text-gray-900">{d.label}</span>
               <Input type="date" value={form[d.key]} onChange={(e) => setForm({ ...form, [d.key]: e.target.value })} /></label>
           ))}
+          <label className="text-sm"><span className="mb-1 block font-medium text-gray-900">Закрыть голосование в последний день в (пусто — в полночь)</span>
+            <Input type="time" value={form.vote_close} onChange={(e) => setForm({ ...form, vote_close: e.target.value })} /></label>
         </div>
         {TEXTS.map((t) => (
           <label key={t.key} className="block text-sm"><span className="mb-1 block font-medium text-gray-900">{t.label}</span>

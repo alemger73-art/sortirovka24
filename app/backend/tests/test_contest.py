@@ -182,3 +182,6 @@ def test_phase_order():
     s = svc.clean_settings({'apply_from': '2026-12-01', 'apply_to': '2026-12-20', 'vote_from': '2026-12-21', 'vote_to': '2026-12-27'})
     assert [svc.phase(s, d) for d in ('2026-11-30', '2026-12-05', '2026-12-21', '2026-12-28')] == ['soon', 'apply', 'vote', 'results']
     assert svc.phase({**s, 'enabled': False}, '2026-12-05') == 'off'
+    early = svc.clean_settings({**s, 'vote_close': '21:00'})
+    assert [svc.phase(early, *moment) for moment in (('2026-12-26', '22:00'), ('2026-12-27', '20:59'), ('2026-12-27', '21:00'))] == ['vote', 'vote', 'results']
+    assert svc.clean_settings({'vote_close': '25:00'})['vote_close'] == ''

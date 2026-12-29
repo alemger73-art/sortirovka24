@@ -7,7 +7,7 @@ export type Phase = 'off' | 'soon' | 'apply' | 'wait' | 'vote' | 'results';
 export type EntryStatus = 'pending' | 'published' | 'rejected';
 
 export interface ContestSettings {
-  apply_from: string; apply_to: string; vote_from: string; vote_to: string; prizes_ru: string; prizes_kz: string;
+  apply_from: string; apply_to: string; vote_from: string; vote_to: string; vote_close: string; prizes_ru: string; prizes_kz: string;
   draw_ru: string; draw_kz: string; sponsors_ru: string; sponsors_kz: string;
 }
 export interface PublicEntry {
@@ -77,3 +77,6 @@ export function dayLabel(iso: string, kz: boolean): string {
   const k = ['қаңтар', 'ақпан', 'наурыз', 'сәуір', 'мамыр', 'маусым', 'шілде', 'тамыз', 'қыркүйек', 'қазан', 'қараша', 'желтоқсан'];
   return `${d} ${(kz ? k : ru)[m - 1]}`;
 }
+
+/** The last moment of voting: «30 декабря, 21:00», or just the day when it lasts till midnight. */
+export const voteEnd = (s: ContestSettings, kz: boolean): string => [dayLabel(s.vote_to, kz), s.vote_close].filter(Boolean).join(', ');

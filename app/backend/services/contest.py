@@ -33,6 +33,7 @@ DEFAULTS: dict[str, Any] = {
     "apply_to": "2026-12-20",
     "vote_from": "2026-12-21",
     "vote_to": "2026-12-27",
+    "vote_close": "",   # «21:00» — the hour voting ends on its last day; empty — at midnight
     "prizes_ru": "1, 2 и 3 место в каждой номинации — новогодний подарок и грамота. Каждый участник получит благодарственное "
                  "письмо от Сортировка 24, «Сортировка Официал» и спонсоров.",
     "prizes_kz": "Әр номинацияда 1, 2 және 3 орын — жаңажылдық сыйлық пен мақтау грамотасы. Әр қатысушы Сортировка 24, "
@@ -44,8 +45,9 @@ DEFAULTS: dict[str, Any] = {
     "draw_count": 3,
 }
 TEXTS = ("prizes_ru", "prizes_kz", "draw_ru", "draw_kz", "sponsors_ru", "sponsors_kz")
-PUBLIC_SETTINGS = ("apply_from", "apply_to", "vote_from", "vote_to") + TEXTS
+PUBLIC_SETTINGS = ("apply_from", "apply_to", "vote_from", "vote_to", "vote_close") + TEXTS
 _DATES = ("apply_from", "apply_to", "vote_from", "vote_to")
+CLOCK_RE = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 _ready: set[int] = set()
 
 
@@ -93,6 +95,10 @@ async def _create_tables(db) -> None:
     await db.commit()
 
 
+def clock() -> str:
+    return datetime.now(KZ).strftime("%H:%M")
+
+
 # ---------------- settings and phase ----------------
 def _valid_date(value: Any, fallback: str) -> str:
     try:
@@ -107,6 +113,8 @@ def clean_settings(raw: dict) -> dict:
         out["enabled"] = bool(raw["enabled"])
     for key in _DATES:
         out[key] = _valid_date(raw.get(key, out[key]), DEFAULTS[key])
+    if CLOCK_RE.match(str(raw.get("vote_close") or "")):
+        out["vote_close"] = raw["vote_close"]
     for key in TEXTS:
         if isinstance(raw.get(key), str):
             value = raw[key].strip()[:600]
@@ -118,7 +126,7 @@ def clean_settings(raw: dict) -> dict:
     return out
 
 
-def phase(s: dict, day: Optional[str] = None) -> str:
+def phase(s: dict, day: Optional[str] = None, at: Optional[str] = None) -> str:
     """off → soon → apply → (wait) → vote → results."""
     day = day or today()
     if not s["enabled"]:
@@ -129,7 +137,8 @@ def phase(s: dict, day: Optional[str] = None) -> str:
         return "apply"
     if day < s["vote_from"]:
         return "wait"
-    if day <= s["vote_to"]:
+    closed = day == s["vote_to"] and s["vote_close"] and (at or clock()) >= s["vote_close"]
+    if day <= s["vote_to"] and not closed:
         return "vote"
     return "results"
 

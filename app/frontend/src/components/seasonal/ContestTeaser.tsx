@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Trophy } from 'lucide-react';
 import { useLanguage } from '@/contexts/LanguageContext';
-import { contestApi, dayLabel, type ContestView } from '@/lib/contest';
+import { contestApi, dayLabel, voteEnd, type ContestView } from '@/lib/contest';
 
 export default function ContestTeaser() {
   const { lang } = useLanguage();
@@ -15,7 +15,7 @@ export default function ContestTeaser() {
   const text = view.phase === 'apply'
     ? (kz ? `Өтінімдер ${dayLabel(s.apply_to, true)} дейін` : `Заявки до ${dayLabel(s.apply_to, false)}`)
     : view.phase === 'vote'
-      ? (kz ? `Дауыс беру ${dayLabel(s.vote_to, true)} дейін` : `Голосование до ${dayLabel(s.vote_to, false)}`)
+      ? (kz ? `Дауыс беру ${voteEnd(s, true)} дейін` : `Голосование до ${voteEnd(s, false)}`)
       : (kz ? `Дауыс беру ${dayLabel(s.vote_from, true)} басталады` : `Голосование с ${dayLabel(s.vote_from, false)}`);
   return (
     <Link to="/konkurs" className="kn-teaser">
