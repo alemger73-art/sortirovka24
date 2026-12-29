@@ -1,5 +1,6 @@
 /** Top of the home page: the winter panorama with a live New Year clock; outside the season — a compact district photo. */
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 import { Bell, CircleUserRound, ShoppingBag, Snowflake } from 'lucide-react';
 import PlatformCartDrawer from '@/components/PlatformCartDrawer';
@@ -64,7 +65,8 @@ function Toolbar() {
         <Bell aria-hidden="true" />{unread > 0 && <b className="hm-badge">{unread > 9 ? '9+' : unread}</b>}
       </Link>
       <Link to="/cabinet" className="hm-round" aria-label={kz ? 'Профиль' : 'Профиль'}><CircleUserRound aria-hidden="true" /></Link>
-      <PlatformCartDrawer open={cartOpen} onClose={() => setCartOpen(false)} />
+      {/* outside the panorama, or its snow button and the bottom bar would lie over the cart */}
+      {createPortal(<PlatformCartDrawer open={cartOpen} onClose={() => setCartOpen(false)} />, document.body)}
     </div>
   );
 }

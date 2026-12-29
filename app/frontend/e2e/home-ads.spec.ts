@@ -132,3 +132,12 @@ test('the map is listed for the admin only until it is announced', async ({ page
   await page.getByRole('link', { name: /Карта района \(видно только вам\)/ }).click();
   await expect(page).toHaveURL(/\/map$/);
 });
+
+test('the cart badge opens the cart above everything else', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page, { storage: { damalem_cart_v1: JSON.stringify([{ id: 74, name: 'Манты', price: 1700, quantity: 2 }]) } });
+  await page.getByRole('button', { name: 'Корзина: 2' }).click();
+  await expect(page.getByText('Мои корзины')).toBeVisible();
+  const covers = await page.locator('.hm-still').evaluate((e) => { const r = e.getBoundingClientRect(); return !e.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); });
+  expect(covers).toBe(true);
+});
