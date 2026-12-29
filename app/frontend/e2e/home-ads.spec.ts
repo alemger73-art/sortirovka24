@@ -169,6 +169,6 @@ test('the profile on a phone: bonuses, masked phone, sections as a list', async 
   expect(await noSideScroll(page)).toBe(true);
   await page.locator('.ph-row', { hasText: 'Адреса доставки' }).click();
   await expect(page).toHaveURL(/tab=addresses/);
-  await page.getByTestId('cabinet-back').click();
+  await page.getByTestId('page-back').click();
   await expect(page.locator('.ph-bonus')).toBeVisible();
 });

@@ -4,6 +4,8 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Gift, Heart, MapPin, Store } from 'lucide-react';
 import { toast } from 'sonner';
 import Layout from '@/components/Layout';
+import RepeatSheet from '@/components/dam/RepeatSheet';
+import { reviewRepeat, takeRepeat, type RepeatReview } from '@/lib/repeatOrder';
 import LoadErrorState from '@/components/LoadErrorState';
 import AddressSheet, { type AddressAnswer, type AddressForm } from '@/components/dam/AddressSheet';
 import BonusSheet from '@/components/dam/BonusSheet';
@@ -82,7 +84,6 @@ interface Settings {
   [key: string]: string | undefined;
 }
 
-const REPEAT_ORDER_KEY = 'damalem_repeat_order';
 interface BrandProfile {
   id: number;
   name: string;
@@ -162,6 +163,7 @@ export default function Food() {
   const [categories, setCategories] = useState<FoodCategory[]>([]);
   const [items, setItems] = useState<FoodItem[]>([]);
   const [modOptions, setModOptions] = useState<ModifierOption[]>([]);
+  const [repeat, setRepeat] = useState<RepeatReview | null>(null);
   const modGroupsRef = useRef<ModifierGroup[]>([]);
   const modOptionsRef = useRef<ModifierOption[]>([]);
   const itemGroupLinksRef = useRef<ItemModGroupLink[]>([]);
@@ -1617,75 +1619,38 @@ export default function Food() {
     };
   }, [st, cartTotal, appliedPromo?.code, configuredPromos]);
 
+  // «Повторить» in the cabinet leads here: only this page knows today's menu and prices.
   useEffect(() => {
     if (items.length === 0) return;
-    try {
-      const raw = sessionStorage.getItem(REPEAT_ORDER_KEY);
-      if (!raw) return;
-      sessionStorage.removeItem(REPEAT_ORDER_KEY);
-      const payload = JSON.parse(raw) as {
-        order_items?: string;
-        delivery_address?: string;
-        delivery_method?: string;
-      };
-      void (async () => {
-        await loadModifiers();
-        applyRepeatPayload(payload);
-      })();
-    } catch {
-      /* ignore */
-    }
+    const payload = takeRepeat();
+    if (!payload) return;
+    void loadModifiers().then(() => setRepeat(reviewRepeat(payload, {
+      items,
+      groupOf: id => { const option = modOptionsRef.current.find(o => o.id === id); return option && option.is_active !== false ? option.group_id : undefined; },
+      productOf: productForSelection,
+      priceOf: ci => ci.item.price + choicePrice(ci) + calcSelectionsPrice(ci.selections),
+    })));
   }, [items]);
 
-  function selectionsFromRepeatRow(row: {
-    selections?: CartItemSelection;
-    modifiers?: Array<{ option_id?: number; id?: number }>;
-  }): CartItemSelection {
-    const saved = row.selections;
-    if (saved && typeof saved === 'object') {
-      const restored: CartItemSelection = {};
-      for (const [groupId, optionIds] of Object.entries(saved)) {
-        if (!Array.isArray(optionIds)) continue;
-        const ids = optionIds.map(Number).filter(id => Number.isFinite(id) && id > 0);
-        if (ids.length > 0) restored[Number(groupId)] = ids;
-      }
-      if (Object.keys(restored).length > 0) return restored;
-    }
-    const fromModifiers: CartItemSelection = {};
-    for (const mod of row.modifiers || []) {
-      const optionId = Number(mod.option_id ?? mod.id);
-      const option = modOptionsRef.current.find(candidate => candidate.id === optionId);
-      if (!option) continue;
-      const groupId = Number(option.group_id);
-      if (!fromModifiers[groupId]) fromModifiers[groupId] = [];
-      if (!fromModifiers[groupId].includes(option.id)) fromModifiers[groupId].push(option.id);
-    }
-    return fromModifiers;
-  }
+  // Nothing to tell and nothing to lose: the order goes straight to the cart.
+  useEffect(() => {
+    if (repeat && repeat.lines.length > 0 && !repeat.changed.length && !repeat.missing.length && cart.length === 0) applyRepeat('replace');
+  }, [repeat]);
 
-  function applyRepeatPayload(payload: {
-    order_items?: string;
-    delivery_address?: string;
-    delivery_method?: string;
-  }) {
-    const parsed = payload.order_items ? JSON.parse(payload.order_items) : [];
-    if (!Array.isArray(parsed) || parsed.length === 0) return;
-    const byId = new Map(items.map(i => [i.id, i]));
-    const lines: CartItem[] = [];
-    for (const row of parsed) {
-      const id = Number(row.id);
-      const qty = Math.max(1, Number(row.quantity) || 1);
-      const fresh = byId.get(id);
-      if (!fresh) continue;
-      lines.push({ item: fresh, quantity: qty, selections: selectionsFromRepeatRow(row), choices: row.choices || [] });
+  function applyRepeat(mode: 'add' | 'replace') {
+    if (!repeat) return;
+    setCart(prev => repeat.lines.reduce((next, line) => {
+      const same = next.findIndex(ci => lineKey(ci) === lineKey(line));
+      return same < 0 ? [...next, line] : next.map((ci, i) => (i === same ? { ...ci, quantity: ci.quantity + line.quantity } : ci));
+    }, mode === 'replace' ? [] : prev));
+    const { method, address, toDoor } = repeat.delivery;
+    if (mode === 'replace' || cart.length === 0) {
+      setDeliveryMethod(method === 'delivery' ? 'delivery' : 'pickup');
+      if (method === 'delivery' && address) { setDeliveryAddress(address); setApartment(''); setDeliverToApartment(toDoor); }
     }
-    if (lines.length > 0) {
-      setCart(lines);
-      toast.success(st("Заказ добавлен в корзину — можно оформить снова"));
-      setActiveTab('cart');
-    }
-    if (payload.delivery_address) setDeliveryAddress(payload.delivery_address);
-    setDeliveryMethod(payload.delivery_method === 'delivery' ? 'delivery' : 'pickup');
+    setRepeat(null);
+    setActiveTab('cart');
+    toast.success(st("Заказ добавлен в корзину — можно оформить снова"));
   }
 
   if (loading) return <Layout hideHeader hideBottomNav hideFooter tone="night"><div className="dm"><MenuSkeleton /></div></Layout>;
@@ -1931,6 +1896,7 @@ export default function Food() {
             favorite={openGroup.portions.some(p => favoriteIds.includes(p.id))} onFavorite={() => toggleFavorite(openGroup.portions.map(p => p.id))}
             onClose={closeDish} onConfirm={(item, selection, quantity) => confirmDish(item, selection, quantity, editIndex)} />
         )}
+        {repeat && (repeat.changed.length > 0 || repeat.missing.length > 0 || cart.length > 0 || repeat.lines.length === 0) && <RepeatSheet review={repeat} cartCount={cartCount} onApply={applyRepeat} onClose={() => setRepeat(null)} />}
         {sheet === 'info' && <InfoSheet hours={config?.working_hours || `${kitchenStatus.opensAt} – ${kitchenStatus.closesAt}`} pickup={config?.pickup} phone={whatsappDigits} deliveryTime={deliveryTimeLabel} deliveryPrice={priceFrom}
           freeFrom={freeDeliveryFrom > 0 ? st('бесплатно от {0}', [formatPrice(freeDeliveryFrom)]) : ''} minOrder={minOrder > 0 ? formatPrice(minOrder) : ''} zones={mapDeliveryZones} store={[storeLatNum, storeLngNum]} money={formatPrice} onClose={closeSheet} />}
         {sheet === 'categories' && <CategoriesSheet items={categoryChips} active={activeCategory} onClose={closeSheet} onPick={id => { closeSheet(); window.setTimeout(() => { lastChipTap.current = Date.now(); setSelectedCategoryId(Number(id)); scrollToSection(Number(id)); }, 60); }} />}

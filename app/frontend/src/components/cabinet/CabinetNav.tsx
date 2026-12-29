@@ -1,3 +1,4 @@
+import { badge } from '@/lib/unread';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { useEffect, useRef } from 'react';
 import {
@@ -59,18 +60,19 @@ export default function CabinetNav({ tabs, activeTab, onTabChange }: Props) {
                   type="button"
                   aria-current={active ? "page" : undefined}
                   aria-controls="cabinet-panel"
+                  data-leads-to={active ? undefined : `/cabinet?tab=${tab.id}`}
                   onClick={() => onTabChange(tab.id)}
                   className={`relative flex h-full min-h-[3.75rem] w-full flex-col items-center justify-center gap-1 rounded-xl px-1.5 py-2 text-center text-[11px] font-semibold leading-tight transition-all lg:min-h-11 lg:flex-row lg:justify-start lg:gap-3 lg:px-3 lg:py-2.5 lg:text-left lg:text-sm ${
                     active
-                      ? "bg-gradient-to-r from-amber-400 to-yellow-300 text-[#0B0F19] shadow-sm"
+                      ? "bg-[#65C8FF] text-[#071525] shadow-sm"
                       : "bg-gray-50 text-gray-700 hover:bg-gray-100 dark:bg-[#0f172a] dark:text-slate-200 dark:hover:bg-[#1a2336] lg:bg-transparent lg:dark:bg-transparent"
                   }`}
                 >
-                  <Icon className={`h-5 w-5 shrink-0 lg:h-4 lg:w-4 ${active ? "text-[#0B0F19]" : "text-gray-400 dark:text-slate-400"}`} />
+                  <Icon className={`h-5 w-5 shrink-0 lg:h-4 lg:w-4 ${active ? "text-[#071525]" : "text-gray-400 dark:text-slate-400"}`} />
                   <span className="line-clamp-2 lg:min-w-0 lg:flex-1 lg:truncate">{tab.label}</span>
                   {(tab.badge || 0) > 0 ? (
                     <span className="absolute right-1 top-1 rounded-full bg-red-500 px-1.5 py-0.5 text-[10px] font-bold text-white lg:static">
-                      {tab.badge}
+                      {badge(tab.badge || 0)}
                     </span>
                   ) : null}
                 </button>

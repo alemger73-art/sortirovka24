@@ -44,6 +44,15 @@ export function orderLineTotal(item: Record<string, unknown>): number {
   return Number.isFinite(total) ? Math.max(0, total) : 0;
 }
 
+/** The first photo among the lines: from the menu by id or the one the shop saved in the line. */
+export function orderPhoto(order: Pick<CabinetOrderRow, 'order_items' | 'item_images'>): string | null {
+  for (const item of parseOrderItems(order.order_items)) {
+    const photo = order.item_images?.[String(item.id)] || (typeof item.image === 'string' ? item.image : '');
+    if (photo) return photo;
+  }
+  return null;
+}
+
 const STORE_REPEAT_KEYS: Partial<Record<OrderSource, string>> = {
   volna: 'volna_repeat_order',
   gastronom: 'gastronom_repeat_order',
@@ -80,10 +89,13 @@ export interface CabinetOrderRow {
   restaurant_name?: string;
   delivery_method?: string;
   food_order_id?: number;
+  scheduled_for?: string | null;
+  /** Photos of the dishes by menu id; a dish that has left the menu has none. */
+  item_images?: Record<string, string>;
 }
 
 export function orderDetailId(order: CabinetOrderRow): { source: string; id: number } | null {
   const num = order.order_number ?? order.food_order_id;
-  if (!order.type || num == null || order.type === 'shop') return null;  // partner shops have no receipt page
+  if (!order.type || num == null) return null;
   return { source: order.type, id: Number(num) };
 }

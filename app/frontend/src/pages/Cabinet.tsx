@@ -3,7 +3,6 @@ import { bonusNumber, clientLoyalty, type MyLoyalty } from '@/lib/loyalty';
 import AccountIdentitySettings from '@/components/cabinet/AccountIdentitySettings';
 import AccountDeletion from '@/components/cabinet/AccountDeletion';
 import '@/styles/realEstate.css';
-import { notificationVisible } from '@/lib/cabinetModuleVisibility';
 import { type ModuleKey } from '@/config/modules';
 import { formatDate, getStatusLabel } from '@/lib/api';
 import { getPublicLocale } from '@/i18n/publicLocale';
@@ -11,21 +10,23 @@ import { useEffect, useMemo, useState, useRef } from "react";
 import Layout from "@/components/Layout";
 import PushPromptCard from '@/components/PushPromptCard';
 import ProfileHub from "@/components/cabinet/ProfileHub";
-import PushDeviceStatus from '@/components/cabinet/PushDeviceStatus';
+import NotificationCenter from '@/components/account/NotificationCenter';
+import NotificationSwitches from '@/components/account/NotificationSwitches';
+import OrderList from '@/components/account/OrderList';
+import PageHead from '@/components/account/PageHead';
+import PersonalData from '@/components/account/PersonalData';
+import PushCard from '@/components/account/PushCard';
+import Skeleton from '@/components/account/Skeleton';
+import { useUnread } from '@/lib/unread';
+import '@/styles/dam-night.css';
+import '@/styles/account.css';
 import { invoiceSentText, useBoostPrice } from '@/lib/boostPayment';
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Camera, Save, UserCircle2, Wrench, MapPin, Plus, Trash2, Star, Pencil, X, Loader2, CheckCircle2, AlertCircle, Search, Megaphone, EyeOff, Home, ArrowLeft } from "lucide-react";
 import CabinetNav from "@/components/cabinet/CabinetNav";
 import CabinetHeader from "@/components/cabinet/CabinetHeader";
 import CabinetRoleApplications from "@/components/cabinet/CabinetRoleApplications";
-import CabinetOrderCard from "@/components/cabinet/CabinetOrderCard";
-import CabinetNotifications from "@/components/cabinet/CabinetNotifications";
 import MyAdsList from "@/components/cabinet/MyAdsList";
-import CabinetNotificationSettings from "@/components/cabinet/CabinetNotificationSettings";
-import {
-  loadNotificationPrefs,
-  isNotificationCategoryEnabled,
-} from "@/lib/cabinetPreferences";
 import { accountApi, AccountApiError, getAccountToken, type SavedAddress, type UserNotificationItem } from "@/lib/accountApi";
 import { cacheAccountProfile, logoutLocalUser } from "@/lib/localAuth";
 import { humanizeApiError } from "@/lib/apiErrors";
@@ -108,8 +109,6 @@ function isCabinetTabId(value: string | null): value is TabId {
 }
 
 export default function Cabinet() {
-  const { t: coverageT } = useLanguage();
-  const { t: publicT } = useLanguage();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const { t, setLang, lang } = useLanguage();
@@ -121,14 +120,11 @@ export default function Cabinet() {
   );
   const [loading, setLoading] = useState(true);
   const [cabinet, setCabinet] = useState<any>(null);
-  const [profileForm, setProfileForm] = useState({ name: "", email: "", avatar: "", language: "ru" });
   const [error, setError] = useState("");
   const contentMutation = useRef(false);
   const boostPrice = useBoostPrice();
   const [contentBusy, setContentBusy] = useState(false);
   const [success, setSuccess] = useState("");
-  const [savingProfile, setSavingProfile] = useState(false);
-  const [avatarUploading, setAvatarUploading] = useState(false);
   const [passwordForm, setPasswordForm] = useState({ current: "", next: "", confirm: "" });
   const [changingPassword, setChangingPassword] = useState(false);
   const [hasPassword, setHasPassword] = useState(true);
@@ -150,9 +146,7 @@ export default function Cabinet() {
   const [savingAddress, setSavingAddress] = useState(false);
   const [geocoding, setGeocoding] = useState(false);
   const [geoError, setGeoError] = useState("");
-  const [orderFilter, setOrderFilter] = useState<"all" | "food" | "store">("all");
-  const [notifications, setNotifications] = useState<UserNotificationItem[]>([]);
-  const [unreadCount, setUnreadCount] = useState(0);
+  const unreadCount = useUnread();
   const [bonusPill, setBonusPill] = useState<number | null>(null);
   useEffect(() => {
     let alive = true;
@@ -161,13 +155,8 @@ export default function Cabinet() {
     }).catch(() => {});
     return () => { alive = false; };
   }, []);
-  const [notificationsLoading, setNotificationsLoading] = useState(true);
-  const [notificationError, setNotificationError] = useState("");
-  const readingNotifications = useRef(new Set<number>());
-  const [readingAll, setReadingAll] = useState(false);
   const [addressBusy, setAddressBusy] = useState(false);
   const geoGeneration = useRef(0);
-  const seenNotificationIds = useRef<Set<number>>(new Set());
 
   useEffect(() => {
     const tab = searchParams.get("tab");
@@ -214,12 +203,6 @@ export default function Cabinet() {
         if (Array.isArray(data?.addresses)) setAddresses(data.addresses);
         setHasPassword(data?.profile?.has_password !== false);
         const lang = data?.profile?.language === "kz" ? "kz" : "ru";
-        setProfileForm({
-          name: data?.profile?.name || "",
-          email: data?.profile?.email || "",
-          avatar: data?.profile?.avatar || "",
-          language: lang,
-        });
         if (lang === "kz" || lang === "ru") setLang(lang);
 
         loadMasterNewRequests(data?.profile?.role).catch(() => {});
@@ -235,132 +218,6 @@ export default function Cabinet() {
       }
   };
   useEffect(() => { void loadCabinet(); }, []);
-  // Refresh history independently, so profile/address drafts are never replaced.
-  useEffect(() => {
-    if (activeTab !== 'orders') return;
-    let stopped = false;
-    let pending = false;
-    const refreshOrders = async () => {
-      if (stopped || pending || document.hidden || !getAccountToken()) return;
-      pending = true;
-      try {
-        const data = await accountApi.cabinet();
-        if (!stopped && Array.isArray(data?.orders)) {
-          setCabinet((previous: any) => previous ? {...previous, orders: data.orders} : previous);
-        }
-      } catch {
-        // Keep the existing history during an intermittent connection failure.
-      } finally {
-        pending = false;
-      }
-    };
-    void refreshOrders();
-    const timer = window.setInterval(() => void refreshOrders(), 10000);
-    const visible = () => { if (!document.hidden) void refreshOrders(); };
-    window.addEventListener('focus', visible);
-    window.addEventListener('online', visible);
-    document.addEventListener('visibilitychange', visible);
-    return () => {
-      stopped = true;
-      window.clearInterval(timer);
-      window.removeEventListener('focus', visible);
-      window.removeEventListener('online', visible);
-      document.removeEventListener('visibilitychange', visible);
-    };
-  }, [activeTab]);
-  const saveProfile = async () => {
-    if (savingProfile || avatarUploading) return;
-    if (!profileForm.name.trim()) { setError(t("cabinet.nameRequired")); return; }
-    if (profileForm.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(profileForm.email.trim())) { setError(t("cabinet.emailInvalid")); return; }
-    setSavingProfile(true);
-    setError("");
-    setSuccess("");
-    try {
-      const avatarForSave =
-        profileForm.avatar?.startsWith("blob:") ? undefined : profileForm.avatar?.trim() || undefined;
-      const updated = await accountApi.updateMe({
-        name: profileForm.name.trim(),
-        email: profileForm.email.trim(),
-        avatar: avatarForSave,
-        language: profileForm.language,
-      });
-      cacheAccountProfile({
-        id: updated.id,
-        name: updated.name,
-        phone: updated.phone,
-        email: updated.email,
-        avatar: updated.avatar,
-      });
-      const refreshed = { ...cabinet, profile: updated };
-      setCabinet(refreshed);
-      if (profileForm.language === "kz" || profileForm.language === "ru") {
-        setLang(profileForm.language);
-      }
-      setProfileForm({
-        name: refreshed?.profile?.name || "",
-        email: refreshed?.profile?.email || "",
-        avatar: refreshed?.profile?.avatar || "",
-        language: refreshed?.profile?.language || "ru",
-      });
-      setSuccess(t("cabinet.profileSaved"));
-    } catch (e: unknown) {
-      setError(humanizeApiError(e));
-    } finally {
-      setSavingProfile(false);
-    }
-  };
-
-  const onAvatarUpload = async (file?: File) => {
-    if (!file || avatarUploading || savingProfile) return;
-    if (!file.type.startsWith("image/")) {
-      setError(t("cabinet.errorImageType"));
-      return;
-    }
-    try {
-      assertImageFileSize(file);
-    } catch (e: unknown) {
-      setError(humanizeApiError(e));
-      return;
-    }
-    setAvatarUploading(true);
-    setError("");
-    setSuccess("");
-    const previewUrl = URL.createObjectURL(file);
-    setProfileForm((p) => ({ ...p, avatar: previewUrl }));
-    try {
-      const result = await uploadAvatar(file);
-      const url = result.thumbnailUrl || result.downloadUrl;
-      if (!url) throw new Error(t("cabinet.errorUploadFailed"));
-      const updated = await accountApi.updateMe({ avatar: url });
-      setProfileForm((p) => ({
-        ...p,
-        avatar: updated.avatar || url,
-      }));
-      cacheAccountProfile({
-        id: updated.id,
-        name: updated.name,
-        phone: updated.phone,
-        email: updated.email,
-        avatar: updated.avatar,
-      });
-      setCabinet((prev: any) =>
-        prev
-          ? { ...prev, profile: { ...prev.profile, avatar: updated.avatar || url } }
-          : prev
-      );
-      setSuccess(t("cabinet.avatarSaved"));
-    } catch (e: unknown) {
-      setProfileForm((p) => ({
-        ...p,
-        avatar: cabinet?.profile?.avatar || "",
-      }));
-      setError(humanizeApiError(e));
-    } finally {
-      URL.revokeObjectURL(previewUrl);
-      setAvatarUploading(false);
-    }
-  };
-
   const changePassword = async () => {
     if (changingPassword) return;
     setChangingPassword(true);
@@ -695,15 +552,6 @@ export default function Cabinet() {
     [rows.become_master_requests],
   );
 
-  const filteredOrders = useMemo(() => {
-    const orders: CabinetOrderRow[] = rows.orders || [];
-    if (orderFilter === "food") return orders.filter((o) => o.type === "food");
-    if (orderFilter === "store") {
-      return orders.filter((o) => ["volna", "gastronom", "pharmacy", "prorab", "park", "shop"].includes(o.type));
-    }
-    return orders;
-  }, [rows.orders, orderFilter]);
-
   const tabVisibilityCtx = useMemo(
     () => ({
       isEnabled,
@@ -736,7 +584,7 @@ export default function Cabinet() {
   const tabs = useMemo(() => {
     const base: { id: TabId; label: string }[] = [
       // Most used first: on phones the first row of tiles is what people see.
-      { id: "orders", label: t("cabinet.tab.orders") },
+      { id: "orders", label: lang === "kz" ? "Тапсырыстарым" : "Мои заказы" },
       { id: "bonuses", label: t("cabinet.tab.bonuses") },
       { id: "notifications", label: t("cabinet.tab.notifications") },
       { id: "addresses", label: t("cabinet.tab.addresses") },
@@ -780,76 +628,6 @@ export default function Cabinet() {
     navigate({ pathname: "/cabinet", search: `?${next.toString()}` });
     if (narrow) window.scrollTo({ top: 0 });
   };
-  const backToHub = () => {
-    setError("");
-    setSuccess("");
-    const next = new URLSearchParams(searchParams);
-    next.delete("tab");
-    navigate({ pathname: "/cabinet", search: next.toString() ? `?${next.toString()}` : "" });
-    window.scrollTo({ top: 0 });
-  };
-
-  const refreshNotifications = async (silent = false) => {
-    if (!getAccountToken()) return;
-    if (!silent) setNotificationsLoading(true);
-    try {
-      const data = await accountApi.notifications();
-      const prefs = await loadNotificationPrefs();
-      setNotificationError("");
-      setNotifications(data.items || []);
-      setUnreadCount(Number(data.unread_count || 0));
-
-      for (const item of data.items || []) {
-        if (!item.is_read && !seenNotificationIds.current.has(item.id)) {
-          if (!notificationVisible(item, isEnabled, taxiEnabled) || !isNotificationCategoryEnabled(item.category, prefs)) continue;
-          seenNotificationIds.current.add(item.id);
-          if (typeof Notification !== "undefined" && Notification.permission === "granted") {
-            try {
-              new Notification(item.title, { body: item.body || undefined, icon: "/favicon.ico" });
-            } catch {
-              /* ignore */
-            }
-          }
-        }
-      }
-    } catch (e) {
-      setNotificationError(humanizeApiError(e));
-    } finally {
-      if (!silent) setNotificationsLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    if (!getAccountToken() || modulesLoading || taxiEnabled === null) return;
-    void refreshNotifications();
-    const id = window.setInterval(() => refreshNotifications(true), 30000);
-    return () => window.clearInterval(id);
-  }, [isEnabled, taxiEnabled, modulesLoading]);
-
-  const markNotificationRead = async (id: number) => {
-    if (readingNotifications.current.has(id) || !notifications.some(n => n.id === id && !n.is_read)) return;
-    readingNotifications.current.add(id);
-    try {
-      await accountApi.markNotificationRead(id);
-      setNotifications(prev => prev.map(n => n.id === id ? { ...n, is_read: true } : n));
-      setUnreadCount(c => Math.max(0, c - 1));
-      setNotificationError("");
-    } catch (e) { setNotificationError(humanizeApiError(e)); }
-    finally { readingNotifications.current.delete(id); }
-  };
-
-  const markAllNotificationsRead = async () => {
-    if (readingAll) return;
-    setReadingAll(true);
-    try {
-      await accountApi.markAllNotificationsRead();
-      setNotifications(prev => prev.map(n => ({ ...n, is_read: true })));
-      setUnreadCount(0);
-      setNotificationError("");
-    } catch (e) { setNotificationError(humanizeApiError(e)); }
-    finally { setReadingAll(false); }
-  };
-
   const tabsWithBadges = useMemo(
     () => tabs.map((tab) => (tab.id === "notifications" ? { ...tab, badge: unreadCount } : tab)),
     [tabs, unreadCount],
@@ -861,9 +639,16 @@ export default function Cabinet() {
     switchTab("profile");
   }, [tabs, activeTab, loading, hubView]);
 
-  if (loading) return <Layout tone={hubView ? "night" : "theme"}><div className="mx-auto max-w-6xl px-4 py-10 text-gray-500 dark:text-slate-300">{t("cabinet.loading")}</div></Layout>;
+  // These sections share the night look of DÄM ALEM; orders and messages do not wait for the rest of the cabinet.
+  const night = activeTab === "orders" || activeTab === "notifications" || activeTab === "profile";
+  const section = activeTab === "orders" ? <OrderList phoneVerified={!cabinet || cabinet.profile?.phone_verified !== false} />
+    : activeTab === "notifications" ? <NotificationCenter />
+      : activeTab === "profile" && cabinet?.profile ? <PersonalData profile={cabinet.profile} onChange={(profile) => setCabinet((prev: any) => ({ ...prev, profile: { ...prev?.profile, ...profile } }))} /> : null;
+  if (loading && night && sectionView) return <Layout tone="night"><div className="dm ac">{section ?? <><PageHead title={lang === "kz" ? "Жеке деректер" : "Личные данные"} /><main className="ac-page"><Skeleton rows={4} height={84} /></main></>}</div></Layout>;
 
-  if (!cabinet) return <Layout><div className="mx-auto max-w-xl px-4 py-12"><h1 className="text-2xl font-bold">{t('cabinet.loadFailed')}</h1><p role="alert" className="my-4">{error}</p><button type="button" className="rounded-xl bg-amber-400 px-5 py-3 font-semibold" onClick={() => void loadCabinet()}>{t('cabinet.retry')}</button></div></Layout>;
+  if (loading) return <Layout tone="night"><div className="mx-auto max-w-6xl px-4 py-10 text-slate-300">{t("cabinet.loading")}</div></Layout>;
+
+  if (!cabinet) return <Layout tone="night"><div className="mx-auto max-w-xl px-4 py-12 text-white"><h1 className="text-2xl font-bold">{t('cabinet.loadFailed')}</h1><p role="alert" className="my-4">{error}</p><button type="button" className="rounded-xl bg-[#65C8FF] text-[#071525] px-5 py-3 font-semibold" onClick={() => void loadCabinet()}>{t('cabinet.retry')}</button></div></Layout>;
 
   if (hubView) return (
     <Layout tone="night">
@@ -871,17 +656,14 @@ export default function Cabinet() {
     </Layout>
   );
 
+  if (night && sectionView) return <Layout tone="night"><div className="dm ac">{section}</div></Layout>;
+
   return (
-    <Layout>
+    <Layout tone="night">
+      {sectionView && <div className="ac-plain"><PageHead title={tabs.find((tab) => tab.id === activeTab)?.label ?? ""} /></div>}
       <div className="cabinet-page min-h-screen bg-gray-50 px-4 py-8 text-gray-900 dark:bg-[#0B0F19] dark:text-white">
         <div className="mx-auto max-w-7xl">
           {!narrow && activeTab === 'orders' && <PushPromptCard reason="cabinet" className="mb-4" />}
-          {sectionView && (
-            <button type="button" onClick={backToHub} data-testid="cabinet-back"
-              className="mb-3 inline-flex items-center gap-2 rounded-full border border-gray-200 bg-white py-2 pl-2.5 pr-4 text-sm font-semibold text-gray-800 shadow-sm active:scale-[0.98] dark:border-[#2a3347] dark:bg-[#111827] dark:text-slate-100">
-              <ArrowLeft className="h-4 w-4" />{lang === "kz" ? "Жеке кабинет" : "Личный кабинет"}
-            </button>
-          )}
           <div className={sectionView ? "hidden" : "mb-4"}>
             <CabinetHeader
               profile={cabinet?.profile}
@@ -923,68 +705,6 @@ export default function Cabinet() {
               {error ? <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-300">{error}</p> : null}
               {success ? <p role="status" className="rounded-xl border border-green-200 bg-green-50 px-3 py-2 text-sm text-green-700 dark:border-green-500/30 dark:bg-green-500/10 dark:text-green-300">{success}</p> : null}
 
-              {activeTab === "profile" && (
-                <DarkCard>
-                  <div className="mb-4 flex items-center justify-between"><h1 className={sectionTitleClass}>{t("cabinet.profileData")}</h1></div>
-                  <div className="cabinet-profile-layout grid grid-cols-1 gap-4 md:grid-cols-[220px_1fr]">
-                    <div className="cabinet-avatar-panel rounded-xl border border-gray-200 bg-gray-50 p-4 text-center dark:border-[#2a3347] dark:bg-[#0f172a]">
-                      {profileForm.avatar ? (
-                        <img src={profileForm.avatar} alt={coverageT("public.coverage.avatar")} className="mx-auto h-28 w-28 rounded-full object-cover ring-2 ring-yellow-400/50" />
-                      ) : (
-                        <UserCircle2 className="mx-auto h-28 w-28 text-gray-400 dark:text-slate-400" />
-                      )}
-                      <label className="mt-3 inline-flex cursor-pointer items-center gap-2 rounded-lg bg-yellow-400 px-3 py-2 text-sm font-semibold text-[#0B0F19]">
-                        <Camera className="h-4 w-4" /> {avatarUploading ? t("cabinet.uploadingPhoto") : t("cabinet.uploadPhoto")}
-                        <input type="file" accept="image/*" className="hidden" disabled={avatarUploading || savingProfile} onChange={(e) => onAvatarUpload(e.target.files?.[0])} />
-                      </label>
-                      {profileForm.avatar ? (
-                        <button
-                          disabled={avatarUploading || savingProfile}
-                          onClick={async () => {
-                            setAvatarUploading(true);
-                            setError("");
-                            setSuccess("");
-                            try {
-                              const updated = await accountApi.updateMe({ avatar: "" });
-                              setProfileForm((p) => ({ ...p, avatar: "" }));
-                              setCabinet((prev: any) => ({ ...prev, profile: { ...prev.profile, avatar: "" } }));
-                              cacheAccountProfile({
-                                id: updated.id,
-                                name: updated.name,
-                                phone: updated.phone,
-                                email: updated.email,
-                                avatar: updated.avatar,
-                              });
-                              setSuccess(t("cabinet.avatarRemoved"));
-                            } catch (e: unknown) {
-                              setError(humanizeApiError(e));
-                            } finally { setAvatarUploading(false); }
-                          }}
-                          className="mt-2 block w-full rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-700 hover:bg-gray-100 dark:border-[#2a3347] dark:text-slate-200 dark:hover:bg-[#1a2336]"
-                        >
-                          {t("cabinet.removePhoto")}
-                        </button>
-                      ) : null}
-                    </div>
-                    <div className="space-y-3">
-                      <label className="block text-sm font-medium">{t("cabinet.placeholderName")}<input aria-label={t("cabinet.placeholderName")} maxLength={120} disabled={savingProfile} value={profileForm.name} onChange={(e) => setProfileForm((p) => ({ ...p, name: e.target.value }))} className={inputClass} placeholder={t("cabinet.placeholderName")} /></label>
-                      <label className="block text-sm font-medium">{t("cabinet.placeholderPhone")}<input aria-label={t("cabinet.placeholderPhone")} disabled value={cabinet?.profile?.phone || ""} className={`${inputClass} opacity-80`} placeholder={t("cabinet.placeholderPhone")} /></label>
-                      <label className="block text-sm font-medium">{coverageT("public.coverage.email")}<input aria-label={coverageT("public.coverage.email")} type="email" maxLength={254} disabled={savingProfile} value={profileForm.email} onChange={(e) => setProfileForm((p) => ({ ...p, email: e.target.value }))} className={inputClass} placeholder={coverageT("public.coverage.email")} /></label>
-                      <label className="block text-sm font-medium">{t("cabinet.language")}<select aria-label={t("cabinet.language")} disabled={savingProfile} value={profileForm.language} onChange={e => setProfileForm(p => ({ ...p, language: e.target.value }))} className={inputClass}>
-                        <option value="ru">{publicT("lang.ru")}</option>
-                        <option value="kz">Қазақша</option>
-                      </select></label>
-                      <div className="flex flex-wrap gap-2">
-                        <button onClick={saveProfile} disabled={savingProfile || avatarUploading} className="inline-flex items-center gap-2 rounded-xl bg-yellow-400 px-4 py-2.5 text-sm font-semibold text-[#0B0F19] disabled:opacity-60">
-                          <Save className="h-4 w-4" /> {savingProfile ? t("cabinet.saving") : t("cabinet.saveProfile")}
-                        </button>
-
-                      </div>
-                    </div>
-                  </div>
-                </DarkCard>
-              )}
-
               {activeTab === "work" && Object.values(showRoles).some(Boolean) && (
                 <div className="space-y-4">
                   {mastersEnabled && masterApplicationPending && <div className="rounded-2xl border border-indigo-200 bg-indigo-50/80 px-4 py-4 dark:border-indigo-900/50 dark:bg-indigo-950/20"><p className="text-sm font-bold text-indigo-900 dark:text-indigo-200">{t("cabinet.masterPending")}</p><p className="mt-1 text-xs text-indigo-700/80 dark:text-indigo-300/80">{t("cabinet.master.becomePendingHint")}</p></div>}
@@ -999,7 +719,7 @@ export default function Cabinet() {
                     {!addressForm && (
                       <button
                         onClick={startAddAddress}
-                        className="inline-flex items-center gap-1.5 rounded-xl bg-yellow-400 px-3 py-2 text-sm font-semibold text-[#0B0F19]"
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-[#65C8FF] px-3 py-2 text-sm font-semibold text-[#071525]"
                       >
                         <Plus className="h-4 w-4" /> {t("cabinet.addresses.add")}
                       </button>
@@ -1064,7 +784,7 @@ export default function Cabinet() {
                               <p className="text-xs text-emerald-700 break-words">{addressForm.display}</p>
                             ) : null}
                             <iframe
-                              title={publicT("public.Cabinet.text39")}
+                              title={t("public.Cabinet.text39")}
                               src={`https://www.openstreetmap.org/export/embed.html?bbox=${encodeURIComponent(
                                 `${addressForm.lng - 0.008},${addressForm.lat - 0.008},${addressForm.lng + 0.008},${addressForm.lat + 0.008}`
                               )}&layer=mapnik&marker=${addressForm.lat}%2C${addressForm.lng}`}
@@ -1087,7 +807,7 @@ export default function Cabinet() {
                           type="checkbox"
                           checked={addressForm.is_default}
                           onChange={(e) => setAddressForm((p) => (p ? { ...p, is_default: e.target.checked } : p))}
-                          className="h-4 w-4 rounded border-gray-300 text-yellow-500 focus:ring-yellow-400"
+                          className="h-4 w-4 rounded border-gray-300 text-sky-500 focus:ring-sky-400"
                         />
                         {t("cabinet.addresses.makeDefault")}
                       </label>
@@ -1095,7 +815,7 @@ export default function Cabinet() {
                         <button
                           onClick={saveAddress}
                           disabled={savingAddress || geocoding}
-                          className="inline-flex items-center gap-2 rounded-xl bg-yellow-400 px-4 py-2.5 text-sm font-semibold text-[#0B0F19] disabled:opacity-60"
+                          className="inline-flex items-center gap-2 rounded-xl bg-[#65C8FF] px-4 py-2.5 text-sm font-semibold text-[#071525] disabled:opacity-60"
                         >
                           <Save className="h-4 w-4" /> {savingAddress ? t("cabinet.saving") : t("common.save")}
                         </button>
@@ -1169,76 +889,7 @@ export default function Cabinet() {
 
               {activeTab === "bonuses" && <ClientLoyalty />}
 
-              {activeTab === "notifications" && (
-                <DarkCard>
-                  <PushDeviceStatus className="mb-4" />
-                  {notificationError && <p role="alert" className="mb-3 text-sm text-red-600">{notificationError} <button type="button" onClick={() => void refreshNotifications()}>{t("cabinet.retry")}</button></p>}
-                  <CabinetNotifications
-                    items={notifications.filter(item => notificationVisible(item, isEnabled, taxiEnabled))}
-                    loading={notificationsLoading}
-                    failed={!!notificationError}
-                    busy={readingAll}
-                    unreadCount={unreadCount}
-                    onMarkRead={markNotificationRead}
-                    onMarkAllRead={markAllNotificationsRead}
-                    title={t("cabinet.tab.notifications")}
-                    emptyLabel={t("cabinet.notifications.empty")}
-                    markAllLabel={t("cabinet.notifications.markAll")}
-                  />
-                </DarkCard>
-              )}
-
-              {activeTab === "orders" && (
-                <DarkCard>
-                  <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                    <h2 className={sectionTitleClass}>{t("cabinet.tab.orders")}</h2>
-                    {/* Filters only make sense when both food and shop orders are possible. */}
-                    {isEnabled('food') && ['gastronom', 'volna', 'pharmacy', 'prorab'].some(key => isEnabled(key as ModuleKey)) && <div className="flex flex-wrap gap-2">
-                      {([
-                        ["all", t("cabinet.orders.filterAll")],
-                        ["food", t("cabinet.orders.filterFood")],
-                        ["store", t("cabinet.orders.filterStores")],
-                      ] as const).filter(([key]) => key === 'all' || (key === 'food' ? isEnabled('food') : ['gastronom', 'volna', 'pharmacy', 'prorab'].some(key => isEnabled(key as ModuleKey)))).map(([key, label]) => (
-                        <button
-                          key={key}
-                          type="button"
-                          aria-pressed={orderFilter === key} onClick={() => setOrderFilter(key)}
-                          className={`rounded-full px-3 py-1.5 text-xs font-semibold transition ${
-                            orderFilter === key
-                              ? "bg-amber-400 text-[#0B0F19]"
-                              : "bg-gray-100 text-gray-600 hover:bg-gray-200 dark:bg-[#0f172a] dark:text-slate-300 dark:hover:bg-[#1a2336]"
-                          }`}
-                        >
-                          {label}
-                        </button>
-                      ))}
-                    </div>}
-                  </div>
-                  {cabinet.profile?.google_linked && !cabinet.profile?.phone_verified && filteredOrders.length === 0 && <div className="mb-4 rounded-xl border border-amber-400/30 bg-amber-400/10 p-4 text-sm"><p>Вы вошли через Google, телефон ещё не подтверждён. Старые заказы, оформленные по номеру телефона, появятся после подтверждения номера или входа в прежний аккаунт.</p><Link to="/cabinet?tab=settings" className="mt-2 inline-block font-semibold underline">Подтвердить телефон в настройках</Link></div>}
-                  <div className="space-y-3">
-                    {filteredOrders.map((o: CabinetOrderRow) => {
-                      const detail = orderDetailId(o);
-                      const detailPath = detail ? cabinetOrderDetailPath(detail.source, detail.id) : null;
-                      return (
-                        <CabinetOrderCard
-                          key={o.id}
-                          order={o}
-                          detailPath={detailPath}
-                          t={t}
-                        />
-                      );
-                    })}
-                    {filteredOrders.length === 0 ? (
-                      <div className="rounded-2xl border border-dashed border-gray-200 bg-gray-50 px-6 py-10 text-center dark:border-[#26324a] dark:bg-[#0f172a]">
-                        <p className="text-sm text-gray-500 dark:text-slate-400">{t("cabinet.noOrders")}</p>
-                        {isEnabled("food") && <Link to="/food" className="mt-3 inline-block text-sm font-semibold text-amber-600 hover:text-amber-700 dark:text-amber-400">
-                          {t("cabinet.orders.goToFood")} →
-                        </Link>}
-                      </div>
-                    ) : null}
-                  </div>
-                </DarkCard>
-              )}
+              {night && <div className="dm ac">{section}</div>}
 
               {activeTab === "masterRequests" && (
                 <DarkCard>
@@ -1380,7 +1031,7 @@ export default function Cabinet() {
                               ) : null}
                               {isRealEstatePromoted(r) && r.promoted_until ? (
                                 <p className="mt-1 text-xs text-blue-600 dark:text-blue-300">
-                                  {r.promotion_tier === "vip" ? "VIP" : publicT("public.Cabinet.text40")} {t("cabinet.realEstate.until")} {formatDate(r.promoted_until || "")}
+                                  {r.promotion_tier === "vip" ? "VIP" : t("public.Cabinet.text40")} {t("cabinet.realEstate.until")} {formatDate(r.promoted_until || "")}
                                 </p>
                               ) : null}
                             </div>
@@ -1455,7 +1106,7 @@ export default function Cabinet() {
                 <DarkCard>
                   <h2 className={`mb-4 ${sectionTitleClass}`}>{t("cabinet.tab.settings")}</h2>
                   <AccountIdentitySettings />
-                  <CabinetNotificationSettings t={t} />
+                  <div className="dm ac-embed"><h3 className="ac-label">{t("cabinet.tab.notifications")}</h3><PushCard canDisable /><NotificationSwitches /></div>
                   <div className="my-6 border-t border-gray-200 dark:border-[#26324a]" />
                   {/* Passwords only for staff; everyone else signs in with a WhatsApp/Telegram code. */}
                   {['admin', 'superadmin', 'moderator'].includes(String(cabinet?.profile?.role || '')) && <div className="mb-6 space-y-3 rounded-xl border border-gray-200 bg-gray-50 p-4 dark:border-[#2a3347] dark:bg-[#0f172a]">
@@ -1489,7 +1140,7 @@ export default function Cabinet() {
                     <button
                       onClick={changePassword}
                       disabled={changingPassword}
-                      className="rounded-xl bg-yellow-400 px-4 py-2.5 text-sm font-semibold text-[#0B0F19] disabled:opacity-60"
+                      className="rounded-xl bg-[#65C8FF] px-4 py-2.5 text-sm font-semibold text-[#071525] disabled:opacity-60"
                     >
                       {changingPassword ? t("cabinet.saving") : hasPassword ? t("cabinet.changePassword") : t("cabinet.setPassword")}
                     </button>

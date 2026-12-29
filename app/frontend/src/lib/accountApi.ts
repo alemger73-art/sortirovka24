@@ -1,4 +1,5 @@
 import type { BoostPayment } from '@/lib/boostPayment';
+import type { CabinetOrderRow } from '@/lib/orderRoutes';
 export type OtpChannel = 'whatsapp' | 'telegram' | 'sms';
 import { LEGAL_VERSION } from '@/content/legal';
 import { getAPIBaseURL } from "@/lib/config";
@@ -121,6 +122,14 @@ async function api<T>(path: string, init?: RequestInit): Promise<T> {
   return (await resp.json()) as T;
 }
 
+/** «personal» — the resident's own purchases and news, «shop» — work of a shop he runs. */
+export type NotificationScope = 'personal' | 'shop';
+
+function queryOf(values: Record<string, string | number | undefined>): string {
+  const query = new URLSearchParams(Object.entries(values).flatMap(([k, v]) => (v === undefined ? [] : [[k, String(v)]]))).toString();
+  return query && `?${query}`;
+}
+
 export const accountApi = {
   deletionStatus: () => api<{ request: DeletionRequest | null }>("/api/v1/account-deletion/me"),
   requestDeletion: (confirm: { password?: string; code?: string }) => api<{ request: DeletionRequest }>("/api/v1/account-deletion/me", { method: "POST", body: JSON.stringify({ confirmed: true, ...confirm }) }),
@@ -145,11 +154,13 @@ export const accountApi = {
   login: (body: any) => api<{ token: string; user_id: string; role: AccountRole }>("/api/v1/account/login", { method: "POST", body: JSON.stringify(body) }),
   logout: () => api<{ success: boolean }>("/api/v1/account/logout", { method: "POST" }),
   me: () => api<any>("/api/v1/account/me"),
-  notifications: () => api<{ unread_count: number; items: UserNotificationItem[] }>("/api/v1/account/notifications"),
+  notifications: (q: { limit?: number; scope?: NotificationScope; shop?: string; before?: number } = {}) =>
+    api<{ unread_count: number; unread: Record<NotificationScope, number>; has_more: boolean; items: UserNotificationItem[] }>(`/api/v1/account/notifications${queryOf(q)}`),
   markNotificationRead: (id: number) =>
     api<{ success: boolean }>(`/api/v1/account/notifications/${id}/read`, { method: "POST" }),
-  markAllNotificationsRead: () =>
-    api<{ success: boolean; marked: number }>("/api/v1/account/notifications/read-all", { method: "POST" }),
+  /** `up_to` — the newest message on the screen: anything that comes later stays unread. */
+  markAllNotificationsRead: (q: { scope: NotificationScope; shop?: string; up_to?: number }) =>
+    api<{ success: boolean; marked: number }>(`/api/v1/account/notifications/read-all${queryOf(q)}`, { method: "POST" }),
   updateMe: (body: any) => api<any>("/api/v1/account/me", { method: "PUT", body: JSON.stringify(body) }),
   changePassword: (body: { current_password: string; new_password: string }) =>
     api<{ success: boolean }>("/api/v1/account/me/change-password", { method: "POST", body: JSON.stringify(body) }),
@@ -169,6 +180,8 @@ export const accountApi = {
       body: JSON.stringify({ bucket_name: 'portal-images', object_key: objectKey }),
     }),
   cabinet: () => api<any>("/api/v1/account/cabinet"),
+  orders: (q: { state: 'all' | 'active' | 'finished'; offset?: number; limit?: number }) =>
+    api<{ items: CabinetOrderRow[]; total: number; active: number }>(`/api/v1/account/orders${queryOf(q)}`),
   orderDetail: (source: string, orderId: number | string) =>
     api<any>(`/api/v1/account/orders/${encodeURIComponent(source)}/${orderId}`),
   receiptCommand: <T,>(orderId: number | string, command: string, method = 'GET', body?: unknown) =>

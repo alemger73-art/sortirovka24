@@ -7,7 +7,7 @@ import PlatformCartDrawer from '@/components/PlatformCartDrawer';
 import SnowEffect from '@/components/seasonal/SnowEffect';
 import { useSeasonal } from '@/components/seasonal/SeasonalThemeProvider';
 import { useLanguage } from '@/contexts/LanguageContext';
-import { useUnreadNotifications } from '@/hooks/useUnreadNotifications';
+import { badge, useUnread } from '@/lib/unread';
 import { timeLeft, unitForm } from '@/lib/countdown';
 import { getPlatformCartSegments, PLATFORM_CART_CHANGED_EVENT, platformCartTotalCount } from '@/lib/platformCart';
 import { NEW_YEAR_AT } from '@/lib/seasonal';
@@ -47,7 +47,7 @@ function useCartCount(): number {
 function Toolbar() {
   const { lang } = useLanguage();
   const kz = lang === 'kz';
-  const unread = useUnreadNotifications();
+  const unread = useUnread();
   const cart = useCartCount();
   const [cartOpen, setCartOpen] = useState(false);
   return (
@@ -62,7 +62,7 @@ function Toolbar() {
         </button>
       )}
       <Link to="/cabinet?tab=notifications" className="hm-round" aria-label={kz ? 'Хабарламалар' : 'Уведомления'}>
-        <Bell aria-hidden="true" />{unread > 0 && <b className="hm-badge">{unread > 9 ? '9+' : unread}</b>}
+        <Bell aria-hidden="true" />{unread > 0 && <b className="hm-badge">{badge(unread)}</b>}
       </Link>
       <Link to="/cabinet" className="hm-round" aria-label={kz ? 'Профиль' : 'Профиль'}><CircleUserRound aria-hidden="true" /></Link>
       {/* outside the panorama, or its snow button and the bottom bar would lie over the cart */}
