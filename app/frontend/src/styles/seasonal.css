@@ -198,7 +198,7 @@ html.ny-still .ny-bulb, html.ny-still .ny-script, html.ny-still .ny-decor { anim
 }
 .kn-teaser-wrap { padding: 0 16px; }
 .kn-teaser-icon { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 50%; background: rgba(255, 255, 255, .12); color: #f4c46a; }
-.kn-teaser-text strong { display: block; font-size: 16px; }
+.kn-teaser .kn-teaser-text strong { display: block; font-size: 16px; color: #fff; }
 .kn-teaser-text small { display: block; font-size: 13px; color: #ffdce2; margin-top: 2px; }
 .kn-teaser-cta { font-weight: 700; font-size: 14px; padding: 9px 14px; border-radius: 12px; background: #f4c46a; color: #3d2603; white-space: nowrap; }
 .kn-teaser:focus-visible { outline: 3px solid #82a4ff; outline-offset: 2px; }
