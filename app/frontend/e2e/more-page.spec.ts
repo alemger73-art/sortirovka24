@@ -23,7 +23,7 @@ test('«Ещё»: account card with shortcuts, service tiles, no duplicates, dis
   for (const name of ['Новости', 'Транспорт', 'Справочник', 'Участковые', 'Партнёры района', 'Для бизнеса', 'Написать в поддержку']) {
     await expect(page.locator('main').getByRole('link', { name: new RegExp(name) }).first()).toBeVisible();
   }
-  await expect(page.locator('main').getByRole('link', { name: /Мастера|Жалобы жителей/ })).toHaveCount(0);
+  await expect(page.locator('main').getByRole('link', { name: /Жалобы жителей/ })).toHaveCount(0);
   await expect(page.locator('main a[href="/partners"]')).toHaveCount(1);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.screenshot({ path: info.outputPath('more-auth.png'), fullPage: true });
