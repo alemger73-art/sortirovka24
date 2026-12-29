@@ -173,7 +173,7 @@ async def send_login(db, client, chat_id: Any) -> bool:
             "chat_id": chat_id,
             "text": f"Кабинет «{shop.get('name') or slug}»: заказы, цены и наличие. Ссылка действует {LOGIN_MINUTES} минут.\n\n"
                     f"Чтобы не входить каждый раз: войдите в приложение «Сортировка 24» по номеру магазина — "
-                    f"кабинет откроется сам («Ещё» → «Мой магазин»).",
+                    f"кабинет откроется сам («Все сервисы» → «Мой магазин»).",
             "reply_markup": {"inline_keyboard": [[{"text": "Открыть кабинет", "url": await login_link(db, slug, chat_id)}]]}})
     return True
 

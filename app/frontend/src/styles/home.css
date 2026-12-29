@@ -147,7 +147,7 @@ html.ny-still .hm-candle { animation: none; opacity: .7; }
 .hm-offer { position: relative; display: block; min-height: 184px; overflow: hidden; border: 1px solid var(--hm-line); border-radius: 17px; background: #1e1a33; }
 .hm-offer-photo { position: absolute; inset: 0 0 0 34%; overflow: hidden; }
 .hm-offer-photo img { object-position: 50% 30%; transform: scale(1.09); }
-.hm-offer-photo::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, #1e1a33, rgba(30, 26, 51, .55) 26%, transparent 58%); }
+.hm-offer-photo::after { content: ''; position: absolute; inset: 0 0 0 -2px; background: linear-gradient(90deg, #1e1a33 3%, rgba(30, 26, 51, .55) 26%, transparent 58%); }
 .hm-offer-text { position: relative; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 8px; min-height: 184px; max-width: 56%; padding: 18px; }
 .hm-offer-text b { font-size: 21px; line-height: 25px; font-weight: 700; text-wrap: balance; text-shadow: 0 1px 8px rgba(20, 16, 38, .7); }
 .hm-offer-text strong { font-size: 25px; line-height: 30px; font-weight: 700; white-space: nowrap; }

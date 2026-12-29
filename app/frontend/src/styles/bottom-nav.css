@@ -4,7 +4,7 @@
 .site-bottom-nav svg { width: 25px; height: 25px; stroke-width: 1.7; }
 .site-bottom-nav span { font-size: 12px; line-height: 16px; font-weight: 550; white-space: nowrap; }
 .site-bottom-nav a[aria-current] { color: #1668b8; }
-.dark .site-bottom-nav, .is-night .site-bottom-nav, html.ny.dark .site-bottom-nav { border-top-color: #22374f; background: #0b192b; color: #f0f5fc; }
+.dark .site-bottom-nav, html .is-night .site-bottom-nav, html.ny.dark .site-bottom-nav, html.ny .is-night .site-bottom-nav { border-top-color: #22374f; background: #0b192b; color: #f0f5fc; }
 .dark .site-bottom-nav a[aria-current], .is-night .site-bottom-nav a[aria-current] { color: #65c8ff; }
 .is-night .site-bottom-nav a:focus-visible { outline: 2px solid #65c8ff; outline-offset: -4px; border-radius: 12px; }
 html.ny .is-night .site-bottom-nav::before { content: none; }

@@ -110,7 +110,7 @@ NOINDEX_CLIENT_ROUTES = (
     r"/dom(?:/.*)?",
     r"/surveys(?:/.*)?",
     r"/food/(?:park|restaurants|courier)",
-    r"/(?:more|history|taxi|legal|report-problem|gastronom|volna|prorab|apteka)(?:/.*)?",
+    r"/(?:services|favorites|more|history|taxi|legal|report-problem|gastronom|volna|prorab|apteka)(?:/.*)?",
 )
 
 DYNAMIC_PUBLIC_ROUTE = re.compile(r"/(news|announcements|real-estate|jobs|masters|salons)/(\d+)")

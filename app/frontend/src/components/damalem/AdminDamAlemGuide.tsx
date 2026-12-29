@@ -33,7 +33,7 @@ export default function AdminDamAlemGuide() {
           <div>
             <p className="font-semibold text-gray-900 mb-2">{st("Клиент заказывает так:")}</p>
             <ol className="list-decimal list-inside space-y-1 text-gray-600">
-              <li>{st("Открывает")} <strong>{DAM_ALEM_BRAND}</strong>  {st("на главной или в «Ещё»")}</li>
+              <li>{st("Открывает")} <strong>{DAM_ALEM_BRAND}</strong>  {st("на главной или в «Все сервисы»")}</li>
               <li>{st("Добавляет блюда в корзину, при необходимости выбирает опции")}</li>
               <li>{st("Оформляет: адрес, зона доставки, оплата")}</li>
               <li>{st("Видит «Заказ принят №…» — статус в личном кабинете")}</li>
