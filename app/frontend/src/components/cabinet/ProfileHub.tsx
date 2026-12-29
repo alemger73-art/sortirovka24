@@ -13,6 +13,7 @@ import { useLanguage } from '@/contexts/LanguageContext';
 import { useTheme } from '@/contexts/ThemeContext';
 import { useScrollMemory } from '@/hooks/useScrollMemory';
 import { unitForm } from '@/lib/countdown';
+import { maskedPhone } from '@/lib/maskedPhone';
 import '@/styles/home.css';
 import '@/styles/profile-hub.css';
 
@@ -31,12 +32,6 @@ interface Props {
   /** null while the balance is unknown or the number is not confirmed yet. */
   bonuses: number | null;
   onOpen: (tab: CabinetTabId) => void;
-}
-
-/** «+77002955045» → «+7 700 ••• 50 45»: the screen is often shown to other people. */
-function maskedPhone(phone = ''): string {
-  const d = phone.replace(/\D/g, '');
-  return d.length === 11 ? `+7 ${d.slice(1, 4)} ••• ${d.slice(7, 9)} ${d.slice(9)}` : phone;
 }
 
 function TopBar() {

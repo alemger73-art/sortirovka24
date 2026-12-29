@@ -39,6 +39,14 @@ async def main():
         from routers.dam_workstation import router as workstation
         app.include_router(workstation)
         app.include_router(cashbox)
+        # The till of Dam Alem pulls site orders here: the browser test checks what it receives.
+        import routers.pos_integration as pos
+        from services.pos_menu_sync import ensure_tables
+        patcher.setenv('POS_INTEGRATION_KEY', 'k' * 40)
+        app.include_router(pos.router)
+        async with maker() as db:
+            await ensure_tables(db)
+            await db.commit()
         from routers.account_v2 import router as account_router
         app.include_router(account_router)
         async with maker() as db:

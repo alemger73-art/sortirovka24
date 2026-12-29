@@ -10,6 +10,7 @@ export interface FoodCheckoutReturn {
   apartment: string;
   deliverToApartment: boolean;
   comment: string;
+  courierNote?: string;
   preorder: boolean;
   schedule: string;
   cashGiven: string;

@@ -34,35 +34,30 @@ async function setup(page: Page, featured: boolean) {
   });
 }
 
-test('the sets come first in the menu and each opens the choice of pizzas and sauces', async ({ page }) => {
+test('the sets have a banner that leads to their section, each opens the choice of pizzas and sauces', async ({ page }) => {
   await setup(page, true);
   await page.goto('/food', { waitUntil: 'domcontentloaded' });
-  const block = page.getByRole('region', { name: 'Новогодние сеты' });
-  await expect(block).toBeVisible();
-  await expect(block.getByText('Оплатите бонусами до 20% заказа')).toBeVisible();
-  await expect(block.getByRole('button')).toHaveCount(2);
-  await expect(block.getByText('«Новогодний корпоратив»')).toBeVisible();
-  await expect(block.getByText('26 990 ₸')).toBeVisible();
-  const hits = page.locator('#alem-hits');
-  if (await hits.count()) expect((await block.boundingBox())!.y).toBeLessThan((await hits.boundingBox())!.y);
-  await block.screenshot({ path: `test-results/featured-block-${test.info().project.name}.png` });
-  await block.getByRole('button').first().click();
-  const dialog = page.getByRole('dialog');
-  await expect(dialog.getByText('Пицца 1').first()).toBeVisible();
-  await expect(dialog.getByText('Пицца 2').first()).toBeVisible();
-  await expect(dialog.getByText('Соус 1').first()).toBeVisible();
-  await page.screenshot({ path: `test-results/featured-sets-${test.info().project.name}.png` });
+  const banner = page.getByRole('region', { name: 'Предложения' }).getByRole('button').first();
+  await expect(banner).toContainText('Новогодние сеты');
+  await banner.click();
+  const card = page.locator('#dam-menu').getByTestId('dam-dish').filter({ hasText: '26 990 ₸' }).first();
+  await expect(card).toBeInViewport();
+  await card.getByRole('button').first().click();
+  const steps = page.getByTestId('dam-combo-step');
+  await expect(steps.filter({ hasText: 'Пицца' })).toContainText('Выбрано 0 из 2');
+  // The only sauce is already chosen.
+  await expect(steps.filter({ hasText: 'Соус' })).toContainText('Соус');
 });
 
 test('a link to a set opens it straight away', async ({ page }) => {
   await setup(page, true);
   await page.goto('/food#product=31', { waitUntil: 'domcontentloaded' });
-  await expect(page.getByRole('dialog').getByText('Пицца 1').first()).toBeVisible();
+  await expect(page.getByTestId('dam-combo-step').first()).toBeVisible();
 });
 
-test('without the setting there is no seasonal block', async ({ page }) => {
+test('without the setting there is no banner of the sets', async ({ page }) => {
   await setup(page, false);
   await page.goto('/food', { waitUntil: 'domcontentloaded' });
-  await expect(page.locator('.dam-market-brand strong')).toBeVisible();
-  await expect(page.getByRole('region', { name: 'Новогодние сеты' })).toHaveCount(0);
+  await expect(page.getByTestId('dam-dish').first()).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Предложения' })).toHaveCount(0);
 });

@@ -3,6 +3,7 @@ from fastapi import APIRouter, Depends, Response
 from core.database import get_db
 from core.food_staff_guard import food_owner
 from services import menu_configuration as menu
+from services.dam_best_sellers import best_sellers
 
 router = APIRouter(prefix='/api/v1/dam-alem/menu', tags=['dam-menu'])
 
@@ -11,6 +12,8 @@ import os
 import time
 
 _catalog_cache: dict = {'at': 0.0, 'data': None}
+_popular_cache: dict = {'at': 0.0, 'data': None}
+POPULAR_TTL_SECONDS = 600
 
 
 def _catalog_ttl() -> float:
@@ -36,6 +39,16 @@ async def public_catalog(response: Response, db=Depends(get_db)):
     data = await menu.catalog(db)
     if ttl:
         _catalog_cache['at'], _catalog_cache['data'] = time.monotonic(), data
+    return data
+
+
+@router.get('/popular')
+async def popular_items(db=Depends(get_db)):
+    """Best sellers of the last month, most ordered first: the menu shows them as «Хиты»."""
+    if _popular_cache['data'] is not None and time.monotonic() - _popular_cache['at'] < POPULAR_TTL_SECONDS and _catalog_ttl():
+        return _popular_cache['data']
+    data = {'item_ids': await best_sellers(db)}
+    _popular_cache['at'], _popular_cache['data'] = time.monotonic(), data
     return data
 
 
