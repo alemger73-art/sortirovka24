@@ -34,7 +34,7 @@ export default function OrderCard({ order }: { order: CabinetOrderRow }) {
       <div>
         <span className="ac-tone">{say(state.ru, state.kz)}</span>
         <h2>{orderShop(order)}{order.order_number ? ` · №${order.order_number}` : ''}</h2>
-        <p>{dayTime(order.created_at, kz)}{count > 1 && <> <span>· {count} {say(unitForm('позиция|позиции|позиций', count), 'позиция')}</span></>}</p>
+        <p>{dayTime(order.created_at, kz)}{count > 1 && <> <span>{count} {say(unitForm('позиция|позиции|позиций', count), 'позиция')}</span></>}</p>
         <strong>{menuMoney(order.amount ?? 0)}</strong>
         {finished && canRepeat(order)
           ? <button type="button" className="ac-again" onClick={repeat} data-testid="order-repeat"><RefreshCw aria-hidden="true" />{say('Повторить', 'Қайталау')}</button>

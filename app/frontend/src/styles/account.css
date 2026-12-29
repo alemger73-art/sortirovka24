@@ -115,7 +115,7 @@ html.native-app .ac-head { padding-top: max(38px, calc(6px + env(safe-area-inset
 .ac-order > div { flex: 1; min-width: 0; padding-right: 30px; }
 .ac-order h2 { margin-top: 6px; font-size: 18px; line-height: 23px; font-weight: 700; overflow-wrap: anywhere; }
 .ac-order p { font-size: 15px; line-height: 21px; color: #a9c7ea; }
-.ac-order p span { white-space: nowrap; }
+.ac-order p span { display: block; }
 .ac-order strong { display: block; margin: 5px 0 9px; font-size: 20px; line-height: 25px; font-weight: 700; }
 .ac-order > a { position: absolute; inset: 0; border-radius: inherit; }
 .ac-order > svg { position: absolute; right: 10px; top: calc(50% - 32px); width: 23px; height: 23px; stroke-width: 2; pointer-events: none; }
