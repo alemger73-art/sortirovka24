@@ -381,7 +381,7 @@ async def replace_products(db, slug: str, products: list[dict[str, Any]]) -> int
     return len(products)
 
 
-async def orders_of_user(db, user_id: str, limit: int = 100) -> list[dict[str, Any]]:
+async def orders_of_user(db, user_id: str, limit: int = 100, order_id: Optional[int] = None) -> list[dict[str, Any]]:
     """A resident's shop orders for the personal cabinet's order history."""
     if db.bind.dialect.name != "postgresql":  # partner shops live only in the Postgres database
         return []
@@ -389,7 +389,11 @@ async def orders_of_user(db, user_id: str, limit: int = 100) -> list[dict[str, A
     rows = (await db.execute(text(
         "SELECT o.id, o.shop, o.items, o.total, o.status, o.customer_name, o.phone, o.address, o.zone, o.wanted, o.comment, "
         "o.created_at, s.settings FROM partner_shop_orders o LEFT JOIN partner_shops s ON s.slug = o.shop "
-        "WHERE o.user_id = :u ORDER BY o.id DESC LIMIT :l"), {"u": user_id, "l": limit})).mappings().all()
+        "WHERE o.user_id = :u AND (CAST(:i AS INTEGER) IS NULL OR o.id = :i) ORDER BY o.id DESC LIMIT :l"),
+        {"u": user_id, "l": limit, "i": order_id})).mappings().all()
+    photos = {(p["shop"], p["sku"]): p["image"] for p in (await db.execute(text(
+        "SELECT shop, sku, image FROM partner_shop_products WHERE shop = ANY(:s) AND image IS NOT NULL"),
+        {"s": sorted({r["shop"] for r in rows})})).mappings().all()} if rows else {}
     out = []
     for r in rows:
         name = _settings(r["settings"]).get("name") or r["shop"]
@@ -397,7 +401,7 @@ async def orders_of_user(db, user_id: str, limit: int = 100) -> list[dict[str, A
         out.append({
             "id": f"shop_{r['id']}", "type": "shop", "status": r["status"], "amount": r["total"],
             "details": f"{name} — заказ #{r['id']}", "store_label": name, "store_path": f"/shop/{r['shop']}",
-            "order_number": r["id"], "order_items": json.dumps([{"name": i["name"], "quantity": i["qty"], "price": i["price"]} for i in items], ensure_ascii=False),
+            "order_number": r["id"], "order_items": json.dumps([{"name": i["name"], "quantity": i["qty"], "price": i["price"], "image": photos.get((r["shop"], i.get("sku")))} for i in items], ensure_ascii=False),
             "customer_name": r["customer_name"], "customer_phone": r["phone"],
             "customer_address": " · ".join(x for x in (r["address"], r["zone"]) if x),
             "comment": " · ".join(x for x in (r["wanted"], r["comment"]) if x), "payment_method": "cash",

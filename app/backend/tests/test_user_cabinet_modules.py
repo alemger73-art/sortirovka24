@@ -120,3 +120,42 @@ async def test_courier_api_cannot_self_approve(session):
         user.status = 'blocked'
         await db.commit()
         assert (await client.get('/api/v1/logistics/courier/access', headers=headers)).status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_own_purchases_and_shop_work_are_counted_and_read_apart(session):
+    from services.user_notifications import SHOP_ENTITY, mark_all_notifications_read
+    db = session
+    db.add_all([
+        UserNotification(user_id='u', category='food', entity_type='food_orders', title='Ваш заказ готов', event_key='food:1', is_read=False),
+        UserNotification(user_id='u', category='store', entity_type=SHOP_ENTITY, entity_id='24', title='Новый заказ №24', event_key='shop:raketa:order:24', is_read=False),
+        UserNotification(user_id='u', category='store', entity_type=SHOP_ENTITY, entity_id='7', title='Новый заказ №7', event_key='shop:cvetok:order:7', is_read=False),
+        UserNotification(user_id='u', category='store', entity_type=SHOP_ENTITY, entity_id='25', title='Новый заказ №25', event_key='shop:raketa:order:25', is_read=False),
+        UserNotification(user_id='other', category='store', entity_type=SHOP_ENTITY, entity_id='26', title='Чужой', event_key='shop:raketa:order:26', is_read=False),
+    ])
+    await db.commit()
+    assert [n.title for n in await list_user_notifications(db, 'u', scope='personal')] == ['Ваш заказ готов']
+    assert [n.entity_id for n in await list_user_notifications(db, 'u', scope='shop')] == ['25', '7', '24']
+    raketa = await list_user_notifications(db, 'u', scope='shop', shop='raketa')
+    assert [n.entity_id for n in raketa] == ['25', '24']
+    assert [n.entity_id for n in await list_user_notifications(db, 'u', scope='shop', shop='raketa', before=raketa[0].id)] == ['24']
+    # «Прочитать все» touches only this shop and only what was on the screen.
+    assert await mark_all_notifications_read(db, 'u', scope='shop', shop='raketa', up_to=raketa[1].id) == 1
+    assert await unread_notification_count(db, 'u', 'shop', 'raketa') == 1
+    assert await unread_notification_count(db, 'u', 'personal') == 1
+    assert await unread_notification_count(db, 'u') == 3
+    assert await unread_notification_count(db, 'other') == 1
+
+
+def test_a_shop_order_notice_has_no_customer_data_and_its_own_switch():
+    from services.partner_shop_cabinet import order_notice
+    from services.push_broadcast import push_category_allowed
+    from services.user_notifications import SHOP_ENTITY
+    order = {'id': 25, 'total': 10000, 'name': 'Айгерим', 'phone': '+77010000000', 'address': 'ул. Дружбы, 1', 'zone': 'Сортировка'}
+    notice = order_notice(order)
+    assert notice['title'] == 'Новый заказ №25' and notice['body'].endswith('· Доставка') and '10' in notice['body']
+    assert not any(secret in str(notice) for secret in ('Айгерим', '7701', 'Дружбы'))
+    assert order_notice({**order, 'zone': 'Самовывоз'})['body'].endswith('· Самовывоз')
+    assert not push_category_allowed({'orders': True, 'shop': False}, 'store', SHOP_ENTITY)
+    assert push_category_allowed({'orders': True, 'shop': False}, 'store', 'gastronom_orders')
+    assert push_category_allowed({}, 'store', SHOP_ENTITY) and not push_category_allowed({'announcements': False}, 'announcements')

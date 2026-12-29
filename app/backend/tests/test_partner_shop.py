@@ -259,7 +259,7 @@ async def test_resident_order_reaches_personal_cabinet(env):
         history = await svc.orders_of_user(db, 'user-7')
     assert [h['order_number'] for h in history] == [mine['id']]
     assert history[0]['store_label'] == 'Цветы' and history[0]['store_path'] == '/shop/cvety' and history[0]['amount'] == 11600
-    assert json.loads(history[0]['order_items'])[0] == {'name': 'Орхидея', 'quantity': 2, 'price': 4900}
+    assert json.loads(history[0]['order_items'])[0] == {'name': 'Орхидея', 'quantity': 2, 'price': 4900, 'image': '/p/10001.webp'}
 
 
 async def test_owner_opens_cabinet_by_the_shop_number(env, monkeypatch):
@@ -324,8 +324,8 @@ async def test_new_order_also_pushed_to_owner_app(env, monkeypatch):
     async with maker() as db:
         placed = await svc.place_order(db, 'cvety', order())
     assert placed['notified'] == 1 and 'Новый заказ' in fake.calls[-1][1]['text']
-    assert [(s['user_id'], s['category'], s['path']) for s in sent] == [('owner', 'store', '/shop/cvety/cabinet')]
-    assert sent[0]['title'] == f"Новый заказ №{placed['id']} · 11 600 ₸"
+    assert [(s['user_id'], s['category'], s['path']) for s in sent] == [('owner', 'store', f"/shop/cvety/cabinet?order={placed['id']}")]
+    assert (sent[0]['title'], sent[0]['body']) == (f"Новый заказ №{placed['id']}", '11 600 ₸ · Доставка')  # no name, phone or address
 
 
 async def test_the_partner_fills_the_catalog_itself(env):
@@ -367,3 +367,19 @@ async def test_an_adults_only_shop_asks_for_18_and_tells_the_seller(env):
     assert r.status_code == 422 and '18' in r.json()['detail']
     assert (await client.post('/api/v1/shops/cvety/orders', json=order(adult=True))).status_code == 201
     assert 'проверьте документ' in fake.calls[-1][1]['text']
+
+
+async def test_customer_sees_own_shop_order_with_photos_and_owner_list_hides_the_customer(env):
+    from types import SimpleNamespace
+    from services.partner_shop_cabinet import notices_without_customer
+    _, maker, _ = env
+    async with maker() as db:
+        await db.execute(text("UPDATE partner_shop_products SET image = '/partners/x.webp'"))
+        placed = await svc.place_order(db, 'cvety', order(), user_id='u1')
+        mine = await svc.orders_of_user(db, 'u1', order_id=placed['id'])
+        assert len(mine) == 1 and mine[0]['order_number'] == placed['id'] and '/partners/x.webp' in mine[0]['order_items']
+        assert await svc.orders_of_user(db, 'u2', order_id=placed['id']) == []
+        assert len(await svc.orders_of_user(db, 'u1')) == 1
+        old = SimpleNamespace(id=9, entity_id=str(placed['id']))
+        shown = await notices_without_customer(db, [old, SimpleNamespace(id=10, entity_id='999999')])
+        assert shown == {9: {'title': f"Новый заказ №{placed['id']}", 'body': '11 600 ₸ · Доставка'}}

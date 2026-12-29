@@ -4,7 +4,7 @@ from models.module_settings import ModuleSettings
 from models.taxi import TaxiSettings
 from services.module_settings import MODULE_KEYS
 
-ALIASES = {'park': 'food', 'master': 'masters', 'master_requests': 'masters',
+ALIASES = {'park': 'food', 'shop': 'business', 'master': 'masters', 'master_requests': 'masters',
            'become_master_requests': 'masters', 'taxi_rides': 'taxi',
            'logistics_tasks': 'food', 'logistics': 'food'}
 
