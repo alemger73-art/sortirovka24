@@ -107,6 +107,7 @@ async def send_web_push_subscription(
                 vapid_private_key=(os.environ.get('VAPID_PRIVATE_KEY') or os.environ['WEB_PUSH_PRIVATE_KEY']).strip(),
                 vapid_claims={"sub": contact},
                 ttl=86400,
+                headers={"Urgency": "high"},   # otherwise a sleeping Android holds the message back to save the battery
             )
 
         await asyncio.to_thread(_send)
