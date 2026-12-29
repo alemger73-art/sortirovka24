@@ -38,7 +38,7 @@ for (const [w, h] of [[320, 640], [360, 740], [390, 844], [430, 932], [1280, 900
   test(`home fits ${w}×${h}`, async ({ page }) => {
     await page.setViewportSize({ width: w, height: h });
     await open(page);
-    await expect(page.locator('.hm-tile')).toHaveCount(8);
+    await expect(page.locator('.hm-tile')).toHaveCount(6);
     await expect(page.locator('.hm-tile[href="/food"]')).toBeVisible();
     await expect(page.locator('.hm-ad', { hasText: 'Требуется продавец' })).toBeVisible();
     expect(await noSideScroll(page)).toBe(true);
@@ -140,4 +140,34 @@ test('the cart badge opens the cart above everything else', async ({ page }) => 
   await expect(page.getByText('Мои корзины')).toBeVisible();
   const covers = await page.locator('.hm-still').evaluate((e) => { const r = e.getBoundingClientRect(); return !e.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); });
   expect(covers).toBe(true);
+});
+
+test('an order on its way is the first thing on the home page', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const order = (id: number, status: string, created_at: string) => ({ id: `food_${id}`, type: 'food', status, order_number: id, created_at, delivery_method: 'delivery' });
+  await open(page, {
+    storage: { account_token: 't' },
+    overrides: { 'account/cabinet': { orders: [order(42, 'done', '2026-12-29T16:00:00Z'), order(41, 'preparing', '2026-12-29T16:30:00Z'), order(7, 'new', '2026-12-01T10:00:00Z')] } },
+  });
+  await expect(page.getByTestId('home-order')).toContainText('Готовится');
+  await expect(page.getByTestId('home-order')).toHaveAttribute('href', '/cabinet/orders/food/41');
+  await expect(page.locator('[data-bottom-nav] a').nth(1)).toHaveAttribute('href', '/food');
+});
+
+test('the profile on a phone: bonuses, masked phone, sections as a list', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const profile = { id: 'a', name: 'Алем', phone: '+77001234567', role: 'user', language: 'ru' };
+  await open(page, {
+    path: '/cabinet',
+    storage: { account_token: 't', account_user_profile: JSON.stringify(profile) },
+    overrides: { 'account/me': profile, 'account/cabinet': { profile, orders: [], addresses: [] }, 'dam-alem/loyalty/me': { balance: 10151 }, 'account/notifications': { items: [], unread_count: 4 } },
+  });
+  await expect(page.locator('.ph-bonus')).toContainText(/10\s151 бонус/);
+  await expect(page.locator('.ph-person')).toContainText('+7 700 ••• 45 67');
+  await expect(page.locator('.ph-row', { hasText: 'Уведомления' })).toContainText('4');
+  expect(await noSideScroll(page)).toBe(true);
+  await page.locator('.ph-row', { hasText: 'Адреса доставки' }).click();
+  await expect(page).toHaveURL(/tab=addresses/);
+  await page.getByTestId('cabinet-back').click();
+  await expect(page.locator('.ph-bonus')).toBeVisible();
 });

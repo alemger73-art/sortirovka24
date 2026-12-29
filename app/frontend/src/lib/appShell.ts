@@ -20,13 +20,13 @@ export function shouldShowBottomNav(pathname: string): boolean {
   );
 }
 
-export type TabId = 'home' | 'orders' | 'favorites' | 'profile';
+export type TabId = 'home' | 'food' | 'favorites' | 'profile';
 
 /** Which bottom tab the page belongs to; sections opened from the home tiles highlight none. */
-export function activeTab(pathname: string, search: string): TabId | null {
+export function activeTab(pathname: string): TabId | null {
   if (['/', '/services', '/more'].includes(pathname)) return 'home';
   if (pathname === '/favorites') return 'favorites';
-  if (pathname.startsWith('/cabinet/orders')) return 'orders';
-  if (pathname === '/cabinet') return new URLSearchParams(search).get('tab') === 'orders' ? 'orders' : 'profile';
+  if (pathname.startsWith('/food')) return 'food';
+  if (pathname.startsWith('/cabinet')) return 'profile';
   return null;
 }

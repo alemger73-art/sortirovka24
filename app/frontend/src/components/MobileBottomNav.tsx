@@ -1,6 +1,7 @@
 import { Link, useLocation } from 'react-router-dom';
-import { Heart, House, ShoppingBasket, UserRound } from 'lucide-react';
+import { Heart, House, UserRound, Utensils } from 'lucide-react';
 import { useLanguage } from '@/contexts/LanguageContext';
+import { useModules } from '@/hooks/useModules';
 import { activeTab, type TabId } from '@/lib/appShell';
 import { prefetchPage, routeToPage } from '@/lib/prefetch';
 import '@fontsource-variable/onest';
@@ -8,7 +9,7 @@ import '@/styles/bottom-nav.css';
 
 const TABS: { id: TabId; to: string; ru: string; kz: string; icon: typeof House }[] = [
   { id: 'home', to: '/', ru: 'Главная', kz: 'Басты бет', icon: House },
-  { id: 'orders', to: '/cabinet?tab=orders', ru: 'Заказы', kz: 'Тапсырыс', icon: ShoppingBasket },
+  { id: 'food', to: '/food', ru: 'Дам Алем', kz: 'Дам Алем', icon: Utensils },
   { id: 'favorites', to: '/favorites', ru: 'Избранное', kz: 'Таңдаулы', icon: Heart },
   { id: 'profile', to: '/cabinet', ru: 'Профиль', kz: 'Профиль', icon: UserRound },
 ];
@@ -16,7 +17,9 @@ const TABS: { id: TabId; to: string; ru: string; kz: string; icon: typeof House 
 export default function MobileBottomNav() {
   const { pathname, search } = useLocation();
   const { t, lang } = useLanguage();
-  const current = activeTab(pathname, search);
+  const { isEnabled, loading } = useModules();
+  const tabs = TABS.filter((tab) => tab.id !== 'food' || loading || isEnabled('food'));
+  const current = activeTab(pathname);
   const prefetch = (path: string) => {
     const page = routeToPage(path.split('?')[0]);
     if (page) prefetchPage(page);
@@ -31,7 +34,7 @@ export default function MobileBottomNav() {
 
   return (
     <nav className="site-bottom-nav" aria-label={t('nav.bottomBar')} data-bottom-nav>
-      {TABS.map(({ id, to, ru, kz, icon: Icon }) => (
+      {tabs.map(({ id, to, ru, kz, icon: Icon }) => (
         <Link key={id} to={to} state={{ tab: true }} onClick={(e) => press(e, to)} onFocus={() => prefetch(to)} onPointerDown={() => prefetch(to)}
           aria-current={current === id ? 'page' : undefined}>
           <Icon aria-hidden /><span>{lang === 'kz' ? kz : ru}</span>

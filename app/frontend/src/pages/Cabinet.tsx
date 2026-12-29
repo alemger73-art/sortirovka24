@@ -10,7 +10,7 @@ import { getPublicLocale } from '@/i18n/publicLocale';
 import { useEffect, useMemo, useState, useRef } from "react";
 import Layout from "@/components/Layout";
 import PushPromptCard from '@/components/PushPromptCard';
-import MyShopLink from '@/components/MyShopLink';
+import ProfileHub from "@/components/cabinet/ProfileHub";
 import PushDeviceStatus from '@/components/cabinet/PushDeviceStatus';
 import { invoiceSentText, useBoostPrice } from '@/lib/boostPayment';
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
@@ -153,11 +153,11 @@ export default function Cabinet() {
   const [orderFilter, setOrderFilter] = useState<"all" | "food" | "store">("all");
   const [notifications, setNotifications] = useState<UserNotificationItem[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
-  const [bonusPill, setBonusPill] = useState<string | null>(null);
+  const [bonusPill, setBonusPill] = useState<number | null>(null);
   useEffect(() => {
     let alive = true;
     clientLoyalty<MyLoyalty>('/me').then((d) => {
-      if (alive && !d.phone_verification_required_for_business) setBonusPill(String(bonusNumber(d.balance)));
+      if (alive && !d.phone_verification_required_for_business) setBonusPill(Math.floor(Number(d.balance) || 0));
     }).catch(() => {});
     return () => { alive = false; };
   }, []);
@@ -861,16 +861,21 @@ export default function Cabinet() {
     switchTab("profile");
   }, [tabs, activeTab, loading, hubView]);
 
-  if (loading) return <Layout><div className="mx-auto max-w-6xl px-4 py-10 text-gray-500 dark:text-slate-300">{t("cabinet.loading")}</div></Layout>;
+  if (loading) return <Layout tone={hubView ? "night" : "theme"}><div className="mx-auto max-w-6xl px-4 py-10 text-gray-500 dark:text-slate-300">{t("cabinet.loading")}</div></Layout>;
 
   if (!cabinet) return <Layout><div className="mx-auto max-w-xl px-4 py-12"><h1 className="text-2xl font-bold">{t('cabinet.loadFailed')}</h1><p role="alert" className="my-4">{error}</p><button type="button" className="rounded-xl bg-amber-400 px-5 py-3 font-semibold" onClick={() => void loadCabinet()}>{t('cabinet.retry')}</button></div></Layout>;
+
+  if (hubView) return (
+    <Layout tone="night">
+      <ProfileHub profile={cabinet.profile} tabs={tabs} orders={(rows.orders || []).length} unread={unreadCount} bonuses={bonusPill} onOpen={switchTab} />
+    </Layout>
+  );
 
   return (
     <Layout>
       <div className="cabinet-page min-h-screen bg-gray-50 px-4 py-8 text-gray-900 dark:bg-[#0B0F19] dark:text-white">
         <div className="mx-auto max-w-7xl">
-          {(hubView || (!narrow && activeTab === 'orders')) && <PushPromptCard reason="cabinet" className="mb-4" />}
-          {hubView && <MyShopLink className="mb-2" />}
+          {!narrow && activeTab === 'orders' && <PushPromptCard reason="cabinet" className="mb-4" />}
           {sectionView && (
             <button type="button" onClick={backToHub} data-testid="cabinet-back"
               className="mb-3 inline-flex items-center gap-2 rounded-full border border-gray-200 bg-white py-2 pl-2.5 pr-4 text-sm font-semibold text-gray-800 shadow-sm active:scale-[0.98] dark:border-[#2a3347] dark:bg-[#111827] dark:text-slate-100">
@@ -887,7 +892,7 @@ export default function Cabinet() {
               masterApplicationPending={masterApplicationPending}
               masterNewRequests={masterNewRequests}
               logoutLabel={t("cabinet.logout")}
-              bonusLabel={bonusPill !== null ? `${bonusPill} ${t("cabinet.bonusShort")}` : (lang === "kz" ? "Бонустар" : "Бонусы")}
+              bonusLabel={bonusPill !== null ? `${bonusNumber(bonusPill)} ${t("cabinet.bonusShort")}` : (lang === "kz" ? "Бонустар" : "Бонусы")}
               notificationsLabel={t("cabinet.tab.notifications")}
               onLogout={() => {
                 logoutLocalUser();
@@ -912,9 +917,9 @@ export default function Cabinet() {
           </div>
 
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-[260px_minmax(0,1fr)] lg:gap-6">
-            {!sectionView && <CabinetNav tabs={tabsWithBadges} activeTab={hubView ? ("" as TabId) : activeTab} onTabChange={switchTab} />}
+            {!sectionView && <CabinetNav tabs={tabsWithBadges} activeTab={activeTab} onTabChange={switchTab} />}
 
-            <fieldset disabled={contentBusy} className="cabinet-content min-w-0 space-y-4" id="cabinet-panel" hidden={hubView || !tabs.some(tab => tab.id === activeTab)}>
+            <fieldset disabled={contentBusy} className="cabinet-content min-w-0 space-y-4" id="cabinet-panel" hidden={!tabs.some(tab => tab.id === activeTab)}>
               {error ? <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-300">{error}</p> : null}
               {success ? <p role="status" className="rounded-xl border border-green-200 bg-green-50 px-3 py-2 text-sm text-green-700 dark:border-green-500/30 dark:bg-green-500/10 dark:text-green-300">{success}</p> : null}
 

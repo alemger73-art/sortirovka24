@@ -1,12 +1,12 @@
 /** «Все сервисы»: every open section in groups, planned ones without a link, then the account, settings and help from «Ещё». */
 import { useEffect } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { Bell, ChevronLeft, ChevronRight, Globe, Heart, Info, Megaphone, MessageCircle, Moon, PlayCircle, Sun, type LucideIcon } from 'lucide-react';
+import { Bell, ChevronLeft, ChevronRight, Globe, Heart, Info, Megaphone, MessageCircle, Moon, Package, PlayCircle, Sun, type LucideIcon } from 'lucide-react';
 import ServiceIcon from '@/components/home/ServiceIcon';
 import ServiceSearch from '@/components/home/ServiceSearch';
 import InstallAppBanner from '@/components/InstallAppBanner';
 import Layout from '@/components/Layout';
-import MyShopLink from '@/components/MyShopLink';
+import MyShopCards from '@/components/home/MyShopCards';
 import { getLegalDocuments } from '@/content/legal';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { useTheme } from '@/contexts/ThemeContext';
@@ -16,6 +16,7 @@ import { useTaxiEnabled } from '@/hooks/useTaxiEnabled';
 import { panelAdminToken } from '@/lib/panelAdmin';
 import { availableServices, findServices, PLANNED, upcomingServices, type Service, type ServiceGroup } from '@/lib/services';
 import '@/styles/home.css';
+import '@/styles/profile-hub.css';
 
 const GROUPS: { id: ServiceGroup; ru: string; kz: string }[] = [
   { id: 'shopping', ru: 'Покупки', kz: 'Сатып алу' },
@@ -82,7 +83,8 @@ export default function Services() {
                   {upcoming.map((s) => <div key={s.id} className="hm-row"><ServiceIcon art={s.art} /><span>{kz ? s.kz : s.ru}</span><small>{say('Скоро', 'Жақында')}</small></div>)}
                 </div></section>
               )}
-              <section className="hm-section"><h2>{say('Моё', 'Менікі')}</h2><MyShopLink /><div className="hm-list">
+              <section className="hm-section"><h2>{say('Моё', 'Менікі')}</h2><MyShopCards /><div className="hm-list">
+                {link('/cabinet?tab=orders', Package, say('Мои заказы', 'Тапсырыстарым'))}
                 {isEnabled('announcements') && link('/cabinet?tab=announcements', Megaphone, say('Мои объявления', 'Хабарландыруларым'))}
                 {link('/cabinet?tab=notifications', Bell, say('Уведомления', 'Хабарламалар'))}
                 {link('/favorites', Heart, say('Избранное', 'Таңдаулылар'))}

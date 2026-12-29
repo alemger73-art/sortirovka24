@@ -80,7 +80,7 @@ test('all resident tabs fit, preserve URL and navigate back', async ({ page }, i
   await page.screenshot({ path: info.outputPath('cabinet-profile.png'), fullPage: true });
   const choose = async (label: string) => {
     if (!wide) { await back.click(); await expect(page.locator('#cabinet-panel')).toBeHidden(); }
-    await nav.getByRole('button', { name: label }).click();
+    await (label === 'Бонусы' ? page : nav).getByRole('button', { name: label }).first().click();
   };
   const tabs: Record<string, string> = { 'Работа и роли': 'work', 'Адреса доставки': 'addresses', 'Бонусы': 'bonuses', 'Уведомления': 'notifications', 'История заказов': 'orders', 'Заявки мастерам': 'masterRequests', 'Поездки такси': 'taxi', 'История жалоб': 'complaints', 'Мои объявления': 'announcements', 'Моя недвижимость': 'realEstate', 'Настройки': 'settings' };
   for (const [label, tab] of Object.entries(tabs)) {

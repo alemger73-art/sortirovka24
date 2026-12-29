@@ -66,8 +66,8 @@ export const PLANNED: (PlannedService & { live: 'taxi' | 'pharmacy' | 'gastronom
   { id: 'grocery-delivery', ru: 'Доставка продуктов', kz: 'Азық-түлік жеткізу', picture: '/home/icons/grocery.webp', live: 'gastronom' },
 ];
 
-/** Tiles of the home screen; the eighth one, «Все сервисы», opens the catalogue. */
-export const HOME_TILES = ['food', 'shops', 'announcements', 'masters', 'news', 'housing', 'directory'];
+/** Tiles of the home screen; the last one, «Все сервисы», opens the catalogue. Masters and housing wait there until their sections open. */
+export const HOME_TILES = ['food', 'shops', 'announcements', 'news', 'directory'];
 
 type IsEnabled = (module: ModuleKey | null) => boolean;
 

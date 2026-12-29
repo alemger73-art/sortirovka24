@@ -1,5 +1,6 @@
 /** Home page: the seasonal top, direct doors to every service and a short living feed of the district. */
 import { useEffect, useState } from 'react';
+import ActiveOrder from '@/components/home/ActiveOrder';
 import AdsSection from '@/components/home/AdsSection';
 import ContestRow from '@/components/home/ContestRow';
 import DistrictSection from '@/components/home/DistrictSection';
@@ -43,6 +44,7 @@ export default function Index() {
         <HomeHero />
         <div className="hm-safe" aria-hidden="true" />
         <div className="hm-page">
+          {foodOpen && <ActiveOrder />}
           <ServiceGrid />
           <ContestRow />
           <DistrictSection />
