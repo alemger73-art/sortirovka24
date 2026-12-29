@@ -21,9 +21,19 @@ DEFAULTS: Dict[str, Any] = {
     "title_kz": "Жаңажылдық Сортировка",
     "greeting_ru": "С Новым 2027 годом, Сортировка!",
     "greeting_kz": "Жаңа 2027 жылыңызбен, Сортировка!",
+    # Launch screen of the app; it reads these from the phone at the next launch.
+    "splash_enabled": True,
+    "splash_motion": True,
+    "splash_theme": "winter",
+    "splash_image": "",        # empty → the picture of the theme
+    "splash_slogan_ru": "",    # empty → «Весь район в одном приложении»
+    "splash_slogan_kz": "",
+    "splash_starts_at": "",    # empty → no limit
+    "splash_ends_at": "",
 }
-_BOOLS = ("enabled", "snow", "garland", "countdown")
-_TEXTS = ("hero_image", "title_ru", "title_kz", "greeting_ru", "greeting_kz")
+SPLASH_THEMES = ("winter", "spring", "summer", "autumn", "newyear", "nauryz", "cityday", "railway")
+_BOOLS = ("enabled", "snow", "garland", "countdown", "splash_enabled", "splash_motion")
+_TEXTS = ("hero_image", "title_ru", "title_kz", "greeting_ru", "greeting_kz", "splash_image", "splash_slogan_ru", "splash_slogan_kz")
 _ready: set[int] = set()
 
 
@@ -57,6 +67,10 @@ def clean(raw: Dict[str, Any]) -> Dict[str, Any]:
             out["snow_intensity"] = min(3, max(1, int(raw["snow_intensity"])))
         except (TypeError, ValueError):
             pass
+    if raw.get("splash_theme") in SPLASH_THEMES:
+        out["splash_theme"] = raw["splash_theme"]
+    for key in ("splash_starts_at", "splash_ends_at"):
+        out[key] = _valid_date(raw.get(key), "")
     out["starts_at"] = _valid_date(raw.get("starts_at", out["starts_at"]), DEFAULTS["starts_at"])
     out["ends_at"] = _valid_date(raw.get("ends_at", out["ends_at"]), DEFAULTS["ends_at"])
     return out

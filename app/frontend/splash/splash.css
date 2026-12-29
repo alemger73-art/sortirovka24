@@ -1,0 +1,50 @@
+/* The launch screen. Inlined into index.html, so it is painted before any other file arrives. */
+html.sp-on, html.sp-on body { background: #020b18 !important; overflow: hidden; }
+.sp { --h: 100vh; position: fixed; inset: 0; z-index: 99999; overflow: hidden; background: linear-gradient(#020b18, #061a35 44%, #0b2848); color: #fff; transition: opacity .3s ease-out; -webkit-user-select: none; user-select: none; }
+@supports (height: 100dvh) { .sp { --h: 100dvh; } }
+.sp.is-leaving { opacity: 0; pointer-events: none; }
+/* The panorama keeps its proportions: as wide as the screen, or wider when the screen is very tall. */
+.sp-scene { position: absolute; bottom: 0; left: 50%; width: max(100vw, calc(var(--h) * .452)); aspect-ratio: 843 / 876; transform: translateX(-50%); opacity: 0; transition: opacity .25s ease-out; -webkit-mask-image: linear-gradient(transparent, #000 26%); mask-image: linear-gradient(transparent, #000 26%); }
+.sp-scene.is-ready { opacity: 1; }
+.sp-scene img { position: absolute; inset: 0; width: 100%; height: 100%; }
+.sp-glow { mix-blend-mode: screen; opacity: 0; animation: sp-lamps .4s .9s ease-in-out forwards; }
+.sp-window { position: absolute; width: .9%; height: .9%; background: #0b1c36; opacity: 0; animation: sp-window 5s 1.6s ease-in-out infinite; }
+.sp-window:nth-of-type(2) { animation-delay: 3.1s; }
+.sp-window:nth-of-type(3) { animation-delay: 2.3s; }
+.sp-window:nth-of-type(4) { animation-delay: 4.2s; }
+.sp-snow { position: absolute; inset: 0; width: 100%; height: 100%; }
+.sp-brand { position: absolute; top: calc(var(--h) * .343); left: 0; right: 0; display: flex; flex-direction: column; align-items: center; }
+.sp-brand svg { display: block; fill: currentColor; }
+.sp-logo { width: min(38.4vw, 17.7vh, 220px); animation: sp-logo .35s .25s ease-out both; }
+.sp-line { display: block; width: min(14vw, 6.5vh, 80px); height: min(1.5vw, .7vh, 8px); margin-top: calc(var(--h) * .0225); overflow: hidden; border-radius: 9px; background: #25bcff; box-shadow: 0 0 14px rgba(37, 188, 255, .45); animation: sp-line .3s .6s ease-out both; }
+.sp-line i { display: block; width: 45%; height: 100%; border-radius: inherit; background: #fff; opacity: 0; }
+.sp-title { width: min(61vw, 28vh, 350px); margin-top: calc(var(--h) * .0205); animation: sp-rise .3s .7s ease-out both; }
+.sp-slogan { margin: calc(var(--h) * .0135) 0 0; color: #91d5ff; animation: sp-rise .3s .82s ease-out both; }
+.sp-slogan svg { width: min(65vw, 30vh, 372px); }
+.sp-slogan .sp-kz { width: min(55vw, 25.4vh, 315px); }
+.sp:not(.is-kz) .sp-kz, .sp.is-kz .sp-ru { display: none; }
+.sp-slogan.is-text { padding: 0 24px; text-align: center; font: 500 min(4.3vw, 24px)/1.3 'Onest Variable', system-ui, sans-serif; }
+/* Longer than usual: a light runs along the line; much longer: words and a button. */
+.sp.is-slow .sp-line i { opacity: .8; animation: sp-run 1.1s ease-in-out infinite; }
+.sp-help { position: absolute; left: 24px; right: 24px; bottom: calc(28px + env(safe-area-inset-bottom, 0px)); display: grid; justify-items: center; gap: 14px; padding: 18px; border-radius: 20px; background: rgba(2, 11, 24, .82); font: 500 16px/1.4 'Onest Variable', system-ui, sans-serif; text-align: center; }
+.sp-help[hidden] { display: none; }
+.sp-help p { margin: 0; }
+.sp-help button { min-width: 200px; min-height: 48px; border: 0; border-radius: 14px; background: #65c8ff; color: #071525; font: inherit; font-weight: 700; }
+/* The same cover without the picture: a reload inside one visit, staff screens, the splash switched off. */
+.sp.is-plain { transition-duration: .12s; }
+.sp.is-plain :is(.sp-scene, .sp-snow, .sp-logo, .sp-title, .sp-slogan) { display: none; }
+.sp.is-plain .sp-line { margin-top: calc(var(--h) * .12); opacity: 0; animation: none; }
+.sp.is-plain.is-slow .sp-line { opacity: 1; }
+.sp.is-still :is(.sp-logo, .sp-line, .sp-title, .sp-slogan, .sp-window, .sp-glow) { animation: none; }
+.sp.is-still .sp-glow { opacity: .6; }
+.sp.is-still .sp-snow { display: none; }
+@keyframes sp-logo { from { opacity: 0; transform: scale(.94); } }
+@keyframes sp-line { from { clip-path: inset(-20px 100% -20px -20px); opacity: 0; } to { clip-path: inset(-20px); } }
+@keyframes sp-rise { from { opacity: 0; transform: translateY(10px); } }
+@keyframes sp-lamps { to { opacity: .6; } }
+@keyframes sp-window { 0%, 70%, 100% { opacity: 0; } 82% { opacity: .55; } }
+@keyframes sp-run { from { transform: translateX(-100%); } to { transform: translateX(260%); } }
+@media (min-aspect-ratio: 3 / 4) {
+  .sp-scene { top: calc(var(--h) * .38); bottom: auto; }
+  .sp-brand { top: calc(var(--h) * .2); }
+}

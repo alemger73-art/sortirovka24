@@ -1233,18 +1233,6 @@ export const publicTranslations: Translations = {
     "ru": "в личном кабинете",
     "kz": "жеке кабинетте"
   },
-  "public.AppWelcomeSplash.text308": {
-    "ru": "Загрузка Sortirovka24",
-    "kz": "Sortirovka24 жүктелуде"
-  },
-  "public.AppWelcomeSplash.text309": {
-    "ru": "Ваш район — в одном приложении",
-    "kz": "Ауданыңыз — бір қолданбада"
-  },
-  "public.AppWelcomeSplash.text310": {
-    "ru": "Загружаем сервисы…",
-    "kz": "Қызметтер жүктелуде…"
-  },
   "public.CabinetNav.text311": {
     "ru": "Разделы личного кабинета",
     "kz": "Жеке кабинет бөлімдері"

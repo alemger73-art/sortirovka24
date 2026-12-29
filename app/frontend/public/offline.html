@@ -1,1 +1,22 @@
-<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#2563EB"><meta name="robots" content="noindex"><title>Sortirovka 24 — нет соединения</title><style>body{margin:0;background:#f8fafc;color:#0f172a;font:18px system-ui;min-height:100dvh;display:grid;place-items:center}main{max-width:420px;padding:32px;padding-top:max(32px,env(safe-area-inset-top));text-align:center}img{width:88px;border-radius:20px}button{background:#2563eb;color:white;border:0;border-radius:12px;padding:16px;font:inherit;cursor:pointer}p{color:#475569;line-height:1.6}</style></head><body><main><img src="/icon-192-v4.png" alt=""><h1>Нет подключения</h1><p>Sortirovka 24 ждёт соединения. Заказы, цены и оплата появятся после подключения к интернету.</p><button onclick="location.reload()">Повторить</button></main><script>addEventListener('online',()=>location.reload())</script></body></html>
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#020B18"><meta name="robots" content="noindex">
+<title>Сортировка 24 — нет соединения</title>
+<style>
+html{background:#020b18}
+body{margin:0;min-height:100vh;min-height:100dvh;display:grid;place-items:center;background:linear-gradient(#020b18,#061a35 52%,#0b2848);color:#fff;font:17px/1.5 system-ui,sans-serif}
+main{max-width:420px;padding:32px 24px;text-align:center}
+svg{width:38%;fill:#fff}
+i{display:block;width:56px;height:6px;margin:18px auto 28px;border-radius:6px;background:#25bcff}
+h1{margin:0 0 8px;font-size:24px}
+p{margin:0 0 24px;color:#b5c5d9}
+button{min-width:220px;min-height:54px;border:0;border-radius:16px;background:#65c8ff;color:#071525;font:700 17px system-ui,sans-serif}
+</style>
+</head>
+<body><main><svg viewBox="17.6 -289.6 676 293.6" aria-hidden="true"><path d="M218 -87Q218 -63 206 -43Q194 -22 169 -9Q145 4 106 4Q86 4 71 2Q57 0 44 -4Q31 -8 18 -14V-83Q41 -71 64 -65Q88 -59 107 -59Q119 -59 126 -62Q133 -64 137 -69Q140 -74 140 -80Q140 -88 135 -93Q130 -98 119 -104Q107 -109 89 -118Q73 -125 60 -133Q47 -141 38 -151Q29 -161 24 -174Q20 -188 20 -206Q20 -234 33 -252Q47 -271 71 -280Q95 -290 127 -290Q155 -290 177 -283Q200 -277 218 -269L194 -210Q176 -218 158 -223Q140 -228 125 -228Q115 -228 108 -225Q102 -223 99 -219Q96 -215 96 -210Q96 -203 101 -198Q106 -192 119 -186Q131 -180 152 -170Q173 -161 188 -150Q202 -139 210 -124Q218 -109 218 -87ZM450 0H243V-51L312 -121Q334 -144 346 -158Q358 -171 363 -181Q368 -190 368 -201Q368 -213 360 -219Q352 -225 340 -225Q327 -225 313 -217Q299 -209 282 -194L240 -244Q253 -255 267 -266Q281 -276 301 -283Q321 -290 349 -290Q378 -290 400 -279Q421 -269 433 -252Q445 -234 445 -212Q445 -187 435 -167Q426 -148 408 -128Q390 -109 363 -84L342 -66V-64H450ZM694 -55H662V0H586V-55H472V-112L591 -286H662V-113H694ZM586 -113V-146Q586 -151 586 -157Q586 -164 587 -171Q587 -178 587 -183Q588 -188 588 -188H586Q582 -179 579 -174Q576 -168 571 -160L539 -113Z"/></svg><i></i><h1>Нет подключения к интернету</h1><p>Заказы, цены и объявления появятся, как только вернётся связь.</p><button type="button" onclick="location.reload()">Повторить</button></main>
+<script>
+if(localStorage.getItem('app_lang')==='kz'){document.documentElement.lang='kk';document.querySelector('h1').textContent='Интернет байланысы жоқ';document.querySelector('p').textContent='Байланыс қалпына келгенде тапсырыстар, бағалар мен хабарландырулар көрінеді.';document.querySelector('button').textContent='Қайталау'}
+addEventListener('online',function(){location.reload()})
+</script></body>
+</html>

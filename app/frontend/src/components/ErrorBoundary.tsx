@@ -1,4 +1,5 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
+import { splashReady } from '@/lib/splash';
 import RouteErrorFallback from '@/components/RouteErrorFallback';
 import { applyWebAppUpdate } from '@/lib/pwaUpdates';
 import { reportError } from '@/lib/analytics';
@@ -28,6 +29,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
   }
 
   componentDidCatch(error: Error, errorInfo: ErrorInfo) {
+    splashReady(); // the message must not stay behind the launch screen
     reportError(error, (errorInfo.componentStack || '').trim().split('\n')[0]?.trim().slice(0, 120));
     console.error('[ErrorBoundary] Caught runtime error:', {
       message: error.message,

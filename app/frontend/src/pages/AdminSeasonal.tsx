@@ -8,7 +8,7 @@ import ImageUpload from '@/components/ImageUpload';
 import { useSeasonal } from '@/components/seasonal/SeasonalThemeProvider';
 import { SEASONAL_DEFAULTS, SeasonalSettings, fetchSettings, inWindow, saveSettings } from '@/lib/seasonal';
 
-type Flag = 'enabled' | 'snow' | 'garland' | 'countdown';
+type Flag = 'enabled' | 'snow' | 'garland' | 'countdown' | 'splash_enabled' | 'splash_motion';
 type Text = 'title_ru' | 'title_kz' | 'greeting_ru' | 'greeting_kz';
 
 const FLAGS: { key: Flag; label: string; hint: string }[] = [
@@ -23,6 +23,15 @@ const TEXTS: { key: Text; label: string }[] = [
   { key: 'title_kz', label: 'Надпись на главной (KZ)' },
   { key: 'greeting_ru', label: 'Поздравление после полуночи (RU)' },
   { key: 'greeting_kz', label: 'Поздравление после полуночи (KZ)' },
+];
+
+const SPLASH_FLAGS: { key: Flag; label: string; hint: string }[] = [
+  { key: 'splash_enabled', label: 'Заставка при запуске', hint: 'Выключено — приложение открывается с простого тёмного экрана.' },
+  { key: 'splash_motion', label: 'Анимация заставки', hint: 'Появление логотипа, огни и снег. У кого в телефоне отключены анимации, заставка всегда неподвижна.' },
+];
+const SPLASH_THEMES = [
+  ['winter', 'Зима'], ['spring', 'Весна'], ['summer', 'Лето'], ['autumn', 'Осень'],
+  ['newyear', 'Новый год'], ['nauryz', 'Наурыз'], ['cityday', 'День города'], ['railway', 'День железнодорожника'],
 ];
 
 const INTENSITY = [
@@ -59,6 +68,13 @@ export default function AdminSeasonal() {
     }
   }
 
+  const flag = (f: { key: Flag; label: string; hint: string }) => (
+    <label key={f.key} className="flex items-start gap-3">
+      <input type="checkbox" className="mt-1 h-4 w-4" checked={form[f.key]} onChange={(e) => set(f.key, e.target.checked)} />
+      <span><span className="font-medium text-gray-900">{f.label}</span>{f.hint && <span className="block text-xs text-gray-500">{f.hint}</span>}</span>
+    </label>
+  );
+
   return (
     <div className="max-w-2xl space-y-6">
       <div className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
@@ -76,12 +92,7 @@ export default function AdminSeasonal() {
       </div>
 
       <div className="space-y-4 rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
-        {FLAGS.map((f) => (
-          <label key={f.key} className="flex items-start gap-3">
-            <input type="checkbox" className="mt-1 h-4 w-4" checked={form[f.key]} onChange={(e) => set(f.key, e.target.checked)} />
-            <span><span className="font-medium text-gray-900">{f.label}</span>{f.hint && <span className="block text-xs text-gray-500">{f.hint}</span>}</span>
-          </label>
-        ))}
+        {FLAGS.map(flag)}
         <div>
           <p className="mb-1 text-sm font-medium text-gray-900">Сколько снега</p>
           <div className="flex gap-2">
@@ -117,6 +128,31 @@ export default function AdminSeasonal() {
             <Input value={form[f.key]} maxLength={300} onChange={(e) => set(f.key, e.target.value)} /></label>
         ))}
         <p className="text-xs text-gray-500">Первое слово надписи на главной пишется золотым рукописным шрифтом.</p>
+      </div>
+
+      <div className="space-y-4 rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
+        <div>
+          <h2 className="text-lg font-bold text-gray-900">Заставка приложения</h2>
+          <p className="text-sm text-gray-500">Видна при открытии установленного приложения. Новые настройки телефон применяет со следующего запуска.</p>
+          <a href="/?splash=1" target="_blank" rel="noopener" className="mt-2 inline-flex items-center gap-1.5 text-sm font-semibold text-blue-700 hover:underline"><ExternalLink className="h-4 w-4" />Посмотреть заставку</a>
+          <p className="mt-1 text-xs text-gray-400">Сначала сохраните изменения и один раз откройте сайт, затем нажмите «Посмотреть».</p>
+        </div>
+        {SPLASH_FLAGS.map(flag)}
+        <label className="block text-sm"><span className="mb-1 block font-medium text-gray-900">Тема</span>
+          <select className="h-10 w-full rounded-md border border-gray-300 bg-white px-3" value={form.splash_theme} onChange={(e) => set('splash_theme', e.target.value)}>
+            {SPLASH_THEMES.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+          </select>
+          <span className="mt-1 block text-xs text-gray-500">Готовая картинка есть для зимы. Для остальных тем загрузите свою: нижняя половина экрана, без надписей, до 700 КБ.</span></label>
+        <ImageUpload value={form.splash_image} onChange={(url) => set('splash_image', url || '')} folder="seasonal" />
+        <div className="grid gap-3 sm:grid-cols-2">
+          {([['splash_slogan_ru', 'Слоган (RU)', 'Весь район в одном приложении'], ['splash_slogan_kz', 'Слоган (KZ)', 'Бүкіл аудан бір қолданбада']] as const).map(([key, label, usual]) => (
+            <label key={key} className="text-sm"><span className="mb-1 block font-medium text-gray-900">{label}</span><Input value={form[key]} maxLength={60} placeholder={usual} onChange={(e) => set(key, e.target.value)} /></label>
+          ))}
+          {([['splash_starts_at', 'Показывать тему с'], ['splash_ends_at', 'Показывать тему по']] as const).map(([key, label]) => (
+            <label key={key} className="text-sm"><span className="mb-1 block font-medium text-gray-900">{label}</span><Input type="date" value={form[key]} onChange={(e) => set(key, e.target.value)} /></label>
+          ))}
+        </div>
+        <p className="text-xs text-gray-500">Без дат тема действует постоянно. Вне периода показывается обычная зимняя заставка.</p>
       </div>
 
       <Button onClick={() => void save()} disabled={saving || !datesOk}>
