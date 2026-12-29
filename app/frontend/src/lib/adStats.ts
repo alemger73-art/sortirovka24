@@ -21,7 +21,7 @@ function headers(): Record<string, string> {
   return h;
 }
 
-let queue: { id: number; kind: AdEventKind }[] = [];
+const queue: { id: number; kind: AdEventKind }[] = [];
 const sentToday = new Set<string>();
 let timer: number | undefined;
 

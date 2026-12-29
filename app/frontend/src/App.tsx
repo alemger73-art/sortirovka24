@@ -63,6 +63,8 @@ const DirectoryPage = lazyRetry(() => import("./pages/Directory"));
 const DistrictMapPage = lazyRetry(() => import("./pages/DistrictMap"));
 const DistrictMapAddPage = lazyRetry(() => import("./pages/DistrictMapAdd"));
 const MorePage = lazyRetry(() => import("./pages/More"));
+const ServicesPage = lazyRetry(() => import("./pages/Services"));
+const FavoritesPage = lazyRetry(() => import("./pages/Favorites"));
 
 const SalonsCatalog = lazyRetry(() => import("./pages/Salons").then(m => ({ default: m.SalonsCatalog })));
 const SalonDetail = lazyRetry(() => import("./pages/Salons").then(m => ({ default: m.SalonDetail })));
@@ -243,6 +245,8 @@ function App() {
               <Route path="/map" element={<ModuleRoute module="directory"><DistrictMapPage /></ModuleRoute>} />
               <Route path="/map/add" element={<ModuleRoute module="directory"><DistrictMapAddPage /></ModuleRoute>} />
               <Route path="/more" element={<MorePage />} />
+              <Route path="/services" element={<ServicesPage />} />
+              <Route path="/favorites" element={<FavoritesPage />} />
               <Route path="/taxi" element={<TaxiPage />} />
               <Route path="/taxi/driver" element={<TaxiDriverHub />} />
               <Route path="/delivery/courier" element={<Navigate to="/food/courier" replace />} />

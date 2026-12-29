@@ -31,7 +31,7 @@ export default function PushOfferFloat() {
   if (offer === false) return <InstallAppBanner />;
   if (!offer) return null;
   return (
-    <div data-testid="push-offer" className="fixed inset-x-0 z-[46] p-3 bottom-[calc(3.75rem+env(safe-area-inset-bottom,0px))] md:bottom-3">
+    <div data-testid="push-offer" className="fixed inset-x-0 z-[46] p-3 bottom-[calc(4.0625rem+env(safe-area-inset-bottom,0px))] md:bottom-3">
       <div className="mx-auto max-w-md">
         <PushPromptCard reason="cabinet" className="shadow-2xl" />
       </div>

@@ -43,11 +43,14 @@ export default function Layout({
   hideHeader = false,
   hideFooter = false,
   hideBottomNav = false,
+  tone = 'theme',
 }: {
   children: React.ReactNode;
   hideHeader?: boolean;
   hideFooter?: boolean;
   hideBottomNav?: boolean;
+  /** `night` — the dark home design, whatever theme is chosen for the inner pages. */
+  tone?: 'theme' | 'night';
 }) {
   const { t, lang } = useLanguage();
   const navigate = useNavigate();
@@ -92,13 +95,11 @@ export default function Layout({
   }, []);
 
   return (
-    <div className={`s24-shell min-h-screen bg-[#F8FAFC] dark:bg-gray-950 flex flex-col transition-colors duration-300 ${showBottomNav ? 'has-bottom-nav' : ''}`}>
+    <div className={`s24-shell min-h-screen bg-[#F8FAFC] dark:bg-gray-950 flex flex-col transition-colors duration-300 ${showBottomNav ? 'has-bottom-nav' : ''} ${tone === 'night' ? 'is-night' : ''}`}>
       <OfflineBanner />
-      <SnowEffect light={pathname !== '/'} />
+      {tone !== 'night' && <SnowEffect light />}
       {/* Header */}
-      {!hideHeader && (
-        <Header />
-      )}
+      {!hideHeader && (tone === 'night' ? <div className="hidden md:block"><Header /></div> : <Header />)}
       {isEnabled('inspectors') && isEnabled('complaints') && <SafetyTipBar />}
 
       {/* Main content */}

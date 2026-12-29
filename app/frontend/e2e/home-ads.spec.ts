@@ -1,61 +1,134 @@
-import { test, expect } from '@playwright/test';
-const ads = [
-  { id: 8, title: 'Сено в рулонах', ann_type: 'sell', price: '50000', status: 'approved', active: true, created_at: '2026-10-20T10:00:00Z', expires_at: '2099-01-01T00:00:00Z' },
-  { id: 9, title: 'Требуется продавец', ann_type: 'job', price: '250000', status: 'approved', active: true, created_at: '2026-10-20T10:00:00Z', expires_at: '2099-01-01T00:00:00Z' },
-  { id: 10, title: 'Отдам котёнка', ann_type: 'free', price: 'Бесплатно', status: 'approved', active: true, created_at: '2026-10-20T10:00:00Z', expires_at: '2099-01-01T00:00:00Z' },
-];
-for (const [name, w, h, theme] of [['mobile', 390, 844, 'dark'], ['mobile-light', 390, 844, 'light'], ['desktop', 1280, 900, 'dark'], ['desktop-light', 1280, 900, 'light']] as const) {
-  test(`home shows ads ${name}`, async ({ page }, info) => {
+import { test, expect, type Page } from '@playwright/test';
+
+const ad = (id: number, title: string, ann_type: string, price: string) => ({ id, title, ann_type, price, status: 'approved', active: true, created_at: '2026-10-20T10:00:00Z', expires_at: '2099-01-01T00:00:00Z' });
+const ads = [ad(8, 'Сено в рулонах', 'sell', '50000'), ad(9, 'Требуется продавец', 'job', '250000'), ad(10, 'Отдам котёнка', 'free', 'Бесплатно')];
+const dish = (id: number, name: string, price: number, category_id: number) => ({ id, name, price, category_id, is_active: true, available: true, image_url: 'food/x.webp' });
+const seasonal = { enabled: true, starts_at: '2026-11-30', ends_at: '2027-01-14', snow: true, snow_intensity: 2, countdown: true, greeting_ru: 'С Новым 2027 годом!', greeting_kz: 'Жаңа жылмен!', title_ru: '', title_kz: '' };
+const partner = { slug: 'roof', name: 'Кровля', category: 'Крыши', cover: '/x.jpg', logo: '/x.jpg', phone: '+77001112233', featured: true, published: true };
+
+const replies: Record<string, unknown> = {
+  modules: { announcements: true, food: true, directory: true, business: true },
+  seasonal,
+  useful: { items: [{ slug: 'a', title: 'Новогодняя ночь в парке', summary: '', image_url: '/a.webp' }, { slug: 'b', title: 'Вторая', summary: '', image_url: '/b.webp' }, { slug: 'c', title: 'Третья', summary: '', image_url: '/c.webp' }] },
+  partners: { items: [partner] },
+  'entities/announcements': { items: ads, total: 3 },
+  'entities/banners': { items: [{ id: 12, banner_type: 'food_delivery', active: true, title: 'Орбита Чикен', button_url: '/food#product=217' }], total: 1 },
+  'entities/food_categories': { items: [{ id: 31, slug: 'ufo', name: 'UFO', is_active: true }, { id: 10, slug: 'pizza-30', name: 'Пиццы', is_active: true }], total: 2 },
+  'entities/food_items': { items: [dish(187, 'Пепперони', 3200, 10), dish(217, 'Орбита Чикен', 3700, 31), dish(225, 'UFO Дуэт', 7200, 31)], total: 3 },
+};
+replies.contest = { phase: 'vote', settings: { apply_from: '2026-12-01', apply_to: '2026-12-27', vote_from: '2026-12-28', vote_to: '2026-12-30', vote_close: '21:00' }, entries: [], draw: [], mine: { entries: [], votes: {}, tickets: 0 } };
+for (const a of ads) replies[`entities/announcements/${a.id}`] = a;
+
+async function open(page: Page, { path = '/', at = '2026-12-29T22:00:00+05:00', overrides = {}, storage = {} }: { path?: string; at?: string; overrides?: Record<string, unknown>; storage?: Record<string, string> } = {}) {
+  await page.clock.install({ time: new Date(at) });
+  await page.addInitScript((extra) => {
+    localStorage.setItem('app_lang', 'ru'); sessionStorage.setItem('s24_welcome_done', '1');
+    for (const [k, v] of Object.entries(extra)) localStorage.setItem(k, v);
+  }, storage as Record<string, string>);
+  const table = { ...replies, ...overrides };
+  await page.route('**/api/**', (route) => {
+    const key = new URL(route.request().url()).pathname.replace(/^.*\/api\/v1\//, '').replace(/\/$/, '');
+    return route.fulfill({ json: table[key] ?? { items: [], total: 0 } });
+  });
+  await page.goto(path);
+}
+const noSideScroll = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
+
+for (const [w, h] of [[320, 640], [360, 740], [390, 844], [430, 932], [1280, 900]] as const) {
+  test(`home fits ${w}×${h}`, async ({ page }) => {
     await page.setViewportSize({ width: w, height: h });
-    await page.addInitScript((theme) => { localStorage.setItem('sortirovka-theme', theme); localStorage.setItem('app_lang', 'ru'); sessionStorage.setItem('s24_welcome_done', '1'); }, theme);
-    await page.route('**/api/**', (route) => {
-      const path = new URL(route.request().url()).pathname;
-      if (path.endsWith('/modules')) return route.fulfill({ json: { news: true, announcements: true, food: true, directory: true } });
-      if (path.endsWith('/entities/announcements')) return route.fulfill({ json: { items: ads, total: 3 } });
-      if (path.endsWith('/entities/banners')) return route.fulfill({ json: { items: [
-        { id: 12, banner_type: 'food_delivery', active: true, title: 'Орбита Чикен', button_text: 'В корзину', button_url: '/food#product=217' },
-        { id: 1, banner_type: 'shop', active: true, title: 'DAM ALEM — Доставка еды', button_url: '/food' }], total: 2 } });
-      if (path.endsWith('/entities/food_categories')) return route.fulfill({ json: { items: [{ id: 31, slug: 'ufo', name: 'UFO Бургеры', is_active: true }, { id: 10, slug: 'pizza-30', name: 'Пиццы', is_active: true }], total: 2 } });
-      if (path.endsWith('/entities/food_items')) return route.fulfill({ json: { items: [
-        { id: 187, name: 'Пепперони', price: 3200, category_id: 10, is_active: true, image_url: 'food/p.webp' },
-        { id: 217, name: 'Орбита Чикен', price: 3700, category_id: 31, is_active: true, image_url: 'food/o.webp' },
-        { id: 225, name: 'UFO Дуэт Комбо', price: 7200, category_id: 31, is_active: true, image_url: 'food/c.webp' }], total: 3 } });
-      if (path.endsWith('/entities/food_items/217')) return route.fulfill({ json: { id: 217, name: 'Орбита Чикен', price: 3700, is_active: true, available: true } });
-      return route.fulfill({ json: { items: [], total: 0 } });
-    });
-    await page.goto('/');
-    await expect(page.locator('.a-hero-tiles a')).toHaveCount(2);
-    await expect(page.locator('.a-hero-tiles a[href="/food"]')).toBeVisible();
-    await expect(page.getByTestId('home-ad-post')).toBeVisible();
-    await expect(page.getByText('Требуется продавец')).toBeVisible();
-    await expect(page.locator('.home-food')).toContainText('3 700 ₸');
-    await expect(page.locator('.home-food nav')).toContainText('Пиццы');
-    await expect(page.locator('.home-food a[href="/food?category=pizza-30"]')).toBeVisible();
-    // Banner dish first, then combo, then the rest of the menu.
-    expect(await page.locator('.home-food a[href^="/food#product="]').evaluateAll((a) => a.map((x) => x.getAttribute('href')))).toEqual(['/food#product=217', '/food#product=225', '/food#product=187']);
-    // No floating call button over the content any more.
-    await expect(page.locator('a.fixed[href^="tel:"]')).toHaveCount(0);
-    await expect(page.locator('.home-ads nav a')).toHaveCount(4);
-    // No repeated blocks: hero already has these sections.
-    await expect(page.getByRole('heading', { name: 'Популярные категории' })).toHaveCount(0);
-    await expect(page.getByRole('heading', { name: 'Быстрые действия' })).toHaveCount(0);
-    await expect(page.getByRole('heading', { name: 'Магазины района' })).toHaveCount(0);
-    await expect(page.getByRole('heading', { name: 'Спецпредложения' })).toHaveCount(0);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-    await page.screenshot({ path: info.outputPath(`home-${name}.png`), fullPage: true });
+    await open(page);
+    await expect(page.locator('.hm-tile')).toHaveCount(8);
+    await expect(page.locator('.hm-tile[href="/food"]')).toBeVisible();
+    await expect(page.locator('.hm-ad', { hasText: 'Требуется продавец' })).toBeVisible();
+    expect(await noSideScroll(page)).toBe(true);
+    if (h >= 740) {
+      const bottom = await page.locator('.hm-tile').last().evaluate((e) => e.getBoundingClientRect().bottom);
+      expect(bottom).toBeLessThan(h - (w < 768 ? 64 : 0)); // both rows are above the bottom bar
+    }
   });
 }
 
-test('the map tile on the home screen is shown to the admin only until the map is announced', async ({ page }) => {
+test('the feed: two dishes of different categories, a working heart, the partner stays an advert', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.addInitScript(() => { localStorage.setItem('app_lang', 'ru'); localStorage.setItem('_sp924_token', 'admin-test'); sessionStorage.setItem('s24_welcome_done', '1'); });
-  await page.route('**/api/**', (route) => new URL(route.request().url()).pathname.endsWith('/modules')
-    ? route.fulfill({ json: { news: true, announcements: true, food: true, directory: true } })
-    : route.fulfill({ json: { items: [], total: 0 } }));
-  await page.goto('/');
-  const tile = page.locator('.a-hero-tiles a[href="/map"]');
-  await expect(tile).toContainText('Карта района');
-  await expect(tile).toContainText('видно только вам');
-  await tile.click();
+  await open(page);
+  await expect(page.locator('.hm-dish')).toHaveCount(2);
+  await expect(page.locator('.hm-dish').first()).toContainText('Орбита Чикен');
+  await expect(page.locator('.hm-dish').nth(1)).toContainText('Пепперони');
+  await expect(page.locator('.hm-story')).toHaveCount(2);
+  await expect(page.getByTestId('home-ad-post')).toHaveAttribute('href', /\/announcements\/new/);
+  await expect(page.locator('.hm-partner')).toContainText('Реклама');
+  await expect(page.locator('.hm-call')).toHaveAttribute('href', 'tel:+77001112233');
+  await page.locator('.hm-ad button').first().click();
+  await page.locator('[data-bottom-nav]').getByText('Избранное').click();
+  await expect(page).toHaveURL(/\/favorites$/);
+  await expect(page.locator('.hm-ad')).toHaveCount(1);
+  await page.locator('.hm-ad button').click();
+  await expect(page.getByText('Здесь пока пусто')).toBeVisible();
+});
+
+test('countdown reaches midnight and becomes a greeting that stays', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page, { at: '2026-12-31T23:59:55+05:00' });
+  await expect(page.getByRole('timer')).toContainText('00');
+  await page.clock.runFor(8000);
+  await expect(page.getByText('С Новым 2027 годом!')).toBeVisible();
+  await expect(page.getByRole('timer')).toHaveCount(0);
+});
+
+test('snow button keeps its choice; outside the season there is no snow and no clock', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page);
+  const still = page.locator('.hm-still');
+  await still.click();
+  await expect(still).toHaveAttribute('aria-pressed', 'true');
+  await page.reload();
+  await expect(still).toHaveAttribute('aria-pressed', 'true');
+  await page.route('**/api/v1/seasonal**', (route) => route.fulfill({ json: { ...seasonal, enabled: false } }));
+  await page.reload();
+  await expect(page.locator('.hm-hero.is-plain')).toBeVisible();
+  await expect(page.locator('.hm-clock, .hm-still')).toHaveCount(0);
+});
+
+test('the catalogue: synonyms, planned services without links, «назад» returns to the same results', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page);
+  await expect(page.getByRole('searchbox')).toHaveCount(0); // the home page has no search by the owner's decision
+  await page.locator('.hm-tile').last().click();
+  await expect(page.getByRole('heading', { name: 'Все сервисы' })).toBeVisible();
+  await expect(page.locator('div.hm-row', { hasText: 'Такси' })).toContainText('Скоро');
+  const field = page.getByRole('searchbox');
+  await field.fill('щщщ');
+  await expect(page.locator('.hm-nothing')).toBeVisible();
+  await field.fill('пицца');
+  await expect(page.locator('.hm-row').first()).toContainText('Еда');
+  await field.fill('телефон');
+  await page.locator('.hm-row', { hasText: 'Справочник' }).click();
+  await expect(page).toHaveURL(/\/directory/);
+  await page.goBack();
+  await expect(field).toHaveValue('телефон');
+});
+
+test('bottom bar: each tab keeps its place, a second press on «Главная» goes up', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page);
+  await expect(page.locator('.hm-partner')).toBeVisible();
+  const nav = page.locator('[data-bottom-nav]');
+  await page.evaluate(() => scrollTo(0, 700));
+  await expect.poll(() => page.evaluate(() => scrollY)).toBe(700);
+  await nav.getByText('Избранное').click();
+  await expect(page.getByRole('heading', { name: 'Избранное' })).toBeVisible();
+  await nav.getByText('Главная').click();
+  await page.clock.runFor(1000);
+  await expect.poll(() => page.evaluate(() => scrollY)).toBe(700);
+  await nav.getByText('Главная').click();
+  await page.clock.runFor(1500);
+  await expect.poll(() => page.evaluate(() => scrollY)).toBe(0);
+});
+
+test('the map is listed for the admin only until it is announced', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page, { path: '/services', storage: { _sp924_token: 'admin-test' } });
+  await page.getByRole('link', { name: /Карта района \(видно только вам\)/ }).click();
   await expect(page).toHaveURL(/\/map$/);
 });

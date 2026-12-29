@@ -57,7 +57,7 @@ export default function WelcomeBonusCard({ onClose }: { onClose: () => void }) {
 
   if (!shown) return null;
   return (
-    <div data-testid="welcome-bonus" className="fixed inset-x-0 z-[46] p-3 bottom-[calc(3.75rem+env(safe-area-inset-bottom,0px))] md:bottom-3">
+    <div data-testid="welcome-bonus" className="fixed inset-x-0 z-[46] p-3 bottom-[calc(4.0625rem+env(safe-area-inset-bottom,0px))] md:bottom-3">
       <div className="mx-auto max-w-md rounded-3xl bg-gradient-to-br from-blue-700 to-indigo-900 p-5 text-white shadow-2xl ring-1 ring-white/10">
         <button type="button" aria-label="Закрыть" onClick={() => hide('welcome_bonus_later')} className="float-right -mr-1 -mt-1 rounded-full p-1 text-white/70 hover:text-white">
           <X className="h-5 w-5" />

@@ -34,7 +34,7 @@ export default function InstallAppBanner({ manual = false }: { manual?: boolean 
   const install = () => startInstall({ busy, setBusy, setHelp });
   if (isPwaStandalone() || !visible) return null;
   return <>
-    <div data-install-banner data-ready={ready} className={manual ? '' : 'fixed inset-x-0 z-[45] p-3 bottom-[calc(3.75rem+env(safe-area-inset-bottom,0px))] md:bottom-3'}>
+    <div data-install-banner data-ready={ready} className={manual ? '' : 'fixed inset-x-0 z-[45] p-3 bottom-[calc(4.0625rem+env(safe-area-inset-bottom,0px))] md:bottom-3'}>
       <div className="mx-auto flex max-w-lg gap-3 rounded-2xl border border-blue-200 bg-white p-4 shadow-lg dark:border-blue-900 dark:bg-gray-900">
         <img src="/icon-192-v4.png" alt="" className="h-12 w-12 rounded-xl" />
         <div className="min-w-0 flex-1"><p className="font-semibold">{tx('Приложение «Сортировка 24»', '«Сортировка 24» қолданбасы')}</p>

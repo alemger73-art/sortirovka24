@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { Capacitor } from '@capacitor/core';
-import { Bug, CheckCircle2, ChevronLeft, Send } from 'lucide-react';
+import { Bug, CheckCircle2, ChevronLeft, Lightbulb, Send } from 'lucide-react';
 import { toast } from 'sonner';
 
 import Layout from '@/components/Layout';
@@ -25,8 +25,11 @@ const SECTION_KEYS = [
 ] as const;
 
 export default function ReportProblem() {
-  const { t } = useLanguage();
+  const { t, lang } = useLanguage();
   const location = useLocation();
+  // «Предложить идею» on the home page opens the same form with its own heading.
+  const idea = new URLSearchParams(location.search).has('idea');
+  const say = (ru: string, kz: string) => (lang === 'kz' ? kz : ru);
   const [form, setForm] = useState({
     section: '',
     description: '',
@@ -76,7 +79,7 @@ export default function ReportProblem() {
           : '';
 
       const result = await submitIssueReport({
-        description: form.description.trim(),
+        description: `${idea ? 'Идея: ' : ''}${form.description.trim()}`,
         section: form.section || undefined,
         contact_name: form.contact_name.trim() || undefined,
         contact_phone: form.contact_phone.trim() || undefined,
@@ -127,7 +130,7 @@ export default function ReportProblem() {
     <Layout>
       <div className="mx-auto max-w-lg px-4 py-8 md:max-w-xl md:py-10">
         <Link
-          to="/more"
+          to={idea ? '/' : '/services'}
           className="mb-6 inline-flex items-center gap-1.5 text-sm font-medium text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-white"
         >
           <ChevronLeft className="h-4 w-4" />
@@ -136,11 +139,11 @@ export default function ReportProblem() {
 
         <div className="mb-8 flex items-start gap-4">
           <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-amber-500 text-white shadow-lg shadow-amber-200/50 dark:shadow-none">
-            <Bug className="h-6 w-6" />
+            {idea ? <Lightbulb className="h-6 w-6" /> : <Bug className="h-6 w-6" />}
           </div>
           <div>
-            <h1 className="text-2xl font-black text-gray-900 dark:text-white">{t('report.title')}</h1>
-            <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">{t('report.subtitle')}</p>
+            <h1 className="text-2xl font-black text-gray-900 dark:text-white">{idea ? say('Предложить идею', 'Идея ұсыну') : t('report.title')}</h1>
+            <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">{idea ? say('Расскажите, что добавить или улучшить в Сортировке 24.', 'Сортировка 24-ке не қосу немесе не жақсарту керегін айтыңыз.') : t('report.subtitle')}</p>
           </div>
         </div>
 
@@ -148,7 +151,7 @@ export default function ReportProblem() {
           onSubmit={handleSubmit}
           className="space-y-5 rounded-3xl border border-gray-100 bg-white p-6 shadow-lg dark:border-gray-800 dark:bg-gray-900 md:p-8"
         >
-          <div>
+          <div hidden={idea}>
             <label className="mb-2 block text-sm font-bold text-gray-700 dark:text-gray-300">
               {t('report.fieldSection')}
             </label>
@@ -168,7 +171,7 @@ export default function ReportProblem() {
 
           <div>
             <label className="mb-2 block text-sm font-bold text-gray-700 dark:text-gray-300">
-              {t('report.fieldDescription')} *
+              {idea ? say('Ваша идея', 'Сіздің идеяңыз') : t('report.fieldDescription')} *
             </label>
             <textarea
               value={form.description}
@@ -177,7 +180,7 @@ export default function ReportProblem() {
               required
               minLength={10}
               className={`${inputClass} resize-none`}
-              placeholder={t('report.descriptionPlaceholder')}
+              placeholder={idea ? say('Например: добавить расписание автобусов', 'Мысалы: автобус кестесін қосу') : t('report.descriptionPlaceholder')}
             />
           </div>
 
@@ -185,7 +188,7 @@ export default function ReportProblem() {
             <label className="mb-2 block text-sm font-bold text-gray-700 dark:text-gray-300">
               {t('report.fieldScreenshot')}
             </label>
-            <p className="mb-2 text-xs text-gray-400">{t('report.screenshotHint')}</p>
+            <p className="mb-2 text-xs text-gray-400">{idea ? say('Необязательно', 'Міндетті емес') : t('report.screenshotHint')}</p>
             <ImageUpload value={screenshotKey} onChange={setScreenshotKey} folder="feedback" compact allowUrl={false} />
           </div>
 

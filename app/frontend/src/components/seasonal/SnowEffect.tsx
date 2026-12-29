@@ -1,5 +1,6 @@
-/** Falling snow on one fixed canvas. Never takes taps, sleeps while the tab is hidden, off for reduced motion. */
-import { useEffect, useRef } from 'react';
+/** Falling snow on one canvas over the page or inside one block. Never takes taps, sleeps while the tab is hidden
+ *  or the block is scrolled away, off for reduced motion. */
+import { useEffect, useRef, type RefObject } from 'react';
 import { useSeasonal } from './SeasonalThemeProvider';
 
 const PER_LEVEL = [0, 26, 48, 80];
@@ -19,8 +20,14 @@ function makeFlake(w: number, h: number, anywhere: boolean): Flake {
   };
 }
 
-/** `light` keeps inner pages calm: fewer flakes than on the home page. */
-export default function SnowEffect({ light = false }: { light?: boolean }) {
+interface Props {
+  /** Keeps inner pages calm: fewer flakes. */
+  light?: boolean;
+  /** Snow falls only inside this block (it must be positioned). */
+  within?: RefObject<HTMLElement>;
+}
+
+export default function SnowEffect({ light = false, within }: Props) {
   const { active, still, settings } = useSeasonal();
   const ref = useRef<HTMLCanvasElement>(null);
   const on = active && !still && settings.snow;
@@ -33,10 +40,12 @@ export default function SnowEffect({ light = false }: { light?: boolean }) {
     let w = 0;
     let h = 0;
     let flakes: Flake[] = [];
+    const block = within?.current;
     const resize = () => {
-      const sameWidth = w === window.innerWidth && flakes.length > 0;
-      w = window.innerWidth;
-      h = window.innerHeight;
+      const width = block?.clientWidth ?? window.innerWidth;
+      const sameWidth = w === width && flakes.length > 0;
+      w = width;
+      h = block?.clientHeight ?? window.innerHeight;
       canvas.width = Math.round(w * dpr);
       canvas.height = Math.round(h * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -66,17 +75,21 @@ export default function SnowEffect({ light = false }: { light?: boolean }) {
       raf = requestAnimationFrame(frame);
     };
     const start = () => { cancelAnimationFrame(raf); last = performance.now(); raf = requestAnimationFrame(frame); };
-    const onVisible = () => (document.hidden ? cancelAnimationFrame(raf) : start());
+    let inView = true;
+    const onVisible = () => (document.hidden || !inView ? cancelAnimationFrame(raf) : start());
+    const watcher = block && new IntersectionObserver(([e]) => { inView = e.isIntersecting; onVisible(); });
+    if (block) watcher?.observe(block);
     start();
     window.addEventListener('resize', resize);
     document.addEventListener('visibilitychange', onVisible);
     return () => {
       cancelAnimationFrame(raf);
+      watcher?.disconnect();
       window.removeEventListener('resize', resize);
       document.removeEventListener('visibilitychange', onVisible);
     };
-  }, [on, light, settings.snow_intensity]);
+  }, [on, light, within, settings.snow_intensity]);
 
   if (!on) return null;
-  return <canvas ref={ref} className="ny-snow" aria-hidden="true" />;
+  return <canvas ref={ref} className={within ? 'ny-snow is-within' : 'ny-snow'} aria-hidden="true" />;
 }

@@ -1,0 +1,11 @@
+/* Bottom bar of the whole site: follows the theme on inner pages, always night-blue under the home design. */
+.site-bottom-nav { position: fixed; inset: auto 0 0; z-index: 50; display: flex; padding: 0 max(6px, env(safe-area-inset-right, 0px)) env(safe-area-inset-bottom, 0px) max(6px, env(safe-area-inset-left, 0px)); border-top: 1px solid #dfe5ee; background: #fff; color: #44536a; font-family: 'Onest Variable', 'Inter', system-ui, sans-serif; }
+.site-bottom-nav a { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 64px; color: inherit; text-decoration: none; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+.site-bottom-nav svg { width: 25px; height: 25px; stroke-width: 1.7; }
+.site-bottom-nav span { font-size: 12px; line-height: 16px; font-weight: 550; white-space: nowrap; }
+.site-bottom-nav a[aria-current] { color: #1668b8; }
+.dark .site-bottom-nav, .is-night .site-bottom-nav, html.ny.dark .site-bottom-nav { border-top-color: #22374f; background: #0b192b; color: #f0f5fc; }
+.dark .site-bottom-nav a[aria-current], .is-night .site-bottom-nav a[aria-current] { color: #65c8ff; }
+.is-night .site-bottom-nav a:focus-visible { outline: 2px solid #65c8ff; outline-offset: -4px; border-radius: 12px; }
+html.ny .is-night .site-bottom-nav::before { content: none; }
+@media (min-width: 768px) { .site-bottom-nav { display: none; } }
