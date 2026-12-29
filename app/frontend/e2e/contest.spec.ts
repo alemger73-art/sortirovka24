@@ -77,6 +77,18 @@ test('during voting a signed-in resident votes for an entry', async ({ page }) =
   await expect.poll(() => sent.votes).toEqual([3]);
 });
 
+test('where today\'s vote of the nomination is used, the card says who got it', async ({ page }) => {
+  await contest(page, 'vote', true);
+  const entry = (id: number, nomination: string, title: string) => ({ id, nomination, title, street: 'Дружбы', about: '', photos: ['a1b2c3d4e5f60718'], place: id, votes: 5, mine: false });
+  await page.route('**/api/v1/contest', (route) => route.fulfill({ json: { phase: 'vote', settings: SETTINGS, signed_in: true, draw: [], mine: { entries: [], votes: { house: 1 }, tickets: 1 },
+    entries: [entry(1, 'house', 'Дом сказка'), entry(2, 'house', 'Сказочный дворик'), entry(3, 'yard', 'Подъезд')] } }));
+  await page.goto('/konkurs');
+  await expect(page.locator('#kn-e-1').getByRole('button', { name: 'Голос на сегодня' })).toBeDisabled();
+  await expect(page.locator('#kn-e-2')).toContainText('Сегодня ваш голос в номинации «Дом» отдан: Дом сказка.');
+  await expect(page.locator('#kn-e-2').getByRole('button', { name: 'Голосовать' })).toHaveCount(0);
+  await expect(page.locator('#kn-e-3').getByRole('button', { name: 'Голосовать' })).toBeEnabled();
+});
+
 test('while applications are open, published entries are already on the page with the voting date', async ({ page }) => {
   await contest(page, 'apply', false, true);
   await page.goto('/konkurs');

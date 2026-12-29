@@ -56,6 +56,9 @@ function nextDay(iso: string): string {
   return d.toISOString().slice(0, 10);
 }
 
+/** Today in Karaganda, the contest's calendar. */
+const dayKey = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Almaty' });
+
 function askLogin(say: Say, why: 'vote' | 'apply', entryId?: number) {
   openAuthPrompt(entryId ? `/konkurs?e=${entryId}` : '/konkurs', why === 'vote'
     ? { title: say('Войдите, чтобы проголосовать', 'Дауыс беру үшін кіріңіз'), text: say('Голос привязан к номеру телефона — так никто не накрутит.', 'Дауыс телефон нөміріне байланады — ешкім алдай алмайды.') }
@@ -89,10 +92,10 @@ function Steps({ view, say, kz }: { view: ContestView; say: Say; kz: boolean }) 
 }
 
 /* ------------------------------ entry card ------------------------------ */
-type EntryProps = { entry: PublicEntry; say: Say; canVote: boolean; votedHere: boolean; busy: boolean; onVote: () => void; voteFrom?: string };
+type EntryProps = { entry: PublicEntry; say: Say; canVote: boolean; votedHere: boolean; busy: boolean; onVote: () => void; voteFrom?: string; votedFor?: string };
 
 /** Votes, sharing and the vote button: the same on the card and in the opened entry. */
-function EntryActions({ entry, say, canVote, votedHere, busy, onVote, voteFrom }: EntryProps) {
+function EntryActions({ entry, say, canVote, votedHere, busy, onVote, voteFrom, votedFor }: EntryProps) {
   return (
     <>
       {entry.votes !== null && <span className="kn-votes">{say(`Голосов: ${entry.votes}`, `Дауыс: ${entry.votes}`)}</span>}
@@ -104,6 +107,7 @@ function EntryActions({ entry, say, canVote, votedHere, busy, onVote, voteFrom }
           {votedHere ? <><Check size={16} />{say('Голос на сегодня', 'Бүгінгі дауыс')}</> : say('Голосовать', 'Дауыс беру')}
         </button>
       )}
+      {votedFor && !entry.mine && <span className="kn-used">{votedFor}</span>}
     </>
   );
 }
@@ -321,9 +325,18 @@ export default function ContestPage() {
   if (!view) return <Layout><div className="kn kn-loading"><Loader2 className="kn-spin" size={28} /></div></Layout>;
 
   const opened = view.entries.find((e) => e.id === openId);
+  /** Why there is no vote button: today's vote of this nomination is already given to someone else. */
+  const usedVote = (e: PublicEntry): string | undefined => {
+    const chosen = view.phase === 'vote' ? view.mine.votes[e.nomination] : undefined;
+    if (!chosen || chosen === e.id) return undefined;
+    const title = view.entries.find((x) => x.id === chosen)?.title || '';
+    const again = dayKey() < view.settings.vote_to;
+    return say(`Сегодня ваш голос в номинации «${NOMINATIONS[e.nomination].tabRu}» отдан: ${title}.${again ? ' Завтра можно выбрать снова.' : ''}`,
+      `Бүгін «${NOMINATIONS[e.nomination].tabKz}» номинациясындағы дауысыңыз берілді: ${title}.${again ? ' Ертең қайта таңдай аласыз.' : ''}`);
+  };
   const entryProps = (e: PublicEntry): EntryProps => ({
     entry: e, say, busy, canVote: view.phase === 'vote' && !view.mine.votes[e.nomination], votedHere: view.mine.votes[e.nomination] === e.id,
-    onVote: () => void vote(e), voteFrom: view.phase === 'apply' ? dayLabel(view.settings.vote_from, kz) : undefined,
+    onVote: () => void vote(e), votedFor: usedVote(e), voteFrom: view.phase === 'apply' ? dayLabel(view.settings.vote_from, kz) : undefined,
   });
   const statusText = { pending: say('На проверке', 'Тексерілуде'), published: say('Участвует', 'Қатысуда'), rejected: say('Нужно поправить', 'Түзету керек') };
 
@@ -373,8 +386,8 @@ export default function ContestPage() {
                 })}
               </div>
               {view.phase === 'vote' && (
-                <p className="kn-note">{say(`Голосуем до ${voteEnd(view.settings, false)}. Места — по голосам среди всех участников, меняются сразу. При равных голосах место общее. Нажмите на фото, чтобы открыть его целиком.`,
-                  `Дауыс беру ${voteEnd(view.settings, true)} дейін. Орындар барлық қатысушылар арасындағы дауыс саны бойынша бірден өзгереді. Дауыс тең болса, орын ортақ. Фотоны толық ашу үшін басыңыз.`)}</p>
+                <p className="kn-note">{say(`Голосуем до ${voteEnd(view.settings, false)}. В день у вас пять голосов: по одному за двор, дом, окно, снеговика и питомца. Места — по голосам среди всех участников, меняются сразу. При равных голосах место общее. Нажмите на фото, чтобы открыть его целиком.`,
+                  `Дауыс беру ${voteEnd(view.settings, true)} дейін. Күніне бес дауысыңыз бар: аула, үй, терезе, аққала және үй жануары үшін бір-бірден. Орындар барлық қатысушылар арасындағы дауыс саны бойынша бірден өзгереді. Дауыс тең болса, орын ортақ. Фотоны толық ашу үшін басыңыз.`)}</p>
               )}
               {view.phase === 'vote' && tab !== 'all' && (
                 <p className="kn-note">{view.mine.votes[tab]

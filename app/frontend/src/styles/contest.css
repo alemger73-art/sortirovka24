@@ -115,6 +115,7 @@
 .kn-about { margin: 4px 0 0; font-size: 14px; line-height: 1.45; overflow-wrap: anywhere; }
 .kn-card-foot { margin-top: auto; padding-top: 10px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .kn-votes { font-weight: 800; color: var(--kn-gold); }
+.kn-used { flex-basis: 100%; font-size: 13px; line-height: 1.4; opacity: .75; }
 .kn-mine { font-size: 12px; font-weight: 700; color: var(--kn-accent); }
 .kn-vote { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 16px; border-radius: 12px; border: 0; background: var(--kn-accent); color: #fff; font-weight: 700; cursor: pointer; transition: transform .12s; }
 .dark .kn-vote { color: #071433; }
