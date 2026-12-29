@@ -31,13 +31,19 @@ export function initWebAppUpdates(): void {
   // (the page changes anyway, so nothing typed is lost).
   let pending = false;
   const offerUpdate = () => { pending = true; };
-  const onNavigate = () => { if (pending && applyPendingUpdate) applyPendingUpdate(); };
+  // Only a change of page counts: «назад» that closes a sheet of the order must not reload the form under it.
+  let page = location.pathname;
+  const onNavigate = () => {
+    if (location.pathname === page) return;
+    page = location.pathname;
+    if (pending && applyPendingUpdate) applyPendingUpdate();
+  };
   for (const method of ['pushState', 'replaceState'] as const) {
     const original = history[method].bind(history);
     history[method] = ((...args: Parameters<History['pushState']>) => {
-      const before = location.pathname;
       original(...args);
-      if (method === 'pushState' && location.pathname !== before) onNavigate();
+      if (method === 'pushState') onNavigate();
+      else page = location.pathname;
     }) as History['pushState'];
   }
   window.addEventListener('popstate', onNavigate);
