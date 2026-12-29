@@ -23,7 +23,7 @@ export interface Service {
 interface Definition extends Service {
   module?: ModuleKey;
   /** Where the section leads while its module is off. */
-  fallback?: { to: string; module?: ModuleKey };
+  fallback?: string;
 }
 export interface PlannedService { id: string; ru: string; kz: string; picture: string }
 
@@ -38,10 +38,10 @@ const SERVICES: Definition[] = [
   { id: 'prorab', ru: 'Прораб', kz: 'Прораб', to: '/prorab', module: 'prorab', group: 'shopping', art: line(Hammer, '#b7791f'), words: 'стройматериалы инструмент құрылыс' },
   { id: 'volna', ru: 'Волна', kz: 'Волна', to: '/volna', module: 'volna', group: 'shopping', art: line(Wine, '#7c5cd6'), words: 'напитки сусын' },
 
-  { id: 'news', ru: 'Новости', kz: 'Жаңалықтар', to: '/news', module: 'news', fallback: { to: '/useful' }, group: 'district', art: picture('news'), words: 'полезно знать события что нового законы выплаты жаңалық оқиға' },
+  { id: 'news', ru: 'Новости', kz: 'Жаңалықтар', to: '/news', module: 'news', fallback: '/useful', group: 'district', art: picture('news'), words: 'полезно знать события что нового законы выплаты жаңалық оқиға' },
   { id: 'announcements', ru: 'Объявления', kz: 'Хабарландыру', to: '/announcements', module: 'announcements', group: 'district', art: picture('ads'), words: 'продам куплю отдам барахолка работа вакансия подать объявление сатамын жұмыс' },
-  { id: 'housing', ru: 'Жильё', kz: 'Тұрғын үй', to: '/real-estate', module: 'real_estate', fallback: { to: '/announcements?type=rent', module: 'announcements' }, group: 'district', art: picture('home'), words: 'квартира дом аренда сдам сниму недвижимость помещение комната пәтер үй жалға' },
-  { id: 'masters', ru: 'Мастера', kz: 'Шеберлер', to: '/masters', module: 'masters', fallback: { to: '/announcements?type=services', module: 'announcements' }, group: 'district', art: picture('masters'), words: 'ремонт сантехник электрик услуги уборка грузчики шебер жөндеу қызмет' },
+  { id: 'housing', ru: 'Жильё', kz: 'Тұрғын үй', to: '/real-estate', module: 'real_estate', group: 'district', art: picture('home'), words: 'квартира дом аренда сдам сниму недвижимость помещение комната пәтер үй жалға' },
+  { id: 'masters', ru: 'Мастера', kz: 'Шеберлер', to: '/masters', module: 'masters', group: 'district', art: picture('masters'), words: 'ремонт сантехник электрик услуги уборка грузчики шебер жөндеу қызмет' },
   { id: 'directory', ru: 'Справочник', kz: 'Анықтамалық', to: '/directory', module: 'directory', group: 'district', art: picture('directory'), words: 'телефоны адреса поликлиника больница школа аварийная организации телефон мекенжай' },
   { id: 'contest', ru: 'Новогодний конкурс', kz: 'Жаңажылдық байқау', to: '/konkurs', group: 'district', art: picture('cup'), words: 'конкурс голосовать новогодняя сортировка двор снеговик дауыс байқау' },
   { id: 'salons', ru: 'Салоны красоты', kz: 'Сұлулық салондары', to: '/salons', module: 'salons', group: 'district', art: line(Scissors, '#d2588d'), words: 'парикмахер маникюр стрижка шаштараз' },
@@ -66,7 +66,7 @@ export const PLANNED: (PlannedService & { live: 'taxi' | 'pharmacy' | 'gastronom
   { id: 'grocery-delivery', ru: 'Доставка продуктов', kz: 'Азық-түлік жеткізу', picture: '/home/icons/grocery.webp', live: 'gastronom' },
 ];
 
-/** Tiles of the home screen; the last one, «Все сервисы», opens the catalogue. Masters and housing wait there until their sections open. */
+/** Tiles of the home screen; the last one, «Все сервисы», opens the catalogue. Masters and housing stand there as «Скоро» until their sections open. */
 export const HOME_TILES = ['food', 'shops', 'announcements', 'news', 'directory'];
 
 type IsEnabled = (module: ModuleKey | null) => boolean;
@@ -75,8 +75,7 @@ type IsEnabled = (module: ModuleKey | null) => boolean;
 export function availableServices(isEnabled: IsEnabled): Service[] {
   return SERVICES.flatMap(({ module, fallback, ...service }) => {
     if (!module || isEnabled(module)) return [service];
-    if (fallback && (!fallback.module || isEnabled(fallback.module))) return [{ ...service, to: fallback.to }];
-    return [];
+    return fallback ? [{ ...service, to: fallback }] : [];
   });
 }
 

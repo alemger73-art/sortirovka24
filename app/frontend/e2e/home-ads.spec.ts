@@ -96,7 +96,8 @@ test('the catalogue: synonyms, planned services without links, «назад» re
   await expect(page.getByRole('searchbox')).toHaveCount(0); // the home page has no search by the owner's decision
   await page.locator('.hm-tile').last().click();
   await expect(page.getByRole('heading', { name: 'Все сервисы' })).toBeVisible();
-  await expect(page.locator('div.hm-row', { hasText: 'Такси' })).toContainText('Скоро');
+  for (const name of ['Такси', 'Мастера', 'Жильё']) await expect(page.locator('div.hm-row', { hasText: name })).toContainText('Скоро');
+  await expect(page.getByRole('link', { name: /Мастера|Жильё/ })).toHaveCount(0);
   const field = page.getByRole('searchbox');
   await field.fill('щщщ');
   await expect(page.locator('.hm-nothing')).toBeVisible();
