@@ -260,7 +260,7 @@ async def withdraw(db, user_id: str, entry_id: int) -> None:
 
 
 async def vote(db, user_id: str, entry_id: int) -> None:
-    """One vote per nomination per day; the same entry may get the resident's vote again tomorrow."""
+    """One vote per nomination per day; till the day ends it may be moved to another entry, tomorrow there is a new one."""
     if phase(await get_settings(db)) != "vote":
         raise ContestError("Голосование сейчас закрыто")
     entry = (await db.execute(text("SELECT id, user_id, nomination, status FROM contest_entries WHERE id = :id"), {"id": entry_id})).first()
@@ -269,9 +269,11 @@ async def vote(db, user_id: str, entry_id: int) -> None:
     if entry.user_id == user_id:
         raise ContestError("За свою заявку голосовать нельзя")
     params = {"u": user_id, "n": entry.nomination, "e": entry_id, "d": today(), "t": now_iso()}
-    if (await db.execute(text("SELECT 1 FROM contest_votes WHERE user_id = :u AND nomination = :n AND day = :d"), params)).first():
-        raise ContestError("Сегодня вы уже голосовали в этой номинации — приходите завтра")
-    await db.execute(text("INSERT INTO contest_votes (user_id, nomination, entry_id, day, created_at) VALUES (:u, :n, :e, :d, :t)"),
+    given = (await db.execute(text("SELECT entry_id FROM contest_votes WHERE user_id = :u AND nomination = :n AND day = :d"), params)).first()
+    if given and given.entry_id == entry_id:
+        raise ContestError("Сегодня вы уже голосовали за этого участника — приходите завтра")
+    await db.execute(text("UPDATE contest_votes SET entry_id = :e, created_at = :t WHERE user_id = :u AND nomination = :n AND day = :d") if given
+                     else text("INSERT INTO contest_votes (user_id, nomination, entry_id, day, created_at) VALUES (:u, :n, :e, :d, :t)"),
                      params)
     await db.commit()
 

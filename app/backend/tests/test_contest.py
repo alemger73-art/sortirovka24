@@ -169,6 +169,27 @@ async def test_daily_votes_tickets_and_draw(env, monkeypatch):
     assert (await client.post(f'{BASE}/admin/draw', headers=h['alice'])).status_code == 403
 
 
+@pytest.mark.asyncio
+async def test_todays_vote_can_be_moved_but_not_added(env, monkeypatch):
+    client, h = env
+    await _settings(client, h, APPLY_NOW)
+    first, second = await _apply(client, h, 'alice'), await _apply(client, h, 'carol', title='Двор на Дружбы')
+    for e in (first, second):
+        await client.post(f'{BASE}/admin/entries/{e["id"]}', json={'status': 'published'}, headers=h['panel'])
+    await _settings(client, h, VOTE_NOW)
+
+    async def votes(entry, day=0):
+        monkeypatch.setattr(svc, 'today', lambda: _day(day))
+        assert (await client.post(f'{BASE}/vote', json={'entry_id': entry['id']}, headers=h['bob'])).status_code == 200
+        page = (await client.get(BASE, headers=h['bob'])).json()
+        assert page['mine']['votes'] == {'yard': entry['id']}
+        return {e['id']: e['votes'] for e in page['entries']}, page['mine']['tickets']
+
+    assert await votes(first) == ({first['id']: 1, second['id']: 0}, 1)
+    assert await votes(second) == ({first['id']: 0, second['id']: 1}, 1)      # moved, not a second vote
+    assert await votes(first, day=1) == ({first['id']: 1, second['id']: 1}, 2)  # yesterday's vote stays where it was
+
+
 def test_places_follow_votes_until_the_owner_marks_winners():
     entries = [{'votes': v, 'place': None} for v in (9, 5, 5, 2, 0)]
     svc.set_places(entries)

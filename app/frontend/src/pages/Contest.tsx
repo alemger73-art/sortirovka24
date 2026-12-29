@@ -56,9 +56,6 @@ function nextDay(iso: string): string {
   return d.toISOString().slice(0, 10);
 }
 
-/** Today in Karaganda, the contest's calendar. */
-const dayKey = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Almaty' });
-
 function askLogin(say: Say, why: 'vote' | 'apply', entryId?: number) {
   openAuthPrompt(entryId ? `/konkurs?e=${entryId}` : '/konkurs', why === 'vote'
     ? { title: say('Войдите, чтобы проголосовать', 'Дауыс беру үшін кіріңіз'), text: say('Голос привязан к номеру телефона — так никто не накрутит.', 'Дауыс телефон нөміріне байланады — ешкім алдай алмайды.') }
@@ -107,7 +104,12 @@ function EntryActions({ entry, say, canVote, votedHere, busy, onVote, voteFrom, 
           {votedHere ? <><Check size={16} />{say('Голос на сегодня', 'Бүгінгі дауыс')}</> : say('Голосовать', 'Дауыс беру')}
         </button>
       )}
-      {votedFor && !entry.mine && <span className="kn-used">{votedFor}</span>}
+      {votedFor && !entry.mine && (
+        <>
+          <button type="button" className="kn-vote is-move" onClick={onVote} disabled={busy}>{say('Перенести голос сюда', 'Дауысты осында ауыстыру')}</button>
+          <span className="kn-used">{votedFor}</span>
+        </>
+      )}
     </>
   );
 }
@@ -304,10 +306,11 @@ export default function ContestPage() {
 
   async function vote(entry: PublicEntry) {
     if (!getAccountToken()) { askLogin(say, 'vote', entry.id); return; }
+    const moved = !!view?.mine.votes[entry.nomination];
     setBusy(true);
     try {
       await contestApi.vote(entry.id);
-      toast.success(say('Спасибо, голос принят!', 'Рақмет, дауысыңыз қабылданды!'));
+      toast.success(moved ? say(`Голос перенесён: ${entry.title}`, `Дауыс ауыстырылды: ${entry.title}`) : say('Спасибо, голос принят!', 'Рақмет, дауысыңыз қабылданды!'));
       await load();
     } catch (e) {
       toast.error(errText(e));
@@ -325,14 +328,13 @@ export default function ContestPage() {
   if (!view) return <Layout><div className="kn kn-loading"><Loader2 className="kn-spin" size={28} /></div></Layout>;
 
   const opened = view.entries.find((e) => e.id === openId);
-  /** Why there is no vote button: today's vote of this nomination is already given to someone else. */
+  /** Whose today's vote of this nomination is: it can be moved to this entry till the day ends. */
   const usedVote = (e: PublicEntry): string | undefined => {
     const chosen = view.phase === 'vote' ? view.mine.votes[e.nomination] : undefined;
     if (!chosen || chosen === e.id) return undefined;
     const title = view.entries.find((x) => x.id === chosen)?.title || '';
-    const again = dayKey() < view.settings.vote_to;
-    return say(`Сегодня ваш голос в номинации «${NOMINATIONS[e.nomination].tabRu}» отдан: ${title}.${again ? ' Завтра можно выбрать снова.' : ''}`,
-      `Бүгін «${NOMINATIONS[e.nomination].tabKz}» номинациясындағы дауысыңыз берілді: ${title}.${again ? ' Ертең қайта таңдай аласыз.' : ''}`);
+    return say(`Сегодня ваш голос в номинации «${NOMINATIONS[e.nomination].tabRu}» сейчас за: ${title}. Его можно перенести.`,
+      `Бүгін «${NOMINATIONS[e.nomination].tabKz}» номинациясындағы дауысыңыз: ${title}. Оны ауыстыруға болады.`);
   };
   const entryProps = (e: PublicEntry): EntryProps => ({
     entry: e, say, busy, canVote: view.phase === 'vote' && !view.mine.votes[e.nomination], votedHere: view.mine.votes[e.nomination] === e.id,
@@ -391,7 +393,7 @@ export default function ContestPage() {
               )}
               {view.phase === 'vote' && tab !== 'all' && (
                 <p className="kn-note">{view.mine.votes[tab]
-                  ? say('Сегодня вы уже голосовали здесь — приходите завтра, это ещё один билетик в розыгрыше!', 'Бүгін осында дауыс бердіңіз — ертең келіңіз, бұл ұтыста тағы бір билет!')
+                  ? say('Сегодня вы уже голосовали здесь. До конца дня голос можно перенести на другого участника, а завтра прийти снова — это ещё один билетик в розыгрыше!', 'Бүгін осында дауыс бердіңіз. Күн соңына дейін дауысты басқа қатысушыға ауыстыра аласыз, ал ертең қайта келіңіз — бұл ұтыста тағы бір билет!')
                   : say('Голосовать можно раз в день в каждой номинации. Каждый день голосования — билетик в розыгрыше подарков.', 'Әр номинацияда күніне бір рет дауыс беруге болады. Дауыс берген әр күн — ұтыста бір билет.')}</p>
               )}
               {shown.length ? (
@@ -459,7 +461,7 @@ export default function ContestPage() {
               <li>{say('Участвуют дворы, подъезды, частные дома, балконы и окна Сортировки, снеговики и питомцы жителей района.', 'Сортировканың аулалары, подъездері, жеке үйлері, балкондары мен терезелері, аудан тұрғындарының аққалалары мен үй жануарлары қатыса алады.')}</li>
               <li>{say('Одна заявка в каждой номинации от одного номера телефона.', 'Бір телефон нөмірінен әр номинацияға бір өтінім.')}</li>
               <li>{say('Каждую заявку проверяем перед публикацией. Имена и телефоны участников не показываем.', 'Әр өтінімді жарияламас бұрын тексереміз. Қатысушылардың аты мен телефоны көрсетілмейді.')}</li>
-              <li>{say('Голосуют жители, вошедшие по номеру телефона: раз в день в каждой номинации, за себя голосовать нельзя.', 'Телефон нөмірімен кірген тұрғындар дауыс береді: әр номинацияда күніне бір рет, өзіңізге беруге болмайды.')}</li>
+              <li>{say('Голосуют жители, вошедшие по номеру телефона: раз в день в каждой номинации, за себя голосовать нельзя. До конца дня голос можно перенести на другого участника этой номинации.', 'Телефон нөмірімен кірген тұрғындар дауыс береді: әр номинацияда күніне бір рет, өзіңізге беруге болмайды.')}</li>
               <li>{say('Каждый день, когда вы голосовали, — билетик в розыгрыше для голосующих. Чем больше дней, тем больше шансов. Розыгрыш — после голосования, один подарок в одни руки.',
                 'Дауыс берген әр күн — дауыс бергендер ұтысындағы билет. Күн көп болған сайын мүмкіндік көп. Ұтыс дауыс беру аяқталған соң, бір адамға бір сыйлық.')}</li>
             </ul>
