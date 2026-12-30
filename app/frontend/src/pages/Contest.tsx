@@ -15,6 +15,8 @@ import { usePageSeo } from '@/hooks/usePageSeo';
 import { getAccountToken } from '@/lib/accountApi';
 import { openAuthPrompt } from '@/lib/localAuth';
 import { shrinkPhoto } from '@/lib/photo';
+import PushMoment, { canOffer, usePushState } from '@/components/PushMoment';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { contestApi, dayLabel, entryLink, photoUrl, voteEnd, type ContestView, type Nomination, type OwnEntry, type PublicEntry } from '@/lib/contest';
 import '@/styles/contest.css';
 
@@ -89,6 +91,13 @@ function Steps({ view, say, kz }: { view: ContestView; say: Say; kz: boolean }) 
 }
 
 /* ------------------------------ entry card ------------------------------ */
+/** The question after a vote is asked once a day: five votes in a row must not bring it five times. */
+function firstAskToday(): boolean {
+  const key = 's24_vote_push_asked', day = new Date().toDateString();
+  try { if (localStorage.getItem(key) === day) return false; localStorage.setItem(key, day); } catch { /* private mode: ask */ }
+  return true;
+}
+
 type EntryProps = { entry: PublicEntry; say: Say; canVote: boolean; votedHere: boolean; busy: boolean; onVote: () => void; voteFrom?: string; votedFor?: string };
 
 /** Votes, sharing and the vote button: the same on the card and in the opened entry. */
@@ -304,6 +313,9 @@ export default function ContestPage() {
 
   const shown = useMemo(() => (view?.entries || []).filter((e) => tab === 'all' || e.nomination === tab), [view, tab]);
 
+  const [thanks, setThanks] = useState(false);
+  const [pushState] = usePushState();
+
   async function vote(entry: PublicEntry) {
     if (!getAccountToken()) { askLogin(say, 'vote', entry.id); return; }
     const moved = !!view?.mine.votes[entry.nomination];
@@ -312,6 +324,7 @@ export default function ContestPage() {
       await contestApi.vote(entry.id);
       toast.success(moved ? say(`Голос перенесён: ${entry.title}`, `Дауыс ауыстырылды: ${entry.title}`) : say('Спасибо, голос принят!', 'Рақмет, дауысыңыз қабылданды!'));
       await load();
+      if (canOffer(pushState) && firstAskToday()) setThanks(true);
     } catch (e) {
       toast.error(errText(e));
     } finally {
@@ -340,6 +353,9 @@ export default function ContestPage() {
     entry: e, say, busy, canVote: view.phase === 'vote' && !view.mine.votes[e.nomination], votedHere: view.mine.votes[e.nomination] === e.id,
     onVote: () => void vote(e), votedFor: usedVote(e), voteFrom: view.phase === 'apply' ? dayLabel(view.settings.vote_from, kz) : undefined,
   });
+  const resultsOffer = <PushMoment title={say('Сообщить, кто победил?', 'Кім жеңгенін хабарлайық па?')}
+    text={say('Пришлём итоги конкурса и кому достался салют.', 'Байқау қорытындысын және салют кімге бұйырғанын жібереміз.')}
+    done={say('Готово! Итоги придут на этот телефон.', 'Дайын! Қорытынды осы телефонға келеді.')} />;
   const statusText = { pending: say('На проверке', 'Тексерілуде'), published: say('Участвует', 'Қатысуда'), rejected: say('Нужно поправить', 'Түзету керек') };
 
   return (
@@ -372,7 +388,16 @@ export default function ContestPage() {
             <EntryActions {...entryProps(opened)} />
           </ContestEntryView>
         )}
+        <Dialog open={thanks} onOpenChange={setThanks}>
+          <DialogContent className="pm-sheet" data-testid="vote-thanks">
+            <DialogTitle>{say('Голос принят!', 'Дауысыңыз қабылданды!')}</DialogTitle>
+            <DialogDescription className="sr-only">{say('Уведомление об итогах конкурса', 'Байқау қорытындысы туралы хабарландыру')}</DialogDescription>
+            {resultsOffer}
+            <button type="button" className="pm-later" onClick={() => setThanks(false)}>{say('Закрыть', 'Жабу')}</button>
+          </DialogContent>
+        </Dialog>
         <div className="kn-in kn-body">
+          {view.phase === 'vote' && Object.keys(view.mine.votes).length > 0 && resultsOffer}
           {view.phase !== 'off' && view.phase !== 'soon' && (
             <section id="entries" className="kn-entries">
               <h2>{say(`Участники конкурса — ${view.entries.length}`, `Байқау қатысушылары — ${view.entries.length}`)}</h2>

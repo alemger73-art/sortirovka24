@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { phoneWithPush } from './support/push';
 
 /** «Новогодняя Сортировка»: a resident applies with a photo, the entry waits for the owner; later residents vote. The API is played here. */
 const SETTINGS = {
@@ -120,6 +121,7 @@ test('a tapped photo opens the whole entry; «Back» and the cross close it', as
   await card.getByRole('button', { name: 'Двор на Жекибаева', exact: true }).click();
   await view.getByRole('button', { name: 'Голосовать' }).click();
   await expect.poll(() => sent.votes).toEqual([3]);
+  await page.getByTestId('vote-thanks').locator('.pm-later').click();      // the offer to send the results
   await expect(view.getByRole('button', { name: 'Голос на сегодня' })).toBeVisible();
   await view.getByRole('button', { name: 'Закрыть' }).click();
   await expect(view).toBeHidden();
@@ -134,4 +136,60 @@ test('a shared link opens the entry; a stranger who votes is asked to sign in', 
   await page.reload();
   await view.getByRole('button', { name: 'Закрыть' }).click();
   await expect(page).toHaveURL(/\/konkurs$/);
+});
+
+const vote = (page: Page) => page.getByRole('button', { name: 'Голосовать' }).first().click();
+const shot = async (page: Page, name: string) => { if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${name}.png` }); };
+
+test('after a vote the resident is offered the results: one tap turns notifications on, the offer goes away', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await contest(page, 'vote', true);
+  const registered = await phoneWithPush(page);
+  await page.goto('/konkurs');
+  await expect(page.getByTestId('push-moment')).toHaveCount(0);            // nobody is asked before the vote
+  await vote(page);
+  const sheet = page.getByTestId('vote-thanks');
+  await expect(sheet).toContainText('Сообщить, кто победил?');
+  await page.waitForTimeout(400); await shot(page, 'vote-ask');
+  await sheet.getByRole('button', { name: 'Включить уведомления' }).click();
+  await expect(sheet.getByTestId('push-moment-done')).toHaveText('Готово! Итоги придут на этот телефон.');
+  await shot(page, 'vote-done');
+  expect(registered).toHaveLength(1);
+  expect(registered[0]).toMatchObject({ preferences: { news: false, marketing: false } });
+  await sheet.getByRole('button', { name: 'Закрыть' }).first().click();
+  await expect(page.getByTestId('push-moment')).toHaveCount(0);
+});
+
+test('the question comes once a day; closed, it stays as a card on the page; an entry on the full screen does not hide it', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await contest(page, 'vote', true);
+  await phoneWithPush(page);
+  await page.goto('/konkurs?e=3');
+  await page.locator('.kn-view').getByRole('button', { name: 'Голосовать' }).click();
+  await page.getByTestId('vote-thanks').locator('.pm-later').click();      // reachable above the open entry
+  await expect(page.getByTestId('vote-thanks')).toHaveCount(0);
+  await page.goto('/konkurs');
+  await expect(page.getByTestId('push-moment')).toBeVisible();
+  await expect(page.getByTestId('vote-thanks')).toHaveCount(0);
+});
+
+test('notifications already on: a vote brings no question', async ({ page }) => {
+  await contest(page, 'vote', true);
+  await phoneWithPush(page, 'granted');
+  await page.goto('/konkurs');
+  await vote(page);
+  await expect(page.getByText('Спасибо, голос принят!')).toBeVisible();
+  await expect(page.getByTestId('vote-thanks')).toHaveCount(0);
+});
+
+test('inside Instagram on Android the way out to Chrome is offered instead of a dead button', async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block', userAgent: 'Mozilla/5.0 (Linux; Android 14; SM-A546E; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/130.0.0.0 Mobile Safari/537.36 Instagram 350.0.0.0 Android' });
+  const page = await context.newPage();
+  await contest(page, 'vote', true);
+  await page.addInitScript(() => { delete (window as { PushManager?: unknown }).PushManager; });
+  await page.goto('http://127.0.0.1:3180/konkurs');
+  await vote(page);
+  await expect(page.getByTestId('vote-thanks').getByRole('button', { name: 'Открыть в Chrome' })).toBeVisible();
+  await page.waitForTimeout(400); await shot(page, 'vote-insta');
+  await context.close();
 });

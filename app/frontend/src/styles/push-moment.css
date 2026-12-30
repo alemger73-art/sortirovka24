@@ -1,0 +1,18 @@
+.pm { display: flex; gap: 14px; padding: 18px; border-radius: 20px; background: #152439; color: #f7faff; text-align: left; }
+.pm > svg { flex: none; width: 26px; height: 26px; margin-top: 2px; color: #ffce63; }
+.pm > div { min-width: 0; flex: 1; }
+.pm b { display: block; font-size: 18px; line-height: 1.25; }
+.pm p { margin: 6px 0 0; font-size: 15px; line-height: 1.4; color: #b5c5d9; }
+.pm .pm-error { color: #ff9a9a; }
+.pm button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 48px; margin-top: 14px; padding: 0 18px; border-radius: 15px; background: #65c8ff; color: #071525; font-size: 16px; font-weight: 700; }
+.pm button:disabled { opacity: .6; }
+.pm button svg { width: 18px; height: 18px; }
+.pm.is-done { align-items: center; }
+.pm.is-done > svg { margin: 0; color: #58e6b0; }
+.pm.is-done p { margin: 0; color: #f7faff; }
+.pm-sheet { width: calc(100% - 32px); max-width: 420px; border: 0; padding: 20px; background: #0b1626; color: #f7faff; border-radius: 26px; }
+.pm-sheet .pm { padding: 0; background: none; }
+.pm-later { min-height: 44px; font-size: 15px; color: #b5c5d9; }
+/* Above an entry of the contest opened to the full screen (z-index 130). */
+.pm-sheet { z-index: 141; }
+div:has(+ .pm-sheet) { z-index: 140; }
