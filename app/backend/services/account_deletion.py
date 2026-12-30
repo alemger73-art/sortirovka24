@@ -6,7 +6,7 @@ operator review. A request must never be labelled completed just by blocking log
 from datetime import datetime, timedelta, timezone
 
 from fastapi import HTTPException
-from sqlalchemy import String, inspect, and_, cast, delete, false, func, or_, select, update
+from sqlalchemy import String, inspect, and_, cast, delete, false, func, or_, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from models.account_deletion import AccountDeletionRequest
@@ -164,6 +164,8 @@ The endpoint requires an explicit operational attestation, not just a boolean
     for model in (Announcements, Real_estate, Complaints, Become_master_requests):
         if model is not None and model.__tablename__ in tables:
             await db.execute(delete(model).where(model.user_id == user.id))
+    if "street_alerts" in tables:
+        await db.execute(text("DELETE FROM street_alerts WHERE user_id = :u"), {"u": user.id})
     if Master_reviews.__tablename__ in tables:
         await db.execute(delete(Master_reviews).where(Master_reviews.reviewer_user_id == user.id))
     # Includes anonymous events linked to the same session, not only events

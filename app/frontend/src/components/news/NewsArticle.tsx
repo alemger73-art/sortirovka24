@@ -8,6 +8,7 @@ import { NewsMeta, NewsWhen } from './NewsMeta';
 import NewsPoll from './NewsPoll';
 import Notice from '@/components/account/Notice';
 import PageHead from '@/components/account/PageHead';
+import StreetAlertCard from '@/components/StreetAlertCard';
 import Skeleton from '@/components/account/Skeleton';
 import { usePageSeo } from '@/hooks/usePageSeo';
 import { useSay } from '@/hooks/useSay';
@@ -109,6 +110,7 @@ function Body({ card, onCard }: { card: UsefulCard; onCard: (card: UsefulCard) =
           {card.phones.map((p) => <a key={p.number} className="nw-phone" href={`tel:${p.number}`} onClick={() => track('useful_call', { card: card.slug, number: p.number })}><Phone aria-hidden="true" /><b>{p.number}</b><span>{p.label}</span></a>)}
         </Section>
       )}
+      {card.topic === 'utilities' && !card.cancelled_note && <StreetAlertCard />}
       <NewsPoll card={card} onResults={(r) => onCard({ ...card, poll_results: r })} />
       {card.source && <p className="nw-source">{say('Источник', 'Дереккөз')}: {card.source.url
         ? <a href={card.source.url} target="_blank" rel="noopener noreferrer">{card.source.title}<ArrowUpRight aria-hidden="true" /></a> : card.source.title}</p>}

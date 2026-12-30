@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Bell, CarFront, ChevronRight, CircleCheck, Coins, Megaphone, MessageCircle, Newspaper, Package, Settings, TriangleAlert, Truck, Wallet, Wrench, type LucideIcon } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import Notice from './Notice';
+import StreetAlertCard from '@/components/StreetAlertCard';
 import NotificationSwitches from './NotificationSwitches';
 import PageHead from './PageHead';
 import PushCard from './PushCard';
@@ -175,7 +176,7 @@ export default function NotificationCenter() {
         ))}
         {feed?.more && <div className="ac-more"><button type="button" className="dm-soft" onClick={() => void load(feed.items[feed.items.length - 1].id)}>{say('Показать ещё', 'Тағы көрсету')}</button></div>}
       </main>
-      {settings === 'notify' && <Sheet title={say('Настройки уведомлений', 'Хабарландыру баптаулары')} onClose={closeSettings} testId="notify-sheet"><PushCard canDisable /><NotificationSwitches /></Sheet>}
+      {settings === 'notify' && <Sheet title={say('Настройки уведомлений', 'Хабарландыру баптаулары')} onClose={closeSettings} testId="notify-sheet"><PushCard canDisable /><NotificationSwitches /><StreetAlertCard /></Sheet>}
     </>
   );
 }

@@ -16,3 +16,14 @@
 /* Above an entry of the contest opened to the full screen (z-index 130). */
 .pm-sheet { z-index: 141; }
 div:has(+ .pm-sheet) { z-index: 140; }
+.pm-street { margin-top: 24px; padding: 18px 16px; border-radius: 20px; background: var(--card); color: var(--ink, #f7faff); }
+.pm-street h2 { display: flex; align-items: flex-start; gap: 10px; margin: 0 0 8px; font-size: 20px; line-height: 26px; font-weight: 700; }
+.pm-street h2 svg { flex: none; width: 24px; height: 24px; margin-top: 1px; color: #ffce63; }
+.pm-street > p { margin: 0; font-size: 16px; line-height: 23px; color: var(--muted); }
+.pm-street > .pm-error { margin-top: 8px; color: #ff9a9a; }
+.pm-street label { display: block; margin-top: 14px; font-size: 15px; color: var(--muted); }
+.pm-street input { display: block; width: 100%; min-height: 52px; margin-top: 6px; padding: 0 16px; border: 0; border-radius: 14px; background: var(--field); color: inherit; font-size: 17px; }
+.pm-street .dm-cta { width: 100%; margin-top: 14px; }
+.pm-street .pm { margin-top: 14px; padding: 16px; background: var(--field); }
+.pm-street-links { display: flex; flex-wrap: wrap; gap: 4px 22px; margin-top: 8px; }
+.pm-street-links button { min-height: 48px; font-size: 16px; color: var(--accent); }

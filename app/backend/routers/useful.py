@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.admin_guard import require_panel_admin
 from core.database import get_db
-from services import useful as svc
+from services import street_alerts, useful as svc
 from services.account_session import resolve_account_user
 
 router = APIRouter(prefix="/api/v1/useful", tags=["useful"])
@@ -159,7 +159,9 @@ async def save_card(slug: str, body: SaveBody, db: AsyncSession = Depends(get_db
     content = body.card.model_dump(mode="json")
     if "topic" not in body.card.model_fields_set:
         content.pop("topic")  # a text saved without a topic keeps the one the card already has
-    return await svc.save(db, slug, content, body.published)
+    saved = await svc.save(db, slug, content, body.published)
+    await street_alerts.propose(db, saved)
+    return saved
 
 
 @router.patch("/admin/{slug}/marks", dependencies=[Depends(require_panel_admin)])
@@ -169,6 +171,7 @@ async def mark_card(slug: str, body: Marks, db: AsyncSession = Depends(get_db)):
     card = await svc.set_marks(db, slug, body.model_dump(mode="json", exclude_unset=True))
     if not card:
         raise HTTPException(404, "Карточка не найдена")
+    await street_alerts.propose(db, card)
     return card
 
 
