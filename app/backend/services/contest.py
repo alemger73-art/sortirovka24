@@ -92,6 +92,10 @@ async def _create_tables(db) -> None:
     await db.execute(text(
         "CREATE TABLE IF NOT EXISTS contest_photos (key VARCHAR(24) PRIMARY KEY, user_id VARCHAR(64), data TEXT, created_at VARCHAR(32))"))
     await db.execute(text("CREATE TABLE IF NOT EXISTS contest_settings (id INTEGER PRIMARY KEY, data TEXT NOT NULL)"))
+    # Letters of thanks: `key` is the unguessable public link, `released_at` — when the participant may see it.
+    await db.execute(text(
+        "CREATE TABLE IF NOT EXISTS contest_letters (entry_id INTEGER PRIMARY KEY, key VARCHAR(24) NOT NULL UNIQUE, "
+        "pdf TEXT NOT NULL, image TEXT NOT NULL, thumb TEXT NOT NULL, created_at VARCHAR(32), released_at VARCHAR(32))"))
     await db.commit()
 
 
@@ -207,6 +211,64 @@ async def _own_photos(db, user_id: str, keys: list) -> list[str]:
     return [k for k in keys if k in found]
 
 
+# ---------------- letters of thanks ----------------
+async def save_letter(db, entry_id: int, pdf: bytes, image: bytes, thumb: bytes) -> str:
+    """Store or replace the letter of an entry; the link stays the same when the letter is redrawn."""
+    await ensure_tables(db)
+    params = {"e": entry_id, "p": base64.b64encode(pdf).decode(), "i": base64.b64encode(image).decode(),
+              "h": base64.b64encode(thumb).decode(), "t": now_iso()}
+    key = (await db.execute(text("SELECT key FROM contest_letters WHERE entry_id = :e"), params)).scalar()
+    if key:
+        await db.execute(text("UPDATE contest_letters SET pdf = :p, image = :i, thumb = :h, created_at = :t WHERE entry_id = :e"), params)
+    else:
+        key = secrets.token_hex(8)
+        await db.execute(text("INSERT INTO contest_letters (entry_id, key, pdf, image, thumb, created_at) VALUES (:e, :k, :p, :i, :h, :t)"),
+                         {**params, "k": key})
+    await db.commit()
+    return key
+
+
+async def letter_file(db, key: str, kind: str) -> Optional[bytes]:
+    if kind not in ("pdf", "image", "thumb") or not PHOTO_KEY_RE.match(key or ""):
+        return None
+    await ensure_tables(db)
+    value = (await db.execute(text(f"SELECT {kind} FROM contest_letters WHERE key = :k"), {"k": key})).scalar()
+    return base64.b64decode(value) if value else None
+
+
+async def _letters(db, where: str = "", params: Optional[dict] = None) -> list:
+    await ensure_tables(db)
+    return (await db.execute(text(
+        "SELECT l.key, l.released_at, e.id, e.user_id, e.title, e.nomination, e.place FROM contest_letters l "
+        f"JOIN contest_entries e ON e.id = l.entry_id {where} ORDER BY e.id"), params or {})).all()
+
+
+def _letter(r, place: Optional[int] = None) -> dict:
+    return {"key": r.key, "title": r.title or "", "nomination": r.nomination, "place": place}
+
+
+async def letters_by_key(db, key: str, user_id: Optional[str]) -> list[dict]:
+    """The letter behind a link; its owner, signed in, also gets the letters of their other works."""
+    if not PHOTO_KEY_RE.match(key or ""):
+        return []
+    found = await _letters(db, "WHERE l.key = :k", {"k": key})
+    if found and user_id and found[0].user_id == user_id:
+        found += await _letters(db, "WHERE e.user_id = :u AND l.key <> :k", {"u": user_id, "k": key})
+    return [_letter(r) for r in found]
+
+
+async def letters_gallery(db, preview: str = "") -> list[dict]:
+    """All letters given out, winners first. `preview` — the key of any letter: the owner looks before they are given out."""
+    rows = await _letters(db)
+    if not any(r.key == preview for r in rows):
+        rows = [r for r in rows if r.released_at]
+    places: dict[int, Optional[int]] = {}
+    if rows and phase(await get_settings(db)) == "results":
+        places = {e["id"]: e["place"] for e in (await public_view(db, None))["entries"]}
+    out = [_letter(r, places.get(r.id) if (places.get(r.id) or 99) <= 3 else None) for r in rows]
+    return sorted(out, key=lambda x: x["place"] or 99)
+
+
 # ---------------- entries ----------------
 def _row(r) -> dict:
     return {"id": r.id, "user_id": r.user_id, "nomination": r.nomination, "title": r.title or "", "street": r.street or "",
@@ -255,6 +317,7 @@ async def withdraw(db, user_id: str, entry_id: int) -> None:
     if not row:
         raise ContestError("Заявка не найдена")
     await db.execute(text("DELETE FROM contest_votes WHERE entry_id = :id"), {"id": entry_id})
+    await db.execute(text("DELETE FROM contest_letters WHERE entry_id = :id"), {"id": entry_id})
     await db.execute(text("DELETE FROM contest_entries WHERE id = :id"), {"id": entry_id})
     await db.commit()
 
@@ -348,6 +411,11 @@ async def public_view(db, user_id: Optional[str]) -> dict:
     if user_id:
         own = (await db.execute(text("SELECT * FROM contest_entries WHERE user_id = :u ORDER BY id"), {"u": user_id})).all()
         mine["entries"] = [{k: v for k, v in _row(r).items() if k != "user_id"} for r in own]
+        letters = {r.entry_id: r.key for r in (await db.execute(text(
+            "SELECT l.entry_id, l.key FROM contest_letters l JOIN contest_entries e ON e.id = l.entry_id "
+            "WHERE e.user_id = :u AND l.released_at IS NOT NULL"), {"u": user_id})).all()}
+        for entry in mine["entries"]:
+            entry["letter"] = letters.get(entry["id"])
         voted = (await db.execute(text("SELECT nomination, entry_id FROM contest_votes WHERE user_id = :u AND day = :d"),
                                   {"u": user_id, "d": today()})).all()
         mine["votes"] = {r[0]: int(r[1]) for r in voted}

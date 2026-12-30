@@ -1,5 +1,6 @@
 """«Новогодняя Сортировка»: apply with photos → owner publishes → a vote per nomination per day → winners and voters' draw."""
 import base64
+import contextlib
 import io
 from datetime import datetime, timedelta, timezone
 
@@ -206,3 +207,48 @@ def test_phase_order():
     early = svc.clean_settings({**s, 'vote_close': '21:00'})
     assert [svc.phase(early, *moment) for moment in (('2026-12-26', '22:00'), ('2026-12-27', '20:59'), ('2026-12-27', '21:00'))] == ['vote', 'vote', 'results']
     assert svc.clean_settings({'vote_close': '25:00'})['vote_close'] == ''
+
+
+@pytest.mark.asyncio
+async def test_letters_of_thanks_by_link_and_in_own_entries_after_release(env):
+    client, h = env
+    database = contextlib.asynccontextmanager(client._transport.app.dependency_overrides[get_db])
+    await _settings(client, h, APPLY_NOW)
+    ids = [(await _apply(client, h, 'alice', n))['id'] for n in ('yard', 'pet')]
+    async with database() as db:
+        keys = [await svc.save_letter(db, i, b'%PDF-' + str(i).encode(), b'jpg' + str(i).encode(), b'small') for i in ids]
+        assert await svc.save_letter(db, ids[0], b'%PDF-new', b'jpg', b'small') == keys[0]      # redrawn: the link stays
+
+    own = (await client.get(BASE, headers=h['alice'])).json()['mine']['entries']
+    assert [e['letter'] for e in own] == [None, None]                                 # not released yet
+    pdf = await client.get(f'{BASE}/letters/{keys[0]}.pdf')                            # the link needs no sign-in
+    assert pdf.content == b'%PDF-new' and pdf.headers['content-type'] == 'application/pdf'
+    assert pdf.headers['content-disposition'].startswith('inline')
+    assert (await client.get(f'{BASE}/letters/{keys[0]}.pdf?download=1')).headers['content-disposition'].startswith('attachment')
+    assert (await client.get(f'{BASE}/letters/{keys[1]}.jpg')).headers['content-type'] == 'image/jpeg'
+    assert (await client.get(f'{BASE}/letters/{keys[1]}.jpg?small=1')).content == b'small'
+    assert [x['key'] for x in (await client.get(f'{BASE}/letters/{keys[1]}')).json()['letters']] == [keys[1]]   # a stranger sees one
+    found = (await client.get(f'{BASE}/letters/{keys[1]}', headers=h['alice'])).json()
+    assert (await client.get(f'{BASE}/letters')).json() == {'letters': []}              # the gallery waits for the owner
+    assert len((await client.get(f'{BASE}/letters?preview={keys[0]}')).json()['letters']) == 2
+    assert [x['key'] for x in found['letters']] == [keys[1], keys[0]]                  # the opened one first
+    assert '+7' not in str(found) and 'alice' not in str(found).lower()
+    for bad in ('0' * 16, 'x' * 16):
+        assert (await client.get(f'{BASE}/letters/{bad}')).status_code == 404
+        assert (await client.get(f'{BASE}/letters/{bad}.pdf')).status_code == 404
+
+    async with database() as db:
+        await db.execute(svc.text("UPDATE contest_letters SET released_at = 'now'"))
+        await db.execute(svc.text("UPDATE contest_entries SET status = 'published'"))
+        await db.commit()
+    own = (await client.get(BASE, headers=h['alice'])).json()['mine']['entries']
+    assert [e['letter'] for e in own] == keys
+    # the gallery: during voting no places, after it the winners come first
+    async with database() as db:
+        await db.execute(svc.text("INSERT INTO contest_votes (user_id, nomination, entry_id, day) VALUES ('bob', 'pet', :e, '2026-12-30')"), {'e': ids[1]})
+        await db.commit()
+    assert [x['place'] for x in (await client.get(f'{BASE}/letters')).json()['letters']] == [None, None]
+    await _settings(client, h, {'apply_from': _day(-9), 'apply_to': _day(-7), 'vote_from': _day(-6), 'vote_to': _day(-1)})
+    gallery = (await client.get(f'{BASE}/letters')).json()['letters']
+    assert [(x['key'], x['place']) for x in gallery] == [(keys[1], 1), (keys[0], None)]
+    assert 'alice' not in str(gallery).lower()

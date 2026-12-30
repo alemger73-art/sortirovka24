@@ -42,6 +42,8 @@ const ToyBuilder = lazyRetry(() => import("./pages/Toy").then(m => ({ default: m
 const ToyMine = lazyRetry(() => import("./pages/Toy").then(m => ({ default: m.ToyMine })));
 const NeighborsPage = lazyRetry(() => import("./pages/Neighbors").then(m => ({ default: m.NeighborsPage })));
 const ContestPage = lazyRetry(() => import("./pages/Contest"));
+const LettersPage = lazyRetry(() => import("./pages/Letters"));
+const LetterPage = lazyRetry(() => import("./pages/Letter"));
 const AiStudioPage = lazyRetry(() => import("./pages/AiStudio"));
 const BanyaPage = lazyRetry(() => import("./pages/Banya"));
 const SurveysPage = lazyRetry(() => import("./pages/Surveys").then(m => ({ default: m.SurveysPage })));
@@ -207,6 +209,8 @@ function App() {
               <Route path="/announcements" element={<ModuleRoute module="announcements"><AnnouncementsList /></ModuleRoute>} />
               <Route path="/dom" element={<NeighborsPage />} />
               <Route path="/konkurs" element={<ContestPage />} />
+              <Route path="/spasibo" element={<LettersPage />} />
+              <Route path="/letter/:key" element={<LetterPage />} />
               <Route path="/ai-studio" element={<AiStudioPage />} />
               <Route path="/banya" element={<BanyaPage />} />
               <Route path="/ai" element={<Navigate to="/ai-studio" replace />} />

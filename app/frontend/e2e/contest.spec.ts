@@ -195,6 +195,7 @@ test('inside Instagram on Android the way out to Chrome is offered instead of a 
 });
 
 async function kitchen(page: Page, hours: string) {
+  await page.route('**/api/**/modules', (r) => r.fulfill({ json: { food: true } }));
   const list = (items: unknown[]) => ({ json: { items, total: items.length } });
   await page.route('**/entities/food_categories**', (r) => r.fulfill(list([{ id: 1, slug: 'pizza-30', is_active: true }, { id: 2, slug: 'zakuski', is_active: true }])));
   await page.route('**/entities/food_items**', (r) => r.fulfill(list([
@@ -241,4 +242,47 @@ test('the kitchen is closed: no food after a vote', async ({ page }) => {
   await page.goto('/konkurs'); await vote(page);
   await expect(page.getByText('Спасибо, голос принят!')).toBeVisible();
   await expect(page.getByTestId('after-vote-food')).toHaveCount(0);
+});
+
+test('a letter of thanks opens by its link: picture, PDF to save, other letters of the same person', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await contest(page, 'vote', false);
+  const [a, b] = ['a1b2c3d4e5f60711', 'a1b2c3d4e5f60712'];
+  await page.route(`**/contest/letters/${a}`, (r) => r.fulfill({ json: { letters: [{ key: a, title: 'Дом сказка', nomination: 'house' }, { key: b, title: 'Снеговичок', nomination: 'snowman' }] } }));
+  await page.route('**/contest/letters/*.jpg', (r) => r.fulfill(process.env.LETTER ? { path: process.env.LETTER } : { body: PNG, contentType: 'image/png' }));
+  await page.goto(`/letter/${a}`);
+  await expect(page.getByRole('heading', { name: 'Ваши благодарственные письма' })).toBeVisible();
+  const save = page.getByRole('link', { name: 'Скачать PDF' });
+  await expect(save).toHaveCount(2);
+  await expect(save.first()).toHaveAttribute('href', new RegExp(`/contest/letters/${a}\\.pdf\\?download=1$`));
+  await expect(page.getByRole('link', { name: 'Открыть PDF' }).first()).toHaveAttribute('href', new RegExp(`${a}\\.pdf$`));
+  await page.waitForTimeout(400); await shot(page, 'letter');
+});
+
+test('an unknown letter link says so', async ({ page }) => {
+  await contest(page, 'vote', false);
+  await page.route('**/contest/letters/*', (r) => r.fulfill({ status: 404, json: { detail: 'Письмо не найдено' } }));
+  await page.goto('/letter/0000000000000000');
+  await expect(page.getByRole('alert')).toHaveText('Письмо не найдено');
+});
+
+test('the gallery of letters: winners first, tabs, a letter opens; before the letters are given out it says when', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await contest(page, 'vote', false);
+  const letters = [{ key: 'a1b2c3d4e5f60711', title: 'Дом на Кошкарбаева', nomination: 'yard', place: 1 }, { key: 'a1b2c3d4e5f60712', title: 'Дом сказка', nomination: 'house', place: 2 },
+    { key: 'a1b2c3d4e5f60713', title: 'Сказочный дворик', nomination: 'house', place: 3 }, { key: 'a1b2c3d4e5f60714', title: 'Кот Тимоша', nomination: 'pet', place: null }];
+  let ready = false;
+  await page.route(/\/contest\/letters$/, (r) => r.fulfill({ json: { letters: ready ? letters : [] } }));
+  await page.route('**/contest/letters/*.jpg*', (r) => { const i = letters.findIndex((l) => r.request().url().includes(l.key)); return r.fulfill(process.env.LETTERS ? { path: `${process.env.LETTERS}/${[49, 19, 42, 29][i]}.jpg` } : { body: PNG, contentType: 'image/png' }); });
+  await page.goto('/spasibo');
+  await expect(page.getByText('Письма появятся здесь после подведения итогов конкурса.')).toBeVisible();
+  ready = true;
+  await page.reload();
+  await expect(page.locator('.lg-grid li')).toHaveCount(4);
+  await expect(page.locator('.lg-grid li').first()).toContainText('1 место');
+  await page.waitForTimeout(600); await shot(page, 'gallery');
+  await page.getByRole('button', { name: 'Дома 2' }).click();
+  await expect(page.locator('.lg-grid li')).toHaveCount(2);
+  await page.locator('.lg-grid a').first().click();
+  await expect(page).toHaveURL(/\/letter\/a1b2c3d4e5f60712$/);
 });

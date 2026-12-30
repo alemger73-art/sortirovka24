@@ -167,3 +167,4 @@
   .kn-view-info { width: 360px; max-height: none; padding-top: 70px; border-radius: 0; }
   .kn-view .kn-view-close { background: rgba(5, 11, 28, .8); }
 }
+.kn-letter { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; font-size: 14px; font-weight: 700; color: var(--accent, #65c8ff); }

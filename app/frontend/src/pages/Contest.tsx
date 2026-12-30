@@ -5,8 +5,8 @@
  * Places follow the votes at once. A card opens to the full screen with whole photos; /konkurs?e=ID opens that entry.
  */
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AppWindow, Camera, Check, Gift, Home, Loader2, PawPrint, Share2, Snowflake, Ticket, Trash2, Trees, Trophy, X } from 'lucide-react';
-import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { AppWindow, Camera, Check, FileText, Gift, Home, Loader2, PawPrint, Share2, Snowflake, Ticket, Trash2, Trees, Trophy, X } from 'lucide-react';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import AfterVoteFood, { useAfterVoteFood } from '@/components/AfterVoteFood';
 import ContestEntryView from '@/components/ContestEntryView';
@@ -468,7 +468,8 @@ export default function ContestPage() {
                 <div key={e.id} className="kn-own-row">
                   {e.photos[0] && <img src={photoUrl(e.photos[0])} alt="" />}
                   <div><strong>{e.title}</strong><small>{kz ? NOMINATIONS[e.nomination].kz : NOMINATIONS[e.nomination].ru}</small></div>
-                  <span className={`kn-status is-${e.status}`}>{statusText[e.status]}</span>
+                  {e.letter ? <Link className="kn-letter" to={`/letter/${e.letter}`}><FileText size={18} />{say('Благодарственное письмо', 'Алғыс хат')}</Link>
+                    : <span className={`kn-status is-${e.status}`}>{statusText[e.status]}</span>}
                   {e.status === 'published' && (
                     <button type="button" className="kn-icon" onClick={() => void shareEntry(e, say)} aria-label={say('Позвать голосовать', 'Дауысқа шақыру')}><Share2 size={18} /></button>
                   )}

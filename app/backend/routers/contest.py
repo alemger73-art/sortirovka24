@@ -82,6 +82,38 @@ async def photo(key: str, db: AsyncSession = Depends(get_db)):
     return Response(raw, media_type=kind, headers={"Cache-Control": "public, max-age=31536000, immutable"})
 
 
+@router.get("/letters/{key}.pdf")
+async def letter_pdf(key: str, download: bool = False, db: AsyncSession = Depends(get_db)):
+    raw = await svc.letter_file(db, key, "pdf")
+    if not raw:
+        raise HTTPException(404, "Письмо не найдено")
+    way = "attachment" if download else "inline"
+    return Response(raw, media_type="application/pdf", headers={
+        "Content-Disposition": f'{way}; filename="blagodarstvennoe-pismo.pdf"', "Cache-Control": "private, max-age=3600", "X-Robots-Tag": "noindex"})
+
+
+@router.get("/letters/{key}.jpg")
+async def letter_image(key: str, small: bool = False, db: AsyncSession = Depends(get_db)):
+    raw = await svc.letter_file(db, key, "thumb" if small else "image")
+    if not raw:
+        raise HTTPException(404, "Письмо не найдено")
+    return Response(raw, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=3600", "X-Robots-Tag": "noindex"})
+
+
+@router.get("/letters")
+async def letters_gallery(preview: str = "", db: AsyncSession = Depends(get_db)):
+    return {"letters": await svc.letters_gallery(db, preview)}
+
+
+@router.get("/letters/{key}")
+async def letters(key: str, authorization: str | None = Auth, db: AsyncSession = Depends(get_db)):
+    user = await resolve_account_user(db, authorization)
+    found = await svc.letters_by_key(db, key, str(user.id) if user else None)
+    if not found:
+        raise HTTPException(404, "Письмо не найдено")
+    return {"letters": found}
+
+
 @router.post("/entries")
 async def submit(body: EntryBody, request: Request, authorization: str | None = Auth, db: AsyncSession = Depends(get_db)):
     check_ip_rate_limit(request, key_prefix="contest_entry", window_seconds=3600, max_hits=20)

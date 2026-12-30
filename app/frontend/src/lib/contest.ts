@@ -17,7 +17,10 @@ export interface PublicEntry {
 export interface OwnEntry {
   id: number; nomination: Nomination; title: string; street: string; about: string; photos: string[];
   status: EntryStatus; reason: string; place: number | null;
+  /** The letter of thanks, once it is given out: opens at /letter/KEY. */
+  letter?: string | null;
 }
+export interface Letter { key: string; title: string; nomination: Nomination; place?: number | null }
 export interface ContestView {
   phase: Phase; settings: ContestSettings; entries: PublicEntry[]; signed_in: boolean;
   /** votes: today's vote in each nomination; tickets: days voted — chances in the voters' draw. */
@@ -35,6 +38,8 @@ export interface EntryInput { nomination: Nomination; title: string; street: str
 
 const base = () => `${getAPIBaseURL().replace(/\/$/, '')}/api/v1/contest`;
 
+export const letterFile = (key: string, kind: 'jpg' | 'pdf', download = false) => `${base()}/letters/${key}.${kind}${download ? '?download=1' : ''}`;
+export const letterThumb = (key: string) => `${base()}/letters/${key}.jpg?small=1`;
 export const photoUrl = (key: string) => `${base()}/photos/${key}.jpg`;
 
 function adminToken(): string {
@@ -57,6 +62,8 @@ export const contestApi = {
   uploadPhoto: (image: string) => call<{ key: string }>('/photos', send('POST', { image })),
   submit: (entry: EntryInput) => call<OwnEntry>('/entries', send('POST', entry)),
   withdraw: (id: number) => call<{ ok: boolean }>(`/entries/${id}`, send('DELETE')),
+  letters: (key: string) => call<{ letters: Letter[] }>(`/letters/${encodeURIComponent(key)}`),
+  gallery: (preview: string) => call<{ letters: Letter[] }>(`/letters${preview ? `?preview=${encodeURIComponent(preview)}` : ''}`),
   vote: (entryId: number) => call<{ ok: boolean }>('/vote', send('POST', { entry_id: entryId })),
   admin: {
     view: () => call<AdminView>('/admin', {}, adminToken()),
