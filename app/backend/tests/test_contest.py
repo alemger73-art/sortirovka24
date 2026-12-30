@@ -210,7 +210,7 @@ def test_phase_order():
 
 
 @pytest.mark.asyncio
-async def test_letters_of_thanks_by_link_and_in_own_entries_after_release(env):
+async def test_letters_of_thanks_by_link_and_in_own_entries_after_release(env, monkeypatch):
     client, h = env
     database = contextlib.asynccontextmanager(client._transport.app.dependency_overrides[get_db])
     await _settings(client, h, APPLY_NOW)
@@ -252,3 +252,12 @@ async def test_letters_of_thanks_by_link_and_in_own_entries_after_release(env):
     gallery = (await client.get(f'{BASE}/letters')).json()['letters']
     assert [(x['key'], x['place']) for x in gallery] == [(keys[1], 1), (keys[0], None)]
     assert 'alice' not in str(gallery).lower()
+
+    # the link previews: the letter itself in WhatsApp, a cover for the gallery
+    from services import seo_renderer
+    monkeypatch.setattr(seo_renderer.db_manager, 'async_session_maker', database)
+    page = await seo_renderer.build_seo_page(f'/letter/{keys[0]}')
+    assert (page.status_code, page.robots) == (200, 'noindex, nofollow') and page.image.endswith(f'/letters/{keys[0]}.jpg')
+    assert (await seo_renderer.build_seo_page('/letter/' + '0' * 16)).status_code == 404
+    page = await seo_renderer.build_seo_page('/spasibo')
+    assert page.status_code == 200 and page.image.endswith('spasibo-cover.jpg')

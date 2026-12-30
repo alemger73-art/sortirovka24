@@ -75,6 +75,7 @@ PUBLIC_PAGES: dict[str, tuple[str, str, str]] = {
         "Украсьте двор, дом или балкон, слепите снеговика, нарядите питомца — пришлите фото. Жители голосуют каждый день, победители и голосующие получают подарки.",
         "Новогодняя Сортировка",
     ),
+    "/spasibo": ("Они сделали Сортировку красивее | Сортировка 24", "Благодарственные письма участникам конкурса «Новогодняя Сортировка»: дворы, дома, окна, снеговики и питомцы района.", "Они сделали Сортировку красивее"),
     "/news": ("Новости Караганды и Казахстана | Сортировка 24", "Свежие новости Караганды, района Сортировка и Казахстана: город, ЖКХ, дороги, экономика, спорт.", "Новости"),
     "/announcements": ("Объявления Сортировки Караганда | Сортировка 24", "Объявления жителей района Сортировка: товары, услуги и полезные предложения.", "Объявления Сортировки"),
     "/real-estate": ("Недвижимость в Сортировке Караганда | Сортировка 24", "Квартиры, дома и коммерческая недвижимость в районе Сортировка Караганды: продажа и аренда.", "Недвижимость в Сортировке"),
@@ -93,6 +94,8 @@ PUBLIC_PAGES: dict[str, tuple[str, str, str]] = {
     "/announcements/official": ("Разместить в Sortirovka Official — 30 000 жителей Сортировки | Сортировка 24", "Покажем ваше объявление 30 000 подписчикам Sortirovka Official: бизнес, недвижимость и услуги, вакансии и частные объявления.", "Разместить в Sortirovka Official"),
     "/toy": ("Электронное приглашение на той — свадьба, қыз ұзату, сүндет той | Сортировка 24", "Красивое приглашение на той на казахском и русском: дата, карта, программа и ответы гостей по одной ссылке для WhatsApp.", "Приглашение на той"),
 }
+
+PAGE_IMAGES = {"/spasibo": f"{SITE_URL}/seasonal/spasibo-cover.jpg"}
 
 PRIVATE_PREFIXES = (
     "/api", "/admin", "/partner", "/cabinet", "/account", "/login", "/register",
@@ -189,7 +192,7 @@ def _base_page(path: str) -> SeoPage:
         )
     if path in PUBLIC_PAGES:
         title, description, heading = PUBLIC_PAGES[path]
-        page = SeoPage(title, description, path, heading, description)
+        page = SeoPage(title, description, path, heading, description, image=PAGE_IMAGES.get(path, FALLBACK_IMAGE))
     elif any(path == prefix or path.startswith(prefix + "/") for prefix in PRIVATE_PREFIXES):
         page = SeoPage(SITE_NAME, "Служебная страница Сортировка 24.", path, SITE_NAME, "", robots="noindex, nofollow")
     elif DYNAMIC_PUBLIC_ROUTE.fullmatch(path):
@@ -251,8 +254,25 @@ async def _toy_seo_page(path: str, slug: str) -> SeoPage:
     return SeoPage(title, description, path, title, description, robots="noindex, nofollow", image=image)
 
 
+async def _letter_seo_page(path: str, key: str) -> SeoPage:
+    """A letter of thanks: its picture in the WhatsApp preview; the link is personal, so it is never indexed."""
+    from services import contest
+    try:
+        async with db_manager.async_session_maker() as session:
+            found = await contest.letters_by_key(session, key, None)
+    except Exception:
+        found = []
+    if not found:
+        return SeoPage("Письмо не найдено | Сортировка 24", "Проверьте ссылку.", path, "Письмо не найдено", "", robots="noindex, nofollow", status_code=404)
+    title = f"Благодарственное письмо: «{_text(found[0]['title'], 80)}»"
+    description = "Спасибо за участие в конкурсе «Новогодняя Сортировка». Откройте и скачайте PDF."
+    return SeoPage(title, description, path, title, description, robots="noindex, nofollow", image=f"{SITE_URL}/api/v1/contest/letters/{key}.jpg")
+
+
 async def build_seo_page(path: str) -> SeoPage:
     path = "/" + path.strip("/") if path.strip("/") else "/"
+    if letter := re.fullmatch(r"/letter/([a-f0-9]{16})", path):
+        return await _letter_seo_page(path, letter.group(1))
     toy = TOY_ROUTE.fullmatch(path)
     if toy and toy.group(1) not in ("new", "my"):
         return await _toy_seo_page(path, toy.group(1))
