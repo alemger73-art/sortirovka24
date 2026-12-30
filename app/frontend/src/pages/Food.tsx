@@ -11,6 +11,7 @@ import AddressSheet, { type AddressAnswer, type AddressForm } from '@/components
 import BonusSheet from '@/components/dam/BonusSheet';
 import BonusSwitch, { bonusWord } from '@/components/dam/BonusSwitch';
 import CartScreen, { type CartLineView } from '@/components/dam/CartScreen';
+import CorporateSets, { setContents, shortSetName } from '@/components/dam/CorporateSets';
 import CategoriesSheet from '@/components/dam/CategoriesSheet';
 import CategoryBar, { type Category } from '@/components/dam/CategoryBar';
 import CheckoutScreen from '@/components/dam/CheckoutScreen';
@@ -641,18 +642,24 @@ export default function Food() {
     setPromoDeepLinkCode(code);
   }, [searchParams]);
 
+  // Sets for a party: their own section right after the hits (food setting `featured_sets`).
+  const featuredSets = useMemo(() => parseFeaturedSets(settings.featured_sets), [settings.featured_sets]);
+  const featuredItems = useMemo(() => pickSets(featuredSets, categories, items), [featuredSets, categories, items]);
   const menuCategorySections = useMemo(() => {
     const dishPriority = (name: string) => /лагман|лағман/i.test(name) ? 0 : /манты|манти|мәнті/i.test(name) ? 1 : 2;
     const compareDishes = (a: FoodItem, b: FoodItem) => dishPriority(a.name) - dishPriority(b.name) || (a.sort_order || 0) - (b.sort_order || 0);
-    const combos = items.filter(item => item.is_combo).sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0));
+    const party = new Set(featuredItems.map(item => item.id));
+    const combos = items.filter(item => item.is_combo && !party.has(item.id)).sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0));
     const sections = categories.map(category => ({
       category,
-      items: items.filter(item => item.category_id === category.id && !item.is_combo).sort(compareDishes),
+      items: items.filter(item => item.category_id === category.id && !item.is_combo && !party.has(item.id)).sort(compareDishes),
     })).filter(section => section.items.length > 0);
     if (combos.length) sections.push({ category: { id: COMBO_ID, name: 'Комбо', slug: 'combo', icon: '', sort_order: -1, is_active: true }, items: combos });
     const sectionPriority = (section: typeof sections[number]) => /горячие\s+блюда|ыстық\s+тағам|вторые\s+блюда/i.test(section.category.name) || section.items.some(item => dishPriority(item.name) < 2) ? 0 : section.category.id === COMBO_ID ? 1 : 2;
-    return sections.sort((a, b) => sectionPriority(a) - sectionPriority(b) || (a.category.sort_order || 0) - (b.category.sort_order || 0));
-  }, [categories, items]);
+    sections.sort((a, b) => sectionPriority(a) - sectionPriority(b) || (a.category.sort_order || 0) - (b.category.sort_order || 0));
+    const partyCategory = featuredItems.some(isOrderable) && categories.find(c => c.id === featuredItems[0].category_id);
+    return partyCategory ? [{ category: partyCategory, items: featuredItems }, ...sections] : sections;
+  }, [categories, items, featuredItems]);
   const portionGroups = useMemo(() => parsePortionGroups(settings.portion_groups), [settings.portion_groups]);
   const nameOf = useCallback((i: FoodItem) => localized(i, 'name') || i.name, [localized]);
   /** Cards of a list: portions of one dish joined, what cannot be ordered now goes last. */
@@ -663,7 +670,7 @@ export default function Food() {
   // «Хиты»: the owner's marks first, then the best sellers of the last month, then simply the top of the menu.
   const hits = useMemo(() => {
     const byId = new Map(items.map(i => [i.id, i]));
-    const ranked = [...items.filter(i => i.is_popular), ...popularIds.flatMap(id => byId.get(id) ?? []), ...menuCategorySections.flatMap(section => section.items)];
+    const ranked = [...items.filter(i => i.is_popular), ...popularIds.flatMap(id => byId.get(id) ?? []), ...menuCategorySections.flatMap(section => section.items).filter(i => !featuredItems.includes(i))];
     const all = toDishes(items, portionGroups, nameOf);
     const seen = new Set<string>();
     return ranked.flatMap(i => {
@@ -672,10 +679,7 @@ export default function Food() {
       seen.add(dish.key);
       return [dish];
     }).slice(0, HITS_SHOWN);
-  }, [items, popularIds, menuCategorySections, portionGroups, nameOf]);
-  // A seasonal block of sets first in the menu (food setting `featured_sets`).
-  const featuredSets = useMemo(() => parseFeaturedSets(settings.featured_sets), [settings.featured_sets]);
-  const featuredItems = useMemo(() => pickSets(featuredSets, categories, items), [featuredSets, categories, items]);
+  }, [items, popularIds, menuCategorySections, featuredItems, portionGroups, nameOf]);
   const patchSearch = useCallback((patch: (p: URLSearchParams) => void, replace = false) => {
     setSearchParams(prev => {
       const next = new URLSearchParams(prev);
@@ -723,7 +727,7 @@ export default function Food() {
   }, []);
 
   const openCatalog = useCallback((categoryId?: number | null, settle = false) => {
-    // Combos of any category stand in «Комбо»: a link to «Новогодние сеты» leads to where its sets are shown.
+    // Combos of any category stand in «Комбо»: a link to such a category leads to where its dishes are shown.
     const section = categoryId == null || menuCategorySections.some(({ category }) => category.id === categoryId) ? categoryId
       : menuCategorySections.find(s => s.items.some(i => i.category_id === categoryId))?.category.id ?? categoryId;
     setSelectedCategoryId(section === undefined ? selectedCategoryId : section);
@@ -1686,10 +1690,11 @@ export default function Food() {
       ))}
     </div>
   );
-  const sections = menuCategorySections.map(({ category, items: list }) => ({ id: category.id, name: category.name, dishes: dishesOf(list) }));
+  const partyId = menuCategorySections[0]?.items === featuredItems && featuredItems.length ? menuCategorySections[0].category.id : null;
+  const sections = menuCategorySections.map(({ category, items: list }) => ({ id: category.id, name: category.id === partyId ? st('На корпоратив') : category.id === COMBO_ID ? st('Комбо') : category.name, dishes: dishesOf(list) }));
   const categoryChips: Category[] = [
     ...(hits.length ? [{ id: String(HITS_ID), label: st('Хиты'), count: hits.length }] : []),
-    ...sections.map(s => ({ id: String(s.id), label: s.id === COMBO_ID ? st('Комбо') : s.name, count: s.dishes.length })),
+    ...sections.map(s => ({ id: String(s.id), label: s.name, count: s.dishes.length })),
   ];
   const activeCategory = String(selectedCategoryId ?? categoryChips[0]?.id ?? '');
   const query = searchQuery.trim();
@@ -1697,14 +1702,10 @@ export default function Food() {
 
   const featuredIds = new Set(featuredItems.map(i => i.id));
   const offers: Offer[] = [
-    ...(featuredSets && featuredItems.some(isOrderable) ? [{
-      id: 'sets', title: featuredSets.title, action: st('от {0}', [formatPrice(Math.min(...featuredItems.filter(isOrderable).map(i => i.price)))]),
-      image: featuredSets.image || getItemImage(featuredItems[0]), poster: !featuredSets.image, onOpen: () => openCatalog(featuredItems[0].category_id),
-    }] : []),
     ...promoBanners.flatMap((b): Offer[] => {
       const action = resolveFoodBannerAction(b);
       const product = action.type === 'product' ? items.find(i => i.id === action.itemId) : undefined;
-      // The sets already have their own banner; a dish that is over is not advertised.
+      // The sets already have their own section; a dish that is over is not advertised.
       if (action.type === 'product' && (!product || !isOrderable(product) || featuredIds.has(product.id))) return [];
       return [{
         id: String(b.id), title: product ? nameOf(product) : b.title, note: product ? undefined : b.subtitle || b.banner_text,
@@ -1837,12 +1838,18 @@ export default function Food() {
               <>
                 <CategoryBar items={categoryChips} active={activeCategory} onAll={() => openSheet('categories')} onPick={id => { lastChipTap.current = Date.now(); openCatalog(Number(id)); }} />
                 {hits.length > 0 && <section className="dm-section" id={`dam-category-${HITS_ID}`}><h2>{st('Хиты')}</h2>{dishGrid(hits, true)}</section>}
+                {partyId !== null && featuredSets && (
+                  <CorporateSets id={`dam-category-${partyId}`} title={st('На корпоратив')} note={featuredSets.note} sets={featuredItems.map(i => ({
+                    id: i.id, name: shortSetName(nameOf(i)), contents: setContents(localized(i, 'description') || i.description), price: formatPrice(i.price),
+                    image: getItemImage(i), available: isOrderable(i), inCart: inCart([i.id]), onOpen: () => openItemModal(i),
+                  }))} />
+                )}
                 <Offers offers={offers} />
                 {bonusRules.enabled && (
                   <Row icon={Gift} title={st('До {0}% заказа бонусами', [bonusRules.max_order_percent])} note={loggedIn ? st('На счету {0}', [Math.floor(bonusBalance).toLocaleString('ru-RU')]) : undefined} onClick={() => openSheet('bonus')} testId="dam-bonus-row" />
                 )}
                 <div id="dam-menu">
-                  {sections.map(s => <section key={s.id} className="dm-section" id={`dam-category-${s.id}`}><h2>{s.id === COMBO_ID ? st('Комбо') : s.name}</h2>{dishGrid(s.dishes)}</section>)}
+                  {sections.filter(s => s.id !== partyId).map(s => <section key={s.id} className="dm-section" id={`dam-category-${s.id}`}><h2>{s.name}</h2>{dishGrid(s.dishes)}</section>)}
                 </div>
               </>
             )}

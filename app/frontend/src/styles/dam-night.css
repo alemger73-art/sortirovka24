@@ -107,13 +107,31 @@
 .dm-stepper.is-large b { min-width: 46px; height: 48px; border: solid #30475f; border-width: 0 1px; font-size: 18px; line-height: 48px; }
 
 /* ── Offers and bonuses ── */
+/* Sets for a party: larger than ordinary dishes and with a warm frame, so they are not taken for everyday combos. */
+.dm-party { margin: 26px -16px 0; padding: 18px 0 16px; background: linear-gradient(180deg, #3a1722, #1c1626 70%, var(--bg)); }
+.dm-party > :is(h2, p) { padding: 0 16px; }
+.dm-party > h2 { margin-bottom: 3px; }
+.dm-party > p { font-size: 14px; line-height: 19px; color: #e6cfc4; }
+.dm-party-row { display: flex; gap: 12px; margin-top: 12px; padding: 0 16px; overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding: 16px; scrollbar-width: none; }
+.dm-party-row::-webkit-scrollbar { display: none; }
+.dm button.dm-party-set { flex: 0 0 min(82%, 340px); display: flex; flex-direction: column; min-width: 0; padding: 0 0 12px; overflow: hidden; border: 1px solid #6f5136; border-radius: 20px; background: var(--card); text-align: left; scroll-snap-align: start; }
+/* The photos are posters 9:16 with their own words: the frame shows the part with the food. */
+.dm-party-photo { display: block; aspect-ratio: 900 / 620; overflow: hidden; background: #2a0f16; }
+.dm-party-photo > * { width: 100%; height: 100%; object-fit: cover; object-position: 50% 30%; }
+.dm-party-set b { padding: 11px 14px 0; font-size: 19px; line-height: 24px; font-weight: 700; }
+.dm-party-set small { flex: 1; padding: 3px 14px 10px; font-size: 15px; line-height: 20px; color: var(--muted); }
+.dm-party-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 0 12px 0 14px; }
+.dm-party-foot strong { font-size: 21px; font-weight: 700; white-space: nowrap; }
+.dm-party-foot em { display: grid; place-items: center; min-height: 44px; padding: 0 20px; border-radius: 14px; background: var(--accent); color: var(--on-accent); font-size: 16px; font-weight: 700; font-style: normal; }
+.dm-party-set.is-off > :not(.dm-party-foot) { opacity: .5; }
+.dm-party-set.is-off em { background: #2a4565; color: var(--ink); }
+@media (min-width: 768px) { .dm-party { margin-inline: 0; border-radius: 26px; } .dm button.dm-party-set { flex: 1 1 0; } }
 .dm-offers { display: flex; gap: 10px; margin: 24px -16px 10px; padding: 0 16px; overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding: 16px; scrollbar-width: none; }
 .dm-offers::-webkit-scrollbar { display: none; }
 .dm button.dm-offer { position: relative; flex: 0 0 min(86%, 400px); display: flex; align-items: center; min-height: 132px; padding: 0; overflow: hidden; border-radius: 20px; background: var(--card); text-align: left; scroll-snap-align: start; isolation: isolate; }
 .dm-offers.is-one .dm-offer { flex-basis: 100%; }
 .dm-offer-photo { position: absolute; inset: 0 0 0 38%; z-index: -1; overflow: hidden; }
 .dm-offer-photo > * { width: 100%; height: 100%; object-fit: cover; }
-.dm-offer-photo.is-poster > * { object-position: 50% 32%; transform: scale(1.12); }
 .dm-offer-photo::after { content: ''; position: absolute; inset: 0 0 0 -2px; background: linear-gradient(90deg, var(--card) 3%, rgba(21, 36, 57, .5) 30%, transparent 58%); }
 .dm-offer-text { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; width: 58%; padding: 14px 0 14px 16px; }
 .dm-offer-text b { font-size: 19px; line-height: 23px; font-weight: 700; text-wrap: balance; text-shadow: 0 1px 8px rgba(9, 19, 34, .8); }
