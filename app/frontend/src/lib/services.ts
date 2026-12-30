@@ -38,7 +38,7 @@ const SERVICES: Definition[] = [
   { id: 'prorab', ru: 'Прораб', kz: 'Прораб', to: '/prorab', module: 'prorab', group: 'shopping', art: line(Hammer, '#b7791f'), words: 'стройматериалы инструмент құрылыс' },
   { id: 'volna', ru: 'Волна', kz: 'Волна', to: '/volna', module: 'volna', group: 'shopping', art: line(Wine, '#7c5cd6'), words: 'напитки сусын' },
 
-  { id: 'news', ru: 'Новости', kz: 'Жаңалықтар', to: '/news', module: 'news', fallback: '/useful', group: 'district', art: picture('news'), words: 'полезно знать события что нового законы выплаты жаңалық оқиға' },
+  { id: 'news', ru: 'Новости', kz: 'Жаңалықтар', to: '/useful', group: 'district', art: picture('news'), words: 'полезно знать события что нового законы выплаты жаңалық оқиға' },
   { id: 'announcements', ru: 'Объявления', kz: 'Хабарландыру', to: '/announcements', module: 'announcements', group: 'district', art: picture('ads'), words: 'продам куплю отдам барахолка работа вакансия подать объявление сатамын жұмыс' },
   { id: 'housing', ru: 'Жильё', kz: 'Тұрғын үй', to: '/real-estate', module: 'real_estate', group: 'district', art: picture('home'), words: 'квартира дом аренда сдам сниму недвижимость помещение комната пәтер үй жалға' },
   { id: 'masters', ru: 'Мастера', kz: 'Шеберлер', to: '/masters', module: 'masters', group: 'district', art: picture('masters'), words: 'ремонт сантехник электрик услуги уборка грузчики шебер жөндеу қызмет' },

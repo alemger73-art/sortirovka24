@@ -26,13 +26,48 @@ export function dayTime(raw: string | null | undefined, kz: boolean): string {
   return date ? `${withYear(date, kz)}, ${clock(raw)}` : '';
 }
 
-/** «Сегодня», «Вчера» or «28 декабря». */
-export function dayTitle(raw: string | null | undefined, kz: boolean): string {
-  const date = parse(raw);
-  if (!date) return '';
+function titleOf(date: Date, today: Date, kz: boolean): string {
   const start = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
-  const days = Math.round((start(new Date()) - start(date)) / 86_400_000);
+  const days = Math.round((start(today) - start(date)) / 86_400_000);
   if (days === 0) return kz ? 'Бүгін' : 'Сегодня';
   if (days === 1) return kz ? 'Кеше' : 'Вчера';
   return withYear(date, kz);
+}
+
+/** «Сегодня», «Вчера» or «28 декабря» by the clock of this phone. */
+export function dayTitle(raw: string | null | undefined, kz: boolean): string {
+  const date = parse(raw);
+  return date ? titleOf(date, new Date(), kz) : '';
+}
+
+const KARAGANDA_OFFSET_MIN = 5 * 60;
+
+/** A date whose day and hour read as in Karaganda, wherever the phone is. Not `Intl`: older phones still know the city by UTC+6. */
+function inKaraganda(date: Date): Date {
+  return new Date(date.getTime() + (KARAGANDA_OFFSET_MIN + date.getTimezoneOffset()) * 60_000);
+}
+
+/** The day of a publication in Karaganda: «Сегодня», «Вчера», «28 декабря». */
+export function newsDay(raw: string | null | undefined, kz: boolean): string {
+  const date = parse(raw);
+  return date ? titleOf(inKaraganda(date), inKaraganda(new Date()), kz) : '';
+}
+
+/** «1 января, 02:00» in Karaganda; midnight means that only the day is known. */
+export function newsMoment(raw: string | null | undefined, kz: boolean): string {
+  const date = parse(raw);
+  if (!date) return '';
+  const local = inKaraganda(date);
+  const time = local.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+  return withYear(local, kz) + (time === '00:00' ? '' : `, ${time}`);
+}
+
+/** Term given by whole days: «28–31 декабря», «31 декабря — 5 января», «с 1 января», «до 8 января». */
+export function term(from: string | null | undefined, until: string | null | undefined, kz: boolean): string {
+  const [a, b] = [from, until].map((d) => parse(d && `${d}T00:00`));
+  const day = (d: Date) => dayMonth(d, kz);
+  if (a && b) return a.getMonth() === b.getMonth() && a.getFullYear() === b.getFullYear() ? (a.getDate() === b.getDate() ? day(a) : `${a.getDate()}–${day(b)}`) : `${day(a)} — ${day(b)}`;
+  if (a) return kz ? `${day(a)} бастап` : `с ${day(a)}`;
+  if (b) return kz ? `${day(b)} дейін` : `до ${day(b)}`;
+  return '';
 }

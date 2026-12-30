@@ -10,6 +10,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { apiUrl } from '@/lib/config';
 import { DesktopSidebar, MobileDrawer, MobileHeader, getTabLabel, resolveAdminTab } from '@/components/AdminSidebar';
 import AdminNews from './AdminNews';
+import AdminDistrictNews from './AdminDistrictNews';
 import AdminComplaints from './AdminComplaints';
 import AdminAnnouncements from './AdminAnnouncements';
 import AdminRealEstate from './AdminRealEstate';
@@ -355,6 +356,7 @@ function AdminPanelContent({
       case 'analytics': return <AdminAnalytics />;
       case 'categories': return <AdminCategories />;
       case 'news': return <AdminNews />;
+      case 'district-news': return <AdminDistrictNews />;
       case 'complaints': return <AdminComplaints />;
       case 'announcements': return <AdminAnnouncements />;
       case 'real-estate': return <AdminRealEstate />;

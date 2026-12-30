@@ -1,6 +1,6 @@
 /** «Избранное»: the hearts people already put on ads and dishes, gathered in one place (kept on this phone). */
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { Heart } from 'lucide-react';
 import AdRow from '@/components/home/AdRow';
 import SectionHead from '@/components/home/SectionHead';
@@ -13,6 +13,10 @@ import { filterPublicAnnouncements, loadAnnFavorites, toggleAnnFavorite } from '
 import { client, withRetry } from '@/lib/api';
 import { loadFavoriteIds, toggleFavoriteId } from '@/lib/foodFavorites';
 import { money } from '@/lib/homeFood';
+import { loadNewsBookmarks, useNewsBookmarks } from '@/lib/newsBookmarks';
+import { useful, type UsefulTeaser } from '@/lib/useful';
+import NewsRow from '@/components/news/NewsRow';
+import '@/styles/district-news.css';
 import '@/styles/home.css';
 
 const load = async (fetchOne: (id: number) => Promise<any>, ids: number[]) =>
@@ -28,6 +32,9 @@ export default function Favorites() {
   const [ads, setAds] = useState<any[]>([]);
   const [dishes, setDishes] = useState<any[]>([]);
   const [ready, setReady] = useState(false);
+  const newsSlugs = useNewsBookmarks();
+  const [news, setNews] = useState<UsefulTeaser[]>([]);
+  const { hash } = useLocation();
   const adsOn = isEnabled('announcements');
   const foodOn = isEnabled('food');
 
@@ -37,15 +44,21 @@ export default function Favorites() {
     Promise.all([
       adsOn ? load((id) => client.entities.announcements.get({ id: String(id) }), loadAnnFavorites()) : [],
       foodOn ? load((id) => client.entities.food_items.get({ id: String(id) }), loadFavoriteIds()) : [],
-    ]).then(([a, d]) => {
+      useful.saved(loadNewsBookmarks()).catch(() => []),
+    ]).then(([a, d, n]) => {
       if (!live) return;
       setAds(filterPublicAnnouncements(a));
       setDishes(d.filter((i) => i.is_active !== false && i.available !== false));
+      setNews(n);
       setReady(true);
     });
     return () => { live = false; };
   }, [loading, adsOn, foodOn]);
 
+  // The bookmark on the news page leads to this section.
+  useEffect(() => { if (ready && hash === '#news') document.getElementById('news')?.scrollIntoView(); }, [ready, hash]);
+
+  const keptNews = news.filter((n) => newsSlugs.includes(n.slug));
   const keptAds = ads.filter((a) => adIds.includes(Number(a.id)));
   const keptDishes = dishes.filter((d) => dishIds.includes(Number(d.id)));
   return (
@@ -54,9 +67,13 @@ export default function Favorites() {
         <div className="hm-sticky"><div className="hm-title is-root"><h1>{say('Избранное', 'Таңдаулылар')}</h1></div></div>
         <div className="hm-page">
           {!ready && <div className="hm-section" aria-busy="true">{[0, 1, 2].map((k) => <div key={k} className="hm-story"><span className="hm-thumb is-empty" /><span className="hm-line is-empty" /></div>)}</div>}
-          {ready && !keptAds.length && !keptDishes.length && (
-            <div className="hm-blank"><Heart aria-hidden="true" /><b>{say('Здесь пока пусто', 'Әзірге бос')}</b><p>{say('Нажмите на сердечко у объявления или блюда — оно сохранится здесь.', 'Хабарландырудағы немесе тағамдағы жүрекшені басыңыз — ол осында сақталады.')}</p>
+          {ready && !keptAds.length && !keptDishes.length && !keptNews.length && (
+            <div className="hm-blank"><Heart aria-hidden="true" /><b>{say('Здесь пока пусто', 'Әзірге бос')}</b><p>{say('Нажмите на сердечко у объявления или блюда либо на закладку у новости — они сохранятся здесь.', 'Хабарландырудағы не тағамдағы жүрекшені немесе жаңалықтағы бетбелгіні басыңыз — олар осында сақталады.')}</p>
               {adsOn && <Link to="/announcements" className="hm-button">{say('К объявлениям', 'Хабарландыруларға')}</Link>}</div>
+          )}
+          {keptNews.length > 0 && (
+            <section id="news" className="hm-section nw-saved"><SectionHead title={say('Новости', 'Жаңалықтар')} />
+              {keptNews.map((n) => <NewsRow key={n.slug} item={n} saved />)}</section>
           )}
           {keptAds.length > 0 && (
             <section className="hm-section"><SectionHead title={say('Объявления', 'Хабарландырулар')} />

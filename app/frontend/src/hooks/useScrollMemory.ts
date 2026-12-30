@@ -1,5 +1,5 @@
 /** Every tab remembers where it was scrolled: «назад» and a tab press bring the reader back, a plain link opens the top. */
-import { useEffect, useLayoutEffect } from 'react';
+import { useLayoutEffect } from 'react';
 import { useLocation, useNavigationType } from 'react-router-dom';
 
 const positions = new Map<string, number>();
@@ -30,7 +30,8 @@ export function useScrollMemory(key: string): void {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the page opens
   }, [key]);
 
-  useEffect(() => {
+  // Layout effect: the next page scrolls itself up as it opens, and that must not be remembered as the place of this one.
+  useLayoutEffect(() => {
     const remember = () => positions.set(key, window.scrollY);
     window.addEventListener('scroll', remember, { passive: true });
     return () => window.removeEventListener('scroll', remember);
