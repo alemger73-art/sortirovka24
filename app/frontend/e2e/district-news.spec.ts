@@ -337,3 +337,18 @@ test('editor: topic and a pin by the clock of Karaganda, only the changed marks 
   await noSideways(page);
   await shot(page, 'admin');
 });
+
+test('on a computer the news fill the width of the header and an article stands beside its picture', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await news(page);
+  await page.goto('/useful');
+  const rows = page.getByTestId('news-row');
+  const [first, third] = [await rows.nth(0).boundingBox(), await rows.nth(2).boundingBox()];
+  expect(third!.y).toBe(first!.y);                                          // three cards in a line
+  expect(third!.x + third!.width - first!.x).toBeGreaterThan(1200);
+  await expect(page.getByRole('banner').getByRole('link', { name: 'Все сервисы' })).toBeVisible();
+  await rows.nth(1).getByRole('link').first().click();
+  const [picture, title] = [await page.locator('.nw-article figure').boundingBox(), await page.locator('.nw-article h1').boundingBox()];
+  expect(title!.x).toBeGreaterThan(picture!.x + picture!.width);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+});

@@ -73,6 +73,7 @@ export default function Services() {
             </section>
           ) : (
             <>
+              <div className="hm-groups">
               {GROUPS.map((g) => {
                 const items = services.filter((s) => s.group === g.id);
                 return items.length > 0 && <section key={g.id} className="hm-section"><h2>{kz ? g.kz : g.ru}</h2><div className="hm-list">{items.map((s) => <Row key={s.id} service={s} kz={kz} />)}</div></section>;
@@ -96,7 +97,8 @@ export default function Services() {
                 {link('/support', Info, say('О проекте', 'Жоба туралы'))}
                 <a href={SUPPORT_WA} target="_blank" rel="noopener noreferrer" className="hm-row is-plain"><MessageCircle aria-hidden="true" /><span>{say('Написать в поддержку', 'Қолдауға жазу')}</span><small>WhatsApp</small></a>
               </div></section>
-              <div className="hm-install"><InstallAppBanner manual /></div>
+              </div>
+              <div className="hm-install dark"><InstallAppBanner manual /></div>
               <nav className="hm-legal" aria-label={say('Документы', 'Құжаттар')}>
                 {Object.entries(getLegalDocuments(lang)).map(([key, doc]) => <Link key={key} to={`/legal/${key}`}>{doc.title}</Link>)}
               </nav>

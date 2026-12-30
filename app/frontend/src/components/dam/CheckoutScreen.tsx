@@ -45,6 +45,7 @@ export default function CheckoutScreen(p: Props) {
     <main className="dm-page dm-checkout" data-testid="dam-checkout">
       <header className="dm-back"><button type="button" className="dm-icon" onClick={p.onBack} aria-label={st('Назад в корзину')}><ArrowLeft aria-hidden="true" /></button><h1>{st('Оформление')}</h1></header>
 
+      <div className="dm-col">
       <ul className="dm-review">
         {p.lines.map((l) => <li key={l.key}><DamAlemImage src={l.image} alt="" width={240} /><span><b>{l.name}{l.quantity > 1 && <em> × {l.quantity}</em>}</b>{l.note && <small>{l.note}</small>}</span><strong>{l.price}</strong></li>)}
       </ul>
@@ -74,6 +75,8 @@ export default function CheckoutScreen(p: Props) {
           <textarea id="dam-comment" rows={2} maxLength={1000} aria-label={st('Комментарий')} value={p.comment} onChange={(e) => p.onComment(e.target.value)} placeholder={st('Без лука, побольше соуса…')} />
         </Fold>
       </div>
+      </div>
+      <div className="dm-col">
       {p.bonus}
       <SummaryCard lines={p.summary} total={p.total} />
       {p.cashback && <p className="dm-cashback" data-testid="dam-cashback">{p.cashback}</p>}
@@ -83,6 +86,7 @@ export default function CheckoutScreen(p: Props) {
         {p.whatsapp && <a className="dm-link" href={p.whatsapp.href} target="_blank" rel="noopener noreferrer" onClick={p.whatsapp.onClick} data-testid="dam-whatsapp-order">{st('Заказать через WhatsApp')}</a>}
         {p.legal}
       </footer>
+      </div>
     </main>
   );
 }

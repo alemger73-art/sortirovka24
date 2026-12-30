@@ -1,0 +1,106 @@
+/* The night pages on a computer. Phones are designed first; from 1024 px the same blocks spread over the whole
+   width of the header (1248 px between the paddings) instead of standing as a phone in the middle of the screen.
+   Every rule starts with .s24-shell: the styles of the pages load later and would win otherwise. */
+.s24-shell.is-night .theme-toggle { display: none; } /* these pages are always dark */
+.s24-shell.is-night .site-header { background: #0b1729; border-color: #22374f; }
+.s24-shell.is-night footer { background: #0b1729; border-color: #22374f; }
+
+@media (min-width: 1024px) {
+  .s24-shell .hm-page, .s24-shell .hm-search, .s24-shell .hm-title, .s24-shell .hm-bar, .s24-shell .dm-menu, .s24-shell .ac-page, .s24-shell .ac-head, .s24-shell .nw-bar { max-width: 1280px; }
+  .s24-shell.is-night { background: #091322; }
+
+  /* ── Home ── */
+  .s24-shell .hm-grid { gap: 14px; margin-top: 18px; }
+  .s24-shell .hm-tile { min-height: 132px; padding: 16px 8px; border-radius: 20px; }
+  .s24-shell .hm-tile .hm-art { width: 92px; height: 78px; }
+  .s24-shell .hm-tile > span:last-child { font-size: 16px; }
+  .s24-shell .hm :is(.hm-tile, .hm-dish, .hm-shop, .hm-link, .hm-partner):hover { border-color: #3d6189; }
+  .s24-shell .hm-section { margin-top: 36px; }
+  .s24-shell .hm-section > h2, .s24-shell .hm-head h2 { font-size: 26px; line-height: 32px; }
+  .s24-shell .hm-dishes { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+  .s24-shell .hm-stories, .s24-shell .hm-ads { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+  .s24-shell .hm-stories .hm-story, .s24-shell .hm-ads .hm-ad { flex-direction: column; align-items: stretch; gap: 0; margin: 0; overflow: hidden; border: 1px solid var(--hm-line); border-radius: 18px; background: var(--hm-surface); }
+  .s24-shell .hm-stories .hm-story:hover, .s24-shell .hm-ads .hm-ad:hover { border-color: #3d6189; }
+  .s24-shell .hm-stories .hm-thumb { width: 100%; height: 200px; border-radius: 0; object-position: 50% 30%; }
+  .s24-shell .hm-stories .hm-story b { padding: 12px 14px 0; margin-bottom: 14px; }
+  .s24-shell .hm-ads .hm-ad { position: relative; }
+  .s24-shell .hm-ads .hm-ad > a { flex-direction: column; align-items: stretch; gap: 0; }
+  .s24-shell .hm-ads .hm-ad-photo { width: 100%; height: 200px; border-radius: 0; }
+  .s24-shell .hm-ads .hm-ad-text { padding: 12px 14px 14px; }
+  .s24-shell .hm-ads .hm-ad > button { position: absolute; top: 8px; right: 8px; margin: 0; border-radius: 50%; background: rgba(7, 16, 29, .7); }
+  .s24-shell .hm .hm-button.is-wide { width: fit-content; margin-top: 18px; padding: 0 34px; }
+  .s24-shell .hm-offer, .s24-shell .hm-offer-text { min-height: 320px; }
+  .s24-shell .hm-offer-text { padding-left: 56px; }
+  .s24-shell .hm-offer-text b { font-size: 34px; line-height: 40px; }
+  .s24-shell .hm-offer-text strong { font-size: 34px; line-height: 42px; }
+
+  /* ── «Все сервисы»: groups stand in columns ── */
+  .s24-shell .hm-catalogue .hm-sticky { padding-top: 20px; }
+  .s24-shell .hm-groups { columns: 3; column-gap: 24px; }
+  .s24-shell .hm-groups > .hm-section { break-inside: avoid; margin: 0; padding: 18px 0 8px; }
+  .s24-shell .hm-groups > .hm-section > h2 { font-size: 20px; line-height: 26px; }
+  .s24-shell .hm .hm-row { min-height: 54px; }
+  .s24-shell .hm :is(a, button).hm-row:hover { background: #182c46; }
+
+  /* ── News: cards with a large picture ── */
+  .s24-shell .nw .ac-head { padding-block: 22px 10px; }
+  .s24-shell .nw .ac-head h1 { font-size: 32px; line-height: 38px; }
+  .s24-shell .nw-bar { top: 0; padding: 6px 16px 8px 0; }
+  .s24-shell .nw-fresh { top: 70px; grid-column: 1 / -1; }
+  .s24-shell .nw-tabs { scroll-padding: 16px; }
+  .s24-shell .nw-tabs button:hover span { background: #213751; }
+  .s24-shell .nw-tabs [aria-pressed='true']:hover span { background: var(--accent); }
+  .s24-shell .ac-page.is-feed { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px; padding-top: 8px; }
+  .s24-shell .ac-page.is-feed > :not(.nw-row) { grid-column: 1 / -1; margin-block: 0; }
+  .s24-shell .ac-page.is-feed > .nw-row { flex-direction: column-reverse; justify-content: flex-end; gap: 0; padding: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 20px; background: var(--card); }
+  .s24-shell .ac-page.is-feed > .nw-row:hover { border-color: #3d6189; }
+  .s24-shell .is-feed > .nw-row > div { flex: 1 0 auto; padding: 14px 18px 18px; }
+  .s24-shell .is-feed > .nw-row .nw-thumb { width: 100%; height: auto; aspect-ratio: 4 / 3; border-radius: 0; }
+  .s24-shell .is-feed > .nw-row .nw-thumb img { object-fit: cover; }
+  .s24-shell .is-feed > .nw-row h3 { font-size: 19px; line-height: 26px; }
+  .s24-shell .nw-urgent { padding: 20px; font-size: 16px; line-height: 23px; }
+  .s24-shell .nw-urgent b { font-size: 21px; line-height: 28px; }
+  .s24-shell .nw-pinned { display: grid; grid-template-columns: 1.1fr 1fr; align-content: start; column-gap: 32px; border-bottom: 0; }
+  .s24-shell .nw-pinned .nw-wide { grid-row: 1 / span 6; margin: 0; }
+  .s24-shell .nw-pinned h2 { font-size: 32px; line-height: 40px; }
+
+  /* An article: the poster stays in sight on the left, the text runs on the right. */
+  .s24-shell .nw-article:has(> figure, > video) { display: grid; grid-template-columns: 480px minmax(0, 1fr); column-gap: 48px; align-items: start; }
+  .s24-shell .nw-article > * { grid-column: 2; min-width: 0; }
+  .s24-shell .nw-article > :is(figure, video) { grid-column: 1; grid-row: 1 / span 40; position: sticky; top: 24px; margin: 0; }
+  .s24-shell .nw-article figure img { max-height: calc(100vh - 90px); object-fit: contain; }
+  .s24-shell .nw-article:not(:has(> figure, > video)) { max-width: 800px; }
+  .s24-shell .nw-article h1 { font-size: 34px; line-height: 42px; }
+  .s24-shell .nw-article .nw-lead { font-size: 19px; line-height: 28px; }
+  .s24-shell .nw-article .dm-cta.nw-discuss { justify-self: start; width: auto; padding-inline: 32px; }
+
+  /* ── Cabinet ── */
+  .s24-shell.is-night .cabinet-page { background: none; }
+  .s24-shell .cabinet-content .dm.ac { background: none; }
+  .s24-shell .cabinet-content .ac-head { padding: 0 0 14px; }
+  .s24-shell .cabinet-content .ac-head h1 { font-size: 28px; line-height: 34px; }
+  .s24-shell .cabinet-content .ac-page { padding: 0; }
+  .s24-shell .cabinet-content .ac-form, .s24-shell .cabinet-content .ac-tabs { max-width: 640px; }
+  .s24-shell .cabinet-content .ac-photo { justify-content: start; }
+  .s24-shell .cabinet-content .ac-list:has(> .ac-order) { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+
+  /* One order: its state on the left, what was ordered on the right. */
+  .s24-shell .ac-page.is-order { display: grid; grid-template-columns: 400px minmax(0, 1fr); gap: 16px 24px; align-items: start; }
+  .s24-shell .ac-page.is-order > * { grid-column: 1; margin: 0; }
+  .s24-shell .ac-page.is-order > :is(.is-contents, .dm-empty, .ac-skeleton) { grid-column: 2; grid-row: 1 / span 12; }
+  .s24-shell .ac-page.is-order > :is(.dm-empty, .ac-skeleton) { grid-column: 1 / -1; }
+
+  /* ── DÄM ALEM ── */
+  .s24-shell .dm-menu { padding-top: 26px; }
+  .s24-shell .dm-top h1 { font-size: 32px; line-height: 38px; }
+  .s24-shell .dm-grid { grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 18px; }
+  .s24-shell .dm-page { padding-top: 34px; }
+  .s24-shell .dm-page:is(.dm-cart, .dm-checkout) { display: grid; grid-template-columns: minmax(0, 1fr) 460px; gap: 16px 32px; align-items: start; max-width: 1280px; }
+  .s24-shell .dm-page > :not(.dm-col, .dm-dock) { grid-column: 1 / -1; margin: 0; }
+  .s24-shell .dm-page .dm-col { display: grid; gap: 14px; min-width: 0; }
+  .s24-shell .dm-cart .dm-segmented { margin-top: 0; }
+  .s24-shell .dm-checkout .dm-col h2 { margin: 12px 0 0; }
+  .s24-shell .dm-dock { width: max-content; min-width: 480px; margin: 0 auto 16px; background: none; }
+  .s24-shell .dm-dock .dm-nav { border: 1px solid #2b4569; border-radius: 22px; box-shadow: 0 12px 34px rgba(0, 0, 0, .5); }
+  .s24-shell .dm-dock > :not(.dm-nav) { width: 100%; }
+}

@@ -166,7 +166,8 @@
 /* ── Cart, checkout, done ── */
 .dm-page { max-width: 640px; margin: 0 auto; padding: calc(14px + env(safe-area-inset-top, 0px)) 16px 24px; }
 .dm-page > h1 { margin-bottom: 14px; }
-.dm-page > h2 { margin: 24px 0 10px; }
+.dm-col { display: contents; } /* two columns only on a computer */
+.dm-page h2 { margin: 24px 0 10px; }
 .dm-cart { display: grid; gap: 12px; padding-bottom: calc(160px + env(safe-area-inset-bottom, 0px)); }
 .dm-cart > h1 { margin-bottom: 2px; }
 .dm-cart .dm-segmented { margin-top: 12px; }

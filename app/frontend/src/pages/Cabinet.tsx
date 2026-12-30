@@ -661,7 +661,7 @@ export default function Cabinet() {
   return (
     <Layout tone="night">
       {sectionView && <div className="ac-plain"><PageHead title={tabs.find((tab) => tab.id === activeTab)?.label ?? ""} /></div>}
-      <div className="cabinet-page min-h-screen bg-gray-50 px-4 py-8 text-gray-900 dark:bg-[#0B0F19] dark:text-white">
+      <div className={sectionView ? undefined : "dark"}><div className="cabinet-page min-h-screen bg-gray-50 px-4 py-8 text-gray-900 dark:bg-[#0B0F19] dark:text-white">
         <div className="mx-auto max-w-7xl">
           {!narrow && activeTab === 'orders' && <PushPromptCard reason="cabinet" className="mb-4" />}
           <div className={sectionView ? "hidden" : "mb-4"}>
@@ -1163,7 +1163,7 @@ export default function Cabinet() {
             </fieldset>
           </div>
         </div>
-      </div>
+      </div></div>
     </Layout>
   );
 }

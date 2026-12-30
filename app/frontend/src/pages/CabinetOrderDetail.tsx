@@ -76,7 +76,7 @@ export default function CabinetOrderDetail() {
     <Layout tone="night">
       <div className="dm ac">
         <PageHead title={`${say('Заказ', 'Тапсырыс')} №${number || orderId}`} home="/cabinet?tab=orders" />
-        <main className="ac-page">
+        <main className="ac-page is-order">
           {error === 'missing' && !order && <div className="dm-empty is-small"><ReceiptText aria-hidden="true" /><h2>{say('Заказ не найден', 'Тапсырыс табылмады')}</h2><p>{say('Возможно, он оформлен с другого аккаунта', 'Ол басқа аккаунттан рәсімделген болуы мүмкін')}</p></div>}
           {error && error !== 'missing' && <Notice text={error} onRetry={() => void load()} />}
           {!order && !error && <Skeleton rows={3} height={150} />}
@@ -89,7 +89,7 @@ export default function CabinetOrderDetail() {
             {!!order.receipt_revision && <p className="dm-tip ac-gap">{say('Состав заказа изменён', 'Тапсырыс құрамы өзгертілді')} · {dayTime(order.receipt_updated_at, kz)}</p>}
             {difference !== 0 && !closed && <p className="dm-tip ac-gap">{difference > 0 ? say('Осталось доплатить', 'Қосымша төлеу керек') : say('К возврату', 'Қайтарылады')}: {menuMoney(Math.abs(difference))}</p>}
 
-            <section className="ac-card">
+            <section className="ac-card is-contents">
               <h3>{say('Состав заказа', 'Тапсырыс құрамы')}</h3>
               <OrderItems order={order} />
               <OrderFacts order={order} />

@@ -48,7 +48,7 @@ export async function loadHomeMenu(): Promise<HomeMenu> {
   const promo = banners.find((b) => b.banner_type === 'promo' && b.title && /^(https?:\/\/|\/(?!\/))/.test(String(b.button_url || b.link_url || '').trim()));
   const dishes = [...advertised, ...hits, ...onSale].filter((i) => i && !special.has(i.id));
   return {
-    dishes: dishes.filter((i, n) => dishes.findIndex((d) => d.category_id === i.category_id) === n).slice(0, 2).map(dish),
+    dishes: dishes.filter((i, n) => dishes.findIndex((d) => d.category_id === i.category_id) === n).slice(0, 4).map(dish),
     offer: featured[0] ? offerOfSet(featured[0]) : promo ? offerOfBanner(promo) : null,
     settings: Object.fromEntries(settings.map((s) => [s.setting_key, String(s.setting_value ?? '')])),
   };

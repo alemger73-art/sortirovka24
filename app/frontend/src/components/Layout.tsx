@@ -1,7 +1,7 @@
 import { getLegalDocuments, LEGAL_OPERATOR } from '@/content/legal';
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { Home, Wrench, Newspaper, AlertTriangle, BookOpen, Megaphone, Briefcase, HelpCircle, Utensils, Bus, Car, Heart, Bug, Shield } from 'lucide-react';
+import { Home, Wrench, Newspaper, AlertTriangle, BookOpen, Megaphone, Briefcase, HelpCircle, Utensils, Bus, Car, Heart, Bug, Shield, Store } from 'lucide-react';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { prefetchPage, routeToPage } from '@/lib/prefetch';
 import Header from '@/components/layout/Header';
@@ -23,19 +23,22 @@ import { useSupportSettings } from '@/hooks/useSupportSettings';
 import { useModules } from '@/hooks/useModules';
 import { moduleForPath } from '@/config/modules';
 import { shouldShowBottomNav } from '@/lib/appShell';
+import '@/styles/desktop.css';
 
 const NAV_KEYS = [
   { path: '/', key: 'nav.home', icon: Home },
   { path: '/masters', key: 'nav.masters', icon: Wrench },
-  { path: '/news', key: 'nav.news', icon: Newspaper },
+  { path: '/food', key: 'nav.food', icon: Utensils },
+  { path: '/shops', key: 'nav.shops', icon: Store },
+  { path: '/useful', key: 'nav.news', icon: Newspaper },
   { path: '/complaints', key: 'nav.complaints', icon: AlertTriangle },
   { path: '/announcements', key: 'nav.announcements', icon: Megaphone },
   { path: '/jobs', key: 'nav.jobs', icon: Briefcase },
   { path: '/questions', key: 'nav.questions', icon: HelpCircle },
-  { path: '/food', key: 'nav.food', icon: Utensils },
   { path: '/taxi', key: 'nav.taxi', icon: Car },
   { path: '/transport', key: 'nav.transport', icon: Bus },
   { path: '/directory', key: 'nav.directory', icon: BookOpen },
+  { path: '/business', key: 'banner.forBusiness', icon: Briefcase },
 ];
 
 export default function Layout({
@@ -99,7 +102,7 @@ export default function Layout({
       <OfflineBanner />
       {tone !== 'night' && <SnowEffect light />}
       {/* Header */}
-      {!hideHeader && (tone === 'night' ? <div className="hidden md:block"><Header /></div> : <Header />)}
+      {!hideHeader && (tone === 'night' ? <div className="dark hidden md:block"><Header /></div> : <Header />)}
       {isEnabled('inspectors') && isEnabled('complaints') && <SafetyTipBar />}
 
       {/* Main content */}
@@ -116,7 +119,7 @@ export default function Layout({
       />
 
       {/* Footer — compact on mobile when bottom tab bar is visible */}
-      {!hideFooter && <footer className={`bg-white dark:bg-gray-900 border-t border-gray-200 dark:border-gray-800 transition-colors duration-300 pb-[env(safe-area-inset-bottom)] ${showBottomNav ? 'hidden md:block mt-12' : 'mt-12'}`}>
+      {!hideFooter && <div className={tone === 'night' ? 'dark' : undefined}><footer className={`bg-white dark:bg-gray-900 border-t border-gray-200 dark:border-gray-800 transition-colors duration-300 pb-[env(safe-area-inset-bottom)] ${showBottomNav ? 'hidden md:block mt-12' : 'mt-12'}`}>
         <div className="max-w-7xl mx-auto px-4 py-8">
           <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
             <div>
@@ -128,6 +131,7 @@ export default function Layout({
                 {t('footer.portalDescription')}
               </p>
               <p className="mt-2 text-xs text-gray-400 dark:text-gray-500">{t('footer.founder')}</p>
+              <div className="flex flex-col items-start">
               <Link
                 to="/support"
                 onMouseEnter={() => handlePrefetch('/support')}
@@ -155,6 +159,7 @@ export default function Layout({
                 <Bug className="w-3.5 h-3.5" />
                 {t('footer.reportProblem')}
               </Link>
+              </div>
             </div>
             <div>
               <h4 className="font-semibold text-gray-900 dark:text-white mb-3">{t('footer.sections')}</h4>
@@ -186,7 +191,7 @@ export default function Layout({
             {t('footer.rights')}
           </div>
         </div>
-      </footer>}
+      </footer></div>}
 
       {showBottomNav && <MobileBottomNav />}
       {showInstallBanner && (welcomeDue ? <WelcomeBonusCard onClose={closeWelcome} /> : <PushOfferFloat />)}

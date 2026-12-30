@@ -48,6 +48,7 @@ export default function CartScreen(p: Props) {
       {p.notice && <div className="dm-alert" role="alert"><p>{p.notice}</p><button type="button" onClick={p.onNoticeRead}>{st('Понятно')}</button></div>}
       {p.resumed && <div className="dm-tip" role="status" data-testid="dam-signed-in-banner"><b>{st('Вы вошли. Заказ ещё не отправлен')}</b><small>{st('Проверьте корзину и нажмите кнопку внизу')}</small></div>}
 
+      <div className="dm-col">
       <ul className="dm-lines">
         {p.lines.map((l, i) => (
           <li key={l.key} data-testid="dam-cart-line">
@@ -68,6 +69,8 @@ export default function CartScreen(p: Props) {
         ? <button type="button" className="dm-gift" disabled={!p.gift.canChange} onClick={p.onGift} data-testid="dam-gift"><Gift aria-hidden="true" /><span>{st('Ваш подарок: {0}', [p.gift.title])}</span>{p.gift.canChange && <u>{st('Сменить')}</u>}</button>
         : <div className="dm-gift" data-testid="dam-gift"><Gift aria-hidden="true" /><span>{st('Добавьте ещё на {0} — получите подарок', [p.gift.left])}<i aria-hidden="true"><i style={{ width: `${p.gift.progress}%` }} /></i></span></div>)}
 
+      </div>
+      <div className="dm-col">
       <Segmented<ReceiveMethod> label={st('Способ получения')} value={p.method} onChange={p.onMethod} options={[{ id: 'delivery', label: st('Доставка') }, { id: 'pickup', label: st('Самовывоз') }]} />
       <div className="dm-rows">
         <Row icon={p.method === 'delivery' ? MapPin : Store} title={p.place.title} note={p.place.note} tone={p.place.warn ? 'warn' : undefined} onClick={p.onPlace} testId="dam-row-place" />
@@ -77,6 +80,7 @@ export default function CartScreen(p: Props) {
       {p.bonus}
       <SummaryCard lines={p.summary} total={p.total} />
       {p.hint && <p className="dm-note is-gold" role="status">{p.hint}</p>}
+      </div>
       <footer className="dm-dock">
         <button type="button" className="dm-cta" disabled={p.action.disabled} onClick={p.action.onClick} data-testid="dam-cart-checkout">{p.action.label}</button>
         {p.nav}

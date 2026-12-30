@@ -1657,8 +1657,8 @@ export default function Food() {
     toast.success(st("Заказ добавлен в корзину — можно оформить снова"));
   }
 
-  if (loading) return <Layout hideHeader hideBottomNav hideFooter tone="night"><div className="dm"><MenuSkeleton /></div></Layout>;
-  if (loadError) return <Layout hideHeader hideBottomNav hideFooter tone="night"><div className="dm"><LoadErrorState onRetry={() => loadData()} /></div></Layout>;
+  if (loading) return <Layout hideBottomNav hideFooter tone="night"><div className="dm"><MenuSkeleton /></div></Layout>;
+  if (loadError) return <Layout hideBottomNav hideFooter tone="night"><div className="dm"><LoadErrorState onRetry={() => loadData()} /></div></Layout>;
 
   const loggedIn = isLoggedIn();
   const accepting = kitchenStatus.open || kitchenStatus.preorder;
@@ -1808,7 +1808,7 @@ export default function Food() {
   );
 
   if (orderSuccess) return (
-    <Layout hideHeader hideBottomNav hideFooter tone="night">
+    <Layout hideBottomNav hideFooter tone="night">
       <div className="dm">
         <DoneScreen order={orderSuccess} status={orderStatus} contact={whatsappDigits} onWhatsApp={() => openWhatsAppForOrder(orderSuccess)}
           onMenu={() => { setOrderSuccess(null); setActiveTab('menu'); }} onLogin={() => login('/cabinet')} />
@@ -1817,7 +1817,7 @@ export default function Food() {
   );
 
   return (
-    <Layout hideHeader hideBottomNav hideFooter tone="night">
+    <Layout hideBottomNav hideFooter tone="night">
       <div className={`dm is-${activeTab}${cartCount > 0 ? ' has-cart' : ''}`} data-testid="dam-page">
         {activeTab === 'menu' && (
           <main className="dm-menu">

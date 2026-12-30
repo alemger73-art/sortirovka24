@@ -123,7 +123,7 @@ export default function NewsFeed() {
         <button type="button" className="nw-filter" onClick={() => setPicking(true)} aria-label={say('Выбрать темы', 'Тақырыптарды таңдау')} data-testid="news-filter">
           <SlidersHorizontal aria-hidden="true" />{topics.length > 0 && <i>{topics.length}</i>}</button>
       </div>
-      <main className="ac-page">
+      <main className="ac-page is-feed">
         {searching && (
           <label className="dm-search"><Search aria-hidden="true" />
             <input autoFocus={!q} type="search" enterKeyHint="search" value={typed} maxLength={100} onChange={(e) => setTyped(e.target.value)} placeholder={say('Найти новость', 'Жаңалық табу')} aria-label={say('Найти новость', 'Жаңалық табу')} />

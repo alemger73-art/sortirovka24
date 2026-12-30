@@ -59,6 +59,8 @@ const translations: Translations = {
   'nav.food': { ru: 'DAM ALEM 2.0', kz: 'DAM ALEM 2.0' },
   'nav.transport': { ru: 'Транспорт', kz: 'Көлік' },
   'nav.taxi': { ru: 'Такси', kz: 'Такси' },
+  'nav.shops': { ru: 'Магазины', kz: 'Дүкендер' },
+  'nav.services': { ru: 'Все сервисы', kz: 'Барлық қызметтер' },
   'nav.directory': { ru: 'Справочник', kz: 'Анықтамалық' },
   'nav.more': { ru: 'Ещё', kz: 'Тағы' },
   'nav.bottomBar': { ru: 'Нижняя навигация', kz: 'Төменгі навигация' },

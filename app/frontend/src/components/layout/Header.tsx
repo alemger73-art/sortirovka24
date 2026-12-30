@@ -11,15 +11,17 @@ import { useTheme } from '@/contexts/ThemeContext';
 import { prefetchPage, routeToPage } from '@/lib/prefetch';
 import { getCurrentUser, logoutLocalUser, onAuthChanged, refreshAccountProfile } from '@/lib/localAuth';
 
-const NAV_ITEMS = [
+/** `wide` — only where there is room for them, from 1280 px. The rest is one tap away in «Все сервисы» and in the footer. */
+const NAV_ITEMS: { path: string; key: string; wide?: boolean }[] = [
   { path: '/', key: 'nav.home' },
-  { path: '/masters', key: 'nav.masters' },
-  { path: '/announcements', key: 'nav.announcements' },
-  { path: '/news', key: 'nav.news' },
-  { path: '/business', key: 'banner.forBusiness' },
-  { path: '/jobs', key: 'nav.jobs' },
-  { path: '/complaints', key: 'nav.complaints' },
   { path: '/food', key: 'nav.food' },
+  { path: '/announcements', key: 'nav.announcements' },
+  { path: '/useful', key: 'nav.news' },
+  { path: '/shops', key: 'nav.shops', wide: true },
+  { path: '/masters', key: 'nav.masters', wide: true },
+  { path: '/jobs', key: 'nav.jobs', wide: true },
+  { path: '/complaints', key: 'nav.complaints', wide: true },
+  { path: '/services', key: 'nav.services' },
 ];
 
 export default function Header() {
@@ -75,7 +77,7 @@ export default function Header() {
                 to={item.path}
                 onMouseEnter={() => handlePrefetch(item.path)}
                 onFocus={() => handlePrefetch(item.path)}
-                className={`rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
+                className={`${item.wide ? 'hidden xl:block ' : ''}whitespace-nowrap rounded-lg px-2.5 py-2 text-sm font-medium transition-colors ${
                   active
                     ? 'text-blue-700 dark:text-blue-300'
                     : 'text-gray-700 hover:text-blue-700 dark:text-white dark:hover:text-blue-300'
@@ -114,7 +116,7 @@ export default function Header() {
           )}
           <button
             onClick={toggleTheme}
-            className="inline-flex items-center gap-1 rounded-lg border border-gray-300 px-2.5 py-2 text-sm font-semibold text-gray-800 transition-colors hover:bg-gray-100 dark:border-[#2A3347] dark:text-white dark:hover:bg-[#141B2A]"
+            className="theme-toggle inline-flex items-center gap-1 rounded-lg border border-gray-300 px-2.5 py-2 text-sm font-semibold text-gray-800 transition-colors hover:bg-gray-100 dark:border-[#2A3347] dark:text-white dark:hover:bg-[#141B2A]"
             aria-label={theme === 'dark' ? t('theme.light') : t('theme.dark')}
             title={theme === 'dark' ? t('theme.light') : t('theme.dark')}
           >

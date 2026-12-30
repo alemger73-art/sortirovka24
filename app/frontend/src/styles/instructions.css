@@ -34,3 +34,7 @@
 .ins-guide-link span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ins-guide-link small { flex: none; font-size: 12px; font-weight: 500; color: #66748a; }
 .dark .ins-guide-link { color: #9ab8ff; }
+@media (min-width: 1024px) {
+  .ins-page:has(.ins-list) { max-width: 1100px; }
+  .ins-list { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+}

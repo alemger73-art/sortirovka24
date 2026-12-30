@@ -1,10 +1,11 @@
-/** Two dishes of DÄM ALEM with the kitchen's real state; «+» opens the dish in the menu, where options and the cart live. */
+/** Dishes of DÄM ALEM with the kitchen's real state; «+» opens the dish in the menu, where options and the cart live. */
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Gift, Plus } from 'lucide-react';
 import SectionHead from './SectionHead';
 import StorageImg from '@/components/StorageImg';
 import { useLanguage } from '@/contexts/LanguageContext';
+import { useWideScreen } from '@/hooks/useWideScreen';
 import { kitchenStatus, loadBonusShare, money, type HomeMenu, type KitchenStatus } from '@/lib/homeFood';
 
 function statusText(k: KitchenStatus | null, kz: boolean): string {
@@ -16,6 +17,7 @@ function statusText(k: KitchenStatus | null, kz: boolean): string {
 
 export default function FoodSection({ menu }: { menu: HomeMenu | null }) {
   const kz = useLanguage().lang === 'kz';
+  const shown = useWideScreen() ? 4 : 2;
   const [share, setShare] = useState<number | null>(null);
   useEffect(() => { loadBonusShare().then(setShare).catch(() => undefined); }, []);
   const kitchen = menu && kitchenStatus(menu.settings);
@@ -27,7 +29,7 @@ export default function FoodSection({ menu }: { menu: HomeMenu | null }) {
       <SectionHead title={kz ? 'Тамақ' : 'Еда'} note={<>DÄM ALEM 2.0{status && ` · ${status}`}</>} to="/food" more={kz ? 'Барлық мәзір' : 'Всё меню'} />
       <div className="hm-dishes">
         {menu
-          ? menu.dishes.map((d) => (
+          ? menu.dishes.slice(0, shown).map((d) => (
             <Link key={d.id} to={`/food#product=${d.id}`} className="hm-dish">
               <span className="hm-dish-photo"><StorageImg objectKey={d.image} alt="" className="h-full w-full object-cover" /></span>
               <b>{d.name}</b>
