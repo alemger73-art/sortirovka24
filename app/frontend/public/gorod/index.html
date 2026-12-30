@@ -41,11 +41,11 @@ header{position:fixed;left:16px;right:16px;top:14px;display:flex;justify-content
 header h1{font:800 clamp(25px,4.4vw,38px)/1.05 Manrope,system-ui,sans-serif;text-shadow:0 2px 14px #0b1226c0}
 header p{font-size:14px;text-shadow:0 1px 8px #0b1226;max-width:260px}
 .acts{display:flex;gap:8px;pointer-events:auto}
-.acts{flex:none}.acts button{flex:none;background:var(--panel);border-radius:22px;padding:0 15px;font-weight:600;font-size:14px;white-space:nowrap}
+.acts{flex:none;flex-wrap:wrap;justify-content:flex-end;max-width:430px}.acts button{flex:none;background:var(--panel);border-radius:22px;padding:0 15px;font-weight:600;font-size:14px;white-space:nowrap}
 </style>
 <header id="head">
   <div><h1>Город агентов</h1><p id="sub">Сортировка. Заказы Дам Алем настоящие, остальное пока демо</p></div>
-  <div class="acts"><button id="feedBtn" aria-expanded="false">Лента</button><button id="time" aria-label="Время суток">Закат</button><button id="fly">Облёт</button></div>
+  <div class="acts"><button id="feedBtn" aria-expanded="false">Лента</button><button id="time" aria-label="Время суток">Закат</button><button id="fly">Облёт</button><button id="gfx">Графика</button></div>
 </header>
 
 <style>
@@ -98,7 +98,7 @@ header p{font-size:14px;text-shadow:0 1px 8px #0b1226;max-width:260px}
 #hint{position:fixed;left:50%;top:50%;transform:translateX(-50%);background:var(--panel);padding:10px 16px;border-radius:16px;font-size:14px;text-align:center;pointer-events:none;max-width:calc(100% - 40px);width:max-content}
 #credit{position:fixed;right:8px;bottom:0;font-size:11px;color:#ffffffa0;margin:0;pointer-events:none;z-index:2}
 @media(max-width:899px){#bottom{padding-bottom:32px}#credit{left:16px;right:16px;bottom:0;font-size:10px;text-align:center}header p{max-width:200px;font-size:13px}.acts{gap:6px}.acts button{padding:0 12px}}
-@media(max-width:480px){header{flex-direction:column;gap:8px}header p{max-width:none}#feed{top:128px;max-height:40%}}
+@media(max-width:480px){header{flex-direction:column;gap:8px}.acts{justify-content:flex-start!important}header p{max-width:none}#feed{top:128px;max-height:40%}}
 .film #credit,.film #hint,.film .sg,.film #head,.film #bottom,.film #feed{display:none}
 </style>
 <div id="bottom">

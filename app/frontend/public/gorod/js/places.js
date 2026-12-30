@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { Kit, paintMat, glossMat, mat, tex, lampMat } from './kit.js';
 
-const glass = new THREE.MeshPhysicalMaterial({ color: '#bcd6e6', roughness: .06, metalness: 0, transparent: true, opacity: .26, side: THREE.DoubleSide, depthWrite: false });
+const glass = new THREE.MeshLambertMaterial({ color: '#cfe4f0', transparent: true, opacity: .22, side: THREE.DoubleSide, depthWrite: false });
 export const signMat = (text, bg, fg, w = 1024, h = 200, glow = .9) => {
   const t = tex(w, h, g => { g.fillStyle = bg; g.fillRect(0, 0, w, h); g.fillStyle = fg; g.textAlign = 'center'; g.textBaseline = 'middle'; let s = h * .66; g.font = `800 ${s}px Manrope,system-ui,sans-serif`; s *= Math.min(1, w * .9 / g.measureText(text).width); g.font = `800 ${s}px Manrope,system-ui,sans-serif`; g.fillText(text, w / 2, h * .53); });
   return mat({ map: t, emissiveMap: t, emissive: '#fff', emissiveIntensity: glow, roughness: .4 });

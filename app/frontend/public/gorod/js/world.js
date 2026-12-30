@@ -3,18 +3,19 @@ import * as THREE from 'three';
 import { rng, merge, mat, tex, glow, geo, tint, centre, inPoly, ribbon, flatCap, Kit, paintMat, glossMat, facades, snowTex, roadTex, softTex } from './kit.js';
 import { landmarks } from './landmarks.js';
 
-const CELL = 600, NEAR = 1500;
+const CELL = 600, SPOT = 220, NEAR = 1500;   // участок для домов и участок для мелочей
 const ROOFS = ['#7d3a30', '#3f6582', '#456b57', '#6b6f76', '#8a5236', '#50606e'];
 
 export function buildWorld(scene, D, LOW, keep) {
-  const F = facades(), R = rng(31), chunks = new Map(), glowing = [], lights = [], smokeTops = [], lampSpots = [];
+  const F = facades(), R = rng(31), chunks = new Map(), spots = new Map(), glowing = [], lights = [], smokeTops = [], lampSpots = [];
   const chunk = (x, z) => {
     const i = Math.floor(x / CELL), j = Math.floor(z / CELL), k = i + ':' + j;
-    if (!chunks.has(k)) { const g = new THREE.Group(); scene.add(g); chunks.set(k, { g, x: (i + .5) * CELL, z: (j + .5) * CELL, walls: new Map(), roof: [], snow: [], ao: [], inst: new Map() }); }
+    if (!chunks.has(k)) { const g = new THREE.Group(); scene.add(g); chunks.set(k, { g, x: (i + .5) * CELL, z: (j + .5) * CELL, walls: new Map(), roof: [], snow: [], ao: [] }); }
     return chunks.get(k);
   };
   const addMesh = (group, g, m, cast = false) => { if (!g) return null; const q = new THREE.Mesh(g, m); q.castShadow = cast; q.receiveShadow = true; group.add(q); return q; };
-  const put = (key, x, z, y = 0, ry = 0, s = 1, color) => { const I = chunk(x, z).inst; if (!I.has(key)) I.set(key, []); I.get(key).push([x, y, z, ry, s, color]); };
+  const spot = (x, z) => { const i = Math.floor(x / SPOT), j = Math.floor(z / SPOT), k = i + ':' + j; if (!spots.has(k)) spots.set(k, { x: (i + .5) * SPOT, z: (j + .5) * SPOT, inst: new Map() }); return spots.get(k); };
+  const put = (key, x, z, y = 0, ry = 0, s = 1, color) => { const I = spot(x, z).inst; if (!I.has(key)) I.set(key, []); I.get(key).push([x, y, z, ry, s, color]); };
 
   // ───── быстрый поиск домов и дорог рядом
   const hashB = new Map(), hashR = new Map(), H = 12, key = (x, z) => Math.floor(x / H) + ':' + Math.floor(z / H);
@@ -38,7 +39,7 @@ export function buildWorld(scene, D, LOW, keep) {
 
   // ───── земля
   const snowMap = snowTex(); snowMap.repeat.set(420, 420);
-  const snowMat = mat({ map: snowMap, bumpMap: snowMap, bumpScale: 1.6, roughness: .93 });
+  const snowMat = mat({ map: snowMap });
   addMesh(scene, new THREE.PlaneGeometry(18000, 18000).rotateX(-Math.PI / 2), snowMat);
   const AREA = { paved: '#c3c8d2', pitch: '#dde4ec', water: '#a9c3d6', school: '#e2e0dc', yard: '#d5d6d9' }, zones = {};
   for (const a of D.areas) { const p = a.p.slice(0, -1); if (p.length > 2 && AREA[a.k]) (zones[a.k] ||= []).push(flatCap(p, .03)); }
@@ -123,7 +124,7 @@ export function buildWorld(scene, D, LOW, keep) {
   const boxcar = bogies(new Kit()).box(2.95, 2.75, 12.8, '#ffffff', 0, 1.35, 0).add(new THREE.CylinderGeometry(1.48, 1.48, 12.9, 20, 1, false, 0, Math.PI), '#eef3fb', 0, 4.1, 0, { rx: -Math.PI / 2, rz: Math.PI / 2, s: [.32, 1, 1] }); boxcar.parts.pop(); boxcar.box(3.05, .3, 12.9, '#eef3fb', 0, 4.1, 0).box(2.2, .22, 12.9, '#f4f7fc', 0, 4.4, 0).box(3.08, 2.4, 2.3, '#d9d9d9', 0, 1.5, 0); for (let i = 0; i < 6; i++) boxcar.box(3.06, 2.7, .1, '#dcdcdc', 0, 1.36, (i < 3 ? -6 : 1.9) + (i % 3) * 2);
   const hopper = bogies(new Kit()).side([[-6, 4], [6, 4], [6, 2.6], [2.4, 1.3], [-2.4, 1.3], [-6, 2.6]], 3, '#ffffff', 0, 0, 0, .04, { ry: -Math.PI / 2 }); for (let i = 0; i < 9; i++) hopper.box(3.1, 1.4, .1, '#dadada', 0, 2.6, -5.6 + i * 1.4); hopper.box(2.6, .3, 11.8, '#eef3fb', 0, 3.98, 0);
   const mast = new Kit().box(.3, 8.6, .3, '#8a9099', 3, 0, 0).box(3.6, .12, .12, '#8a9099', 1.4, 7.5, 0).box(.1, .7, .1, '#a9573f', -.1, 6.7, 0).cyl(.04, .04, 3.8, '#8a9099', 1.4, 6, 0, { rz: 1.2, n: 5 });
-  const birch = birchKit();
+  const birch = birchKit(false);
   const glossy = glossMat.clone(); glossy.color.set('#ffffff');
   const KIND = {
     balcony0: [balcony('#b7a48b').geo(), paintMat], balcony1: [balcony('#8fa6b8').geo(), paintMat], balcony2: [balcony('#c3bfb8').geo(), paintMat],
@@ -133,6 +134,16 @@ export function buildWorld(scene, D, LOW, keep) {
     fence0: [wood.geo(), paintMat], fence1: [metal.geo(), paintMat], car: [car().geo(), glossy], pine: [pine.geo(), paintMat], birch: [birch, paintMat], lamp: [lamp.geo(), paintMat],
     gondola: [gondola.geo(), paintMat], tank: [tank.geo(), glossy], boxcar: [boxcar.geo(), paintMat], hopper: [hopper.geo(), paintMat], mast: [mast.geo(), paintMat],
     bank: [new THREE.IcosahedronGeometry(1, 1).scale(1.1, .42, 3.2), mat({ color: '#eef3fb', roughness: .95 })],
+  };
+
+  // упрощённые копии для дальнего плана
+  const wagonLow = body => { const k = new Kit().box(2.6, .9, 13, '#2d3239', 0, .4, 0); body(k); return k.geo(); };
+  const FAR = {
+    gondola: wagonLow(k => k.box(3.1, 2.1, 12.8, '#ffffff', 0, 1.35, 0).box(2.7, .4, 11, '#dfe5ee', 0, 3.4, 0)), boxcar: wagonLow(k => k.box(3, 2.8, 12.8, '#ffffff', 0, 1.35, 0).box(2.8, .4, 12.9, '#eef3fb', 0, 4.1, 0)),
+    hopper: wagonLow(k => k.box(3, 2.6, 12, '#ffffff', 0, 1.4, 0).box(2.6, .3, 11.8, '#eef3fb', 0, 4, 0)), tank: wagonLow(k => k.add(new THREE.CylinderGeometry(1.42, 1.42, 12, 9), '#ffffff', 0, 2.75, 0, { rx: Math.PI / 2 })),
+    car: new Kit().box(1.75, .65, 4.3, '#ffffff', 0, .32, 0).box(1.5, .5, 2.4, '#1b2530', 0, .95, -.3).box(1.4, .1, 2, '#f1f5fb', 0, 1.45, -.3).geo(),
+    pine: (() => { const k = new Kit(); for (let i = 0; i < 3; i++) k.add(new THREE.ConeGeometry(2.3 - i * .65, 3.2, 7), i % 2 ? '#3d5e52' : '#28473d', 0, 2.4 + i * 2.1, 0).add(new THREE.ConeGeometry(1.7 - i * .5, 1.5, 7), '#eef3fb', 0, 3.3 + i * 2.1, 0); return k.geo(); })(),
+    birch: birchKit(true), bank: new THREE.IcosahedronGeometry(1, 0).scale(1.1, .42, 3.2),
   };
 
   // ───── улицы: фонари, заборы, деревья, сугробы, машины
@@ -180,16 +191,20 @@ export function buildWorld(scene, D, LOW, keep) {
   capMat.map.repeat.set(.4, .4);
   for (const set of Object.values(F)) for (const [m] of set) glowing.push(m);
   const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), P3 = new THREE.Vector3(), S3 = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), C3 = new THREE.Color(), details = [];
+  const RANGE = { gondola: 1150, tank: 1150, boxcar: 1150, hopper: 1150, mast: 700, pine: 620, birch: 430, lamp: 520, car: 330, bank: 200, antenna: 260, vent: 420, porch: 330, fence0: 400, fence1: 400 };
+  const spotMeshes = c => {
+    for (const [k, list] of c.inst) {
+    const [g, m] = KIND[k], im = new THREE.InstancedMesh(g, m, list.length); im.castShadow = !['bank', 'antenna'].includes(k); im.receiveShadow = true; im.userData.cast = im.castShadow;
+    list.forEach(([x, y, z, ry, s, color], i) => { im.setMatrixAt(i, M.compose(P3.set(x, y, z), Q.setFromAxisAngle(UP, ry), S3.setScalar(s))); im.setColorAt(i, C3.set(color || '#ffffff')); });
+    im.computeBoundingSphere(); scene.add(im); details.push([im, c.x, c.z, RANGE[k] || 480, k, g, FAR[k]]);
+  }
+  };
   for (const c of chunks.values()) {
     for (const [m, list] of c.walls) addMesh(c.g, merge(list), m, true);
     addMesh(c.g, merge(c.roof), roofMat, true); addMesh(c.g, merge(c.snow), capMat, true); order(addMesh(c.g, merge(c.ao), aoMat), 6);
-    for (const [k, list] of c.inst) {
-      const [g, m] = KIND[k], im = new THREE.InstancedMesh(g, m, list.length); im.castShadow = !['bank', 'antenna'].includes(k); im.receiveShadow = true; im.userData.cast = im.castShadow;
-      list.forEach(([x, y, z, ry, s, color], i) => { im.setMatrixAt(i, M.compose(P3.set(x, y, z), Q.setFromAxisAngle(UP, ry), S3.setScalar(s))); im.setColorAt(i, C3.set(color || '#ffffff')); });
-      im.computeBoundingSphere(); c.g.add(im); details.push([im, c.x, c.z, { gondola: 1500, tank: 1500, boxcar: 1500, hopper: 1500, mast: 900, pine: 700, birch: 520, lamp: 600, car: 420, bank: 260, antenna: 300, vent: 500, porch: 420, fence0: 480, fence1: 480 }[k] || 560, k]);
-    }
-    c.walls = c.roof = c.snow = c.ao = c.inst = null;
+    c.walls = c.roof = c.snow = c.ao = null;
   }
+  for (const c of spots.values()) spotMeshes(c);
   const ctx = { scene, D, tex, glow, lam: mat, geo, merge, tint, flatCap: (p, y) => flatCap(p, y), wallGeo, glowing, lights, BIRCH: birch, add: (g, m, o = {}) => addMesh(scene, g, m, o.cast), cafe: () => {}, keep };
   const marks = landmarks(ctx);
 
@@ -200,19 +215,26 @@ export function buildWorld(scene, D, LOW, keep) {
   lampSpots.forEach((p, i) => pools.setMatrixAt(i, M.makeTranslation(p[0], .2, p[2]))); pools.frustumCulled = false; pools.renderOrder = 7; scene.add(pools);
 
   return {
-    F, chunks, details, smokeTops, glowing, lights, inside, roadGap, free, KIND, carGeo: KIND.car[0], carMat: glossy, lampMat: marks.lampMat,
-    cull(x, z, far) { for (const c of chunks.values()) c.g.visible = Math.hypot(c.x - x, c.z - z) < far + 430; for (const [m, cx, cz, r] of details) { const d = Math.hypot(cx - x, cz - z); m.visible = d < r * (LOW ? .6 : 1) + 300; m.castShadow = d < 560 && m.userData.cast; } },
+    F, chunks, details, smokeTops, glowing, lights, inside, roadGap, free, KIND, FAR, carGeo: KIND.car[0], carMat: glossy, lampMat: marks.lampMat,
+    // дальние участки прячем, средние показываем упрощёнными
+    cull(eye, x, z, far, k) {
+      for (const c of chunks.values()) c.g.visible = Math.hypot(c.x - x, c.z - z) < far + 430;
+      for (const [m, cx, cz, r, , near, low] of details) {
+        const d = Math.hypot(cx - eye.x, eye.y, cz - eye.z); m.visible = d < r * k + 150; if (!m.visible) continue;
+        if (low) m.geometry = d < 190 * k ? near : low; m.castShadow = d < 420 && m.userData.cast;
+      }
+    },
     evening(k) { for (const m of glowing) m.emissiveIntensity = k * 1.25; lampGlow.material.opacity = k * .95; pools.material.opacity = k * .4; for (const l of lights) l.intensity = k * 260; marks.lampMat.emissive.set(k > .3 ? '#ffc878' : '#2a2410'); },
   };
 }
 
 // голое зимнее дерево в инее
-function birchKit() {
+function birchKit(simple) {
   const R = rng(5), k = new Kit(), up = new THREE.Vector3(0, 1, 0);
   const limb = (a, d, len, r, n) => {
     const b = a.clone().addScaledVector(d, len), g = new THREE.CylinderGeometry(r * .5, r, len, n < 1 ? 8 : n < 2 ? 5 : 3, 1, true); g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(up, d));
-    k.add(g, ['#d9d3cb', '#8f8379', '#a9a3a3', '#dfe6f0'][n], (a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2); if (n > 2) return;
-    for (let i = 0, m = n ? 3 : 5; i < m; i++) { const t = (i + R() * .5) / m * Math.PI * 2, w = .5 + R() * .75; limb(a.clone().lerp(b, n ? .55 + R() * .45 : .36 + i * .12), new THREE.Vector3(Math.cos(t) * w, 1, Math.sin(t) * w).addScaledVector(d, .6).normalize(), len * (.5 + R() * .14), r * .55, n + 1); }
+    k.add(g, ['#d9d3cb', '#8f8379', '#a9a3a3', '#dfe6f0'][n], (a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2); if (n > (simple ? 1 : 2)) return;
+    for (let i = 0, m = simple ? 4 : n ? 3 : 5; i < m; i++) { const t = (i + R() * .5) / m * Math.PI * 2, w = .5 + R() * .75; limb(a.clone().lerp(b, n ? .55 + R() * .45 : .36 + i * .12), new THREE.Vector3(Math.cos(t) * w, 1, Math.sin(t) * w).addScaledVector(d, .6).normalize(), len * (.5 + R() * .14), r * .55, n + 1); }
   };
   limb(new THREE.Vector3(), up.clone(), 4.6, .125, 0); return k.geo();
 }

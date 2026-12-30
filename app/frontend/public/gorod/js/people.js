@@ -62,9 +62,9 @@ export function pose(r, state, t, dt) {
 export function crowd(count, uTime) {
   const tag = (kit, v) => { const g = kit.geo(); g.setAttribute('swing', new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 2).map((_, i) => v[i % 2]), 2)); return g; };
   const g = merge([
-    tag(new Kit().lathe([[0, .72], [.23, .72], [.21, 1], [.225, 1.32], [.18, 1.46], [.07, 1.53]], '#ffffff', 0, 0, 0, { s: [1, 1, .74] }).add(new THREE.SphereGeometry(.115, 12, 10), SKIN, 0, 1.63, 0, { s: [.9, 1.1, 1] }).add(new THREE.SphereGeometry(.132, 12, 8, 0, 7, 0, 1.5), '#59616c', 0, 1.65, -.01), [0, 0]),
-    ...[[-1, -.095], [1, .095]].map(([s, x]) => tag(new Kit().cap(.075, .62, '#2c323c', x, .46, 0).box(.12, .1, .26, '#2a211c', x, 0, .04), [s, .86])),
-    ...[[1, -.26], [-1, .26]].map(([s, x]) => tag(new Kit().cap(.055, .44, '#ffffff', x, 1.12, 0).ball(.05, '#2f3540', x, .84, 0), [s * .8, 1.38])),
+    tag(new Kit().add(new THREE.LatheGeometry([[0, .72], [.23, .72], [.21, 1], [.225, 1.32], [.07, 1.53]].map(p => new THREE.Vector2(...p)), 8), '#ffffff', 0, 0, 0, { s: [1, 1, .74] }).add(new THREE.SphereGeometry(.115, 7, 5), SKIN, 0, 1.63, 0, { s: [.9, 1.1, 1] }).add(new THREE.SphereGeometry(.132, 7, 4, 0, 7, 0, 1.5), '#59616c', 0, 1.65, -.01), [0, 0]),
+    ...[[-1, -.095], [1, .095]].map(([s, x]) => tag(new Kit().cyl(.08, .065, .78, '#2c323c', x, .08, 0, { n: 6 }).box(.12, .1, .26, '#2a211c', x, 0, .04), [s, .86])),
+    ...[[1, -.26], [-1, .26]].map(([s, x]) => tag(new Kit().cyl(.06, .05, .56, '#ffffff', x, .84, 0, { n: 5 }), [s * .8, 1.38])),
   ]);
   const m = mat({ vertexColors: true, roughness: .85 });
   m.onBeforeCompile = s => {

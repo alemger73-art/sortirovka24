@@ -4,7 +4,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 export const rng = seed => () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 export const merge = list => list.length ? mergeGeometries(list.map(g => g.index ? g.toNonIndexed() : g), false) : null;
-export const mat = o => new THREE.MeshStandardMaterial({ roughness: .88, metalness: 0, ...o });
+// простой матовый материал: в разы дешевле физического, зимой разницы почти не видно
+export const mat = ({ roughness, metalness, ...o }) => new THREE.MeshLambertMaterial(o);
 
 export function tex(w, h, draw, srgb = true) {
   const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h);
