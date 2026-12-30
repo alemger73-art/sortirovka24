@@ -8,6 +8,7 @@ import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 're
 import { AppWindow, Camera, Check, Gift, Home, Loader2, PawPrint, Share2, Snowflake, Ticket, Trash2, Trees, Trophy, X } from 'lucide-react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
+import AfterVoteFood, { useAfterVoteFood } from '@/components/AfterVoteFood';
 import ContestEntryView from '@/components/ContestEntryView';
 import Layout from '@/components/Layout';
 import { useLanguage } from '@/contexts/LanguageContext';
@@ -91,7 +92,7 @@ function Steps({ view, say, kz }: { view: ContestView; say: Say; kz: boolean }) 
 }
 
 /* ------------------------------ entry card ------------------------------ */
-/** The question after a vote is asked once a day: five votes in a row must not bring it five times. */
+/** The window after a vote opens once a day: five votes in a row must not bring it five times. */
 function firstAskToday(): boolean {
   const key = 's24_vote_push_asked', day = new Date().toDateString();
   try { if (localStorage.getItem(key) === day) return false; localStorage.setItem(key, day); } catch { /* private mode: ask */ }
@@ -314,6 +315,7 @@ export default function ContestPage() {
   const shown = useMemo(() => (view?.entries || []).filter((e) => tab === 'all' || e.nomination === tab), [view, tab]);
 
   const [thanks, setThanks] = useState(false);
+  const dishes = useAfterVoteFood();
   const [pushState] = usePushState();
 
   async function vote(entry: PublicEntry) {
@@ -324,7 +326,7 @@ export default function ContestPage() {
       await contestApi.vote(entry.id);
       toast.success(moved ? say(`Голос перенесён: ${entry.title}`, `Дауыс ауыстырылды: ${entry.title}`) : say('Спасибо, голос принят!', 'Рақмет, дауысыңыз қабылданды!'));
       await load();
-      if (canOffer(pushState) && firstAskToday()) setThanks(true);
+      if ((canOffer(pushState) || dishes) && firstAskToday()) setThanks(true);
     } catch (e) {
       toast.error(errText(e));
     } finally {
@@ -391,13 +393,14 @@ export default function ContestPage() {
         <Dialog open={thanks} onOpenChange={setThanks}>
           <DialogContent className="pm-sheet" data-testid="vote-thanks">
             <DialogTitle>{say('Голос принят!', 'Дауысыңыз қабылданды!')}</DialogTitle>
-            <DialogDescription className="sr-only">{say('Уведомление об итогах конкурса', 'Байқау қорытындысы туралы хабарландыру')}</DialogDescription>
+            <DialogDescription className="sr-only">{say('Уведомление об итогах конкурса и меню рядом с катком', 'Байқау қорытындысы туралы хабарландыру және мұз айдыны жанындағы мәзір')}</DialogDescription>
             {resultsOffer}
+            {dishes && <AfterVoteFood dishes={dishes} place="sheet" />}
             <button type="button" className="pm-later" onClick={() => setThanks(false)}>{say('Закрыть', 'Жабу')}</button>
           </DialogContent>
         </Dialog>
         <div className="kn-in kn-body">
-          {view.phase === 'vote' && Object.keys(view.mine.votes).length > 0 && resultsOffer}
+          {view.phase === 'vote' && Object.keys(view.mine.votes).length > 0 && <>{resultsOffer}{dishes && !thanks && <AfterVoteFood dishes={dishes} place="page" />}</>}
           {view.phase !== 'off' && view.phase !== 'soon' && (
             <section id="entries" className="kn-entries">
               <h2>{say(`Участники конкурса — ${view.entries.length}`, `Байқау қатысушылары — ${view.entries.length}`)}</h2>

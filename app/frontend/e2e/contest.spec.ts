@@ -193,3 +193,52 @@ test('inside Instagram on Android the way out to Chrome is offered instead of a 
   await page.waitForTimeout(400); await shot(page, 'vote-insta');
   await context.close();
 });
+
+async function kitchen(page: Page, hours: string) {
+  const list = (items: unknown[]) => ({ json: { items, total: items.length } });
+  await page.route('**/entities/food_categories**', (r) => r.fulfill(list([{ id: 1, slug: 'pizza-30', is_active: true }, { id: 2, slug: 'zakuski', is_active: true }])));
+  await page.route('**/entities/food_items**', (r) => r.fulfill(list([
+    { id: 11, category_id: 1, name: 'Пицца Пепперони', price: 2900, image_url: '/food/dam/183.webp', is_active: true, available: true },
+    { id: 12, category_id: 2, name: 'Картофель фри', price: 900, image_url: '/food/dam/209.webp', is_active: true, available: true }])));
+  await page.route('**/entities/food_settings**', (r) => r.fulfill(list([{ id: 1, setting_key: 'working_hours', setting_value: hours }])));
+}
+
+test('after a vote the menu by the rink is offered, also to those with notifications on; a dish opens the food page', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.clock.setFixedTime(new Date('2026-12-30T18:00:00+05:00'));
+  await contest(page, 'vote', true);
+  await kitchen(page, '10:00 - 22:00');
+  await phoneWithPush(page, 'granted');
+  await page.goto('/konkurs');
+  await expect(page.getByTestId('after-vote-food')).toHaveCount(0);        // the vote comes first
+  await vote(page);
+  const food = page.getByTestId('vote-thanks').getByTestId('after-vote-food');
+  await expect(food).toContainText('Каток открыт до 22:00');
+  await expect(food.getByRole('listitem')).toHaveCount(2);
+  await page.waitForTimeout(400); await shot(page, 'vote-food');
+  await page.getByTestId('vote-thanks').locator('.pm-later').click();
+  await expect(page.getByTestId('vote-thanks')).toHaveCount(0);
+  await expect(page.getByTestId('after-vote-food')).toBeVisible();         // stays on the page
+  await page.getByTestId('after-vote-food').getByRole('link', { name: 'Открыть меню' }).click();
+  await expect(page).toHaveURL(/\/food$/);
+});
+
+test('both offers fit the window of a small phone', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 640 });
+  await page.clock.setFixedTime(new Date('2026-12-30T18:00:00+05:00'));
+  await contest(page, 'vote', true); await kitchen(page, '10:00 - 22:00'); await phoneWithPush(page);
+  await page.goto('/konkurs'); await vote(page);
+  const sheet = page.getByTestId('vote-thanks');
+  await expect(sheet).toContainText('Сообщить, кто победил?');
+  await page.waitForTimeout(400); await shot(page, 'vote-both');
+  await sheet.locator('.pm-later').click();
+  await expect(sheet).toHaveCount(0);
+});
+
+test('the kitchen is closed: no food after a vote', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-30T09:00:00+05:00'));
+  await contest(page, 'vote', true); await kitchen(page, '10:00 - 22:00'); await phoneWithPush(page, 'granted');
+  await page.goto('/konkurs'); await vote(page);
+  await expect(page.getByText('Спасибо, голос принят!')).toBeVisible();
+  await expect(page.getByTestId('after-vote-food')).toHaveCount(0);
+});
