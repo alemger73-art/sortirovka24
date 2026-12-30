@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime, timezone
-from typing import Any, Dict
+from datetime import date, datetime, timezone
+from typing import Any, Dict, Optional
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import text
 
@@ -74,6 +75,12 @@ def clean(raw: Dict[str, Any]) -> Dict[str, Any]:
     out["starts_at"] = _valid_date(raw.get("starts_at", out["starts_at"]), DEFAULTS["starts_at"])
     out["ends_at"] = _valid_date(raw.get("ends_at", out["ends_at"]), DEFAULTS["ends_at"])
     return out
+
+
+def is_on(settings: Dict[str, Any], today: Optional[date] = None) -> bool:
+    """Whether the decoration is shown on this day in Karaganda; both dates are inclusive."""
+    day = (today or datetime.now(ZoneInfo("Asia/Almaty")).date()).isoformat()
+    return bool(settings["enabled"]) and settings["starts_at"] <= day <= settings["ends_at"]
 
 
 async def get_settings(db) -> Dict[str, Any]:
