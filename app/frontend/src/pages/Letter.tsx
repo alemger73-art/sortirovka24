@@ -1,13 +1,15 @@
-/** /letter/KEY — a letter of thanks of a contest participant: look, save the PDF, share. The link works without signing in. */
+/** /letter/KEY — a letter of thanks of a contest participant. Everyone looks and shares; the participant, signed in, also saves the PDF. */
 import { useEffect, useState } from 'react';
-import { Download, FileText, Loader2, Share2 } from 'lucide-react';
+import { Download, FileText, Loader2, LogIn, Share2 } from 'lucide-react';
 import { Link, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import Layout from '@/components/Layout';
 import { usePageSeo } from '@/hooks/usePageSeo';
 import { useSay } from '@/hooks/useSay';
+import { getAccountToken } from '@/lib/accountApi';
 import { track } from '@/lib/analytics';
-import { contestApi, letterFile, type Letter } from '@/lib/contest';
+import { openAuthPrompt } from '@/lib/localAuth';
+import { contestApi, letterPdf, letterPicture, type Letter } from '@/lib/contest';
 import '@/styles/letter.css';
 
 function LetterCard({ letter }: { letter: Letter }) {
@@ -20,14 +22,15 @@ function LetterCard({ letter }: { letter: Letter }) {
       else { await navigator.clipboard.writeText(url); toast.success(say('Ссылка скопирована', 'Сілтеме көшірілді')); }
     } catch { /* closed by the person */ }
   };
+  const signIn = () => openAuthPrompt(`/letter/${letter.key}`, { title: say('Войдите, чтобы скачать письмо', 'Хатты жүктеу үшін кіріңіз'),
+    text: say('Скачать PDF может тот, кто подавал эту работу на конкурс. Войдите по тому же номеру телефона.', 'PDF-ті осы жұмысты байқауға жіберген адам жүктей алады. Сол телефон нөмірімен кіріңіз.') });
   return (
     <article className="lt-card">
-      <a className="lt-main" href={letterFile(letter.key, 'pdf', true)} download onClick={() => track('letter_download')}><Download aria-hidden="true" />{say('Скачать PDF', 'PDF жүктеу')}</a>
-      <a href={letterFile(letter.key, 'pdf')} target="_blank" rel="noreferrer" onClick={() => track('letter_open')}>
-        <img src={letterFile(letter.key, 'jpg')} alt={say(`Благодарственное письмо: ${letter.title}`, `Алғыс хат: ${letter.title}`)} width={794} height={1122} />
-      </a>
+      {letter.code && <a className="lt-main" href={letterPdf(letter.key, letter.code, true)} download onClick={() => track('letter_download')}><Download aria-hidden="true" />{say('Скачать PDF', 'PDF жүктеу')}</a>}
+      <img src={letterPicture(letter.key)} alt={say(`Благодарственное письмо: ${letter.title}`, `Алғыс хат: ${letter.title}`)} width={794} height={1122} />
       <div className="lt-more">
-        <a href={letterFile(letter.key, 'pdf')} target="_blank" rel="noreferrer" onClick={() => track('letter_open')}><FileText aria-hidden="true" />{say('Открыть PDF', 'PDF ашу')}</a>
+        {letter.code && <a href={letterPdf(letter.key, letter.code)} target="_blank" rel="noreferrer" onClick={() => track('letter_open')}><FileText aria-hidden="true" />{say('Открыть PDF', 'PDF ашу')}</a>}
+        {!letter.code && !getAccountToken() && <button type="button" onClick={signIn}><LogIn aria-hidden="true" />{say('Это моя работа', 'Бұл менің жұмысым')}</button>}
         <button type="button" onClick={() => void share()}><Share2 aria-hidden="true" />{say('Поделиться', 'Бөлісу')}</button>
       </div>
     </article>

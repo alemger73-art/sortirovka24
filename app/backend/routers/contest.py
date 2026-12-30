@@ -1,6 +1,7 @@
 """«Новогодняя Сортировка» contest: public page, entries, photos, votes and the owner's admin (see services/contest.py)."""
 from __future__ import annotations
 
+import hmac
 from typing import Any, Optional
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
@@ -83,10 +84,12 @@ async def photo(key: str, db: AsyncSession = Depends(get_db)):
 
 
 @router.get("/letters/{key}.pdf")
-async def letter_pdf(key: str, download: bool = False, db: AsyncSession = Depends(get_db)):
+async def letter_pdf(key: str, code: str = "", download: bool = False, db: AsyncSession = Depends(get_db)):
     raw = await svc.letter_file(db, key, "pdf")
     if not raw:
         raise HTTPException(404, "Письмо не найдено")
+    if not hmac.compare_digest(code.encode(), svc.letter_code(key).encode()):
+        raise HTTPException(403, "Скачать письмо может только тот, кто подавал работу на конкурс")
     way = "attachment" if download else "inline"
     return Response(raw, media_type="application/pdf", headers={
         "Content-Disposition": f'{way}; filename="blagodarstvennoe-pismo.pdf"', "Cache-Control": "private, max-age=3600", "X-Robots-Tag": "noindex"})

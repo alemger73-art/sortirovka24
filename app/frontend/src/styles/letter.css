@@ -7,7 +7,7 @@
 .lt-card img { display: block; width: 100%; height: auto; border-radius: 18px; background: #0b1b45; }
 .lt-main, .lt-more > * { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 52px; border-radius: 15px; font-size: 16px; font-weight: 700; }
 .lt-main { margin-bottom: 14px; background: #1266e0; color: #fff; }
-.lt-more { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+.lt-more { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-top: 10px; }
 .lt-more > * { background: rgba(110, 145, 200, .2); color: inherit; }
 .lt-card svg { width: 20px; height: 20px; }
 .lt-all { display: block; margin-top: 24px; padding: 14px; text-align: center; font-size: 16px; font-weight: 700; color: #1f7ae0; }

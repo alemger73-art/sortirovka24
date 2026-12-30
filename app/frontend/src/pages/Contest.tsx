@@ -379,6 +379,7 @@ export default function ContestPage() {
                   {view.entries.length > 0 && <a href="#entries" className="kn-secondary">{say(`Смотреть участников (${view.entries.length})`, `Қатысушылар (${view.entries.length})`)}</a>}
                 </div>}
                 {view.phase === 'vote' && <a href="#entries" className="kn-primary">{say('Голосовать', 'Дауыс беру')}</a>}
+                {view.phase === 'results' && <Link to="/spasibo" className="kn-primary">{say('Дипломы и благодарственные письма', 'Дипломдар мен алғыс хаттар')}</Link>}
               </>
             )}
           </div>

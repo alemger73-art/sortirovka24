@@ -221,10 +221,16 @@ async def test_letters_of_thanks_by_link_and_in_own_entries_after_release(env, m
 
     own = (await client.get(BASE, headers=h['alice'])).json()['mine']['entries']
     assert [e['letter'] for e in own] == [None, None]                                 # not released yet
-    pdf = await client.get(f'{BASE}/letters/{keys[0]}.pdf')                            # the link needs no sign-in
+    # everyone sees the picture by the link; the PDF is only for the participant, whose page carries the code
+    codes = {x['key']: x['code'] for x in (await client.get(f'{BASE}/letters/{keys[0]}', headers=h['alice'])).json()['letters']}
+    for wrong in ('', '?code=' + codes[keys[1]], '?code=%D1%8F'):
+        assert (await client.get(f'{BASE}/letters/{keys[0]}.pdf{wrong}')).status_code == 403
+    for headers in ({}, h['bob']):
+        assert 'code' not in (await client.get(f'{BASE}/letters/{keys[0]}', headers=headers)).json()['letters'][0]
+    pdf = await client.get(f'{BASE}/letters/{keys[0]}.pdf?code={codes[keys[0]]}')
     assert pdf.content == b'%PDF-new' and pdf.headers['content-type'] == 'application/pdf'
     assert pdf.headers['content-disposition'].startswith('inline')
-    assert (await client.get(f'{BASE}/letters/{keys[0]}.pdf?download=1')).headers['content-disposition'].startswith('attachment')
+    assert (await client.get(f'{BASE}/letters/{keys[0]}.pdf?code={codes[keys[0]]}&download=1')).headers['content-disposition'].startswith('attachment')
     assert (await client.get(f'{BASE}/letters/{keys[1]}.jpg')).headers['content-type'] == 'image/jpeg'
     assert (await client.get(f'{BASE}/letters/{keys[1]}.jpg?small=1')).content == b'small'
     assert [x['key'] for x in (await client.get(f'{BASE}/letters/{keys[1]}')).json()['letters']] == [keys[1]]   # a stranger sees one
@@ -251,7 +257,7 @@ async def test_letters_of_thanks_by_link_and_in_own_entries_after_release(env, m
     await _settings(client, h, {'apply_from': _day(-9), 'apply_to': _day(-7), 'vote_from': _day(-6), 'vote_to': _day(-1)})
     gallery = (await client.get(f'{BASE}/letters')).json()['letters']
     assert [(x['key'], x['place']) for x in gallery] == [(keys[1], 1), (keys[0], None)]
-    assert 'alice' not in str(gallery).lower()
+    assert 'alice' not in str(gallery).lower() and 'code' not in str(gallery)
 
     # the link previews: the letter itself in WhatsApp, a cover for the gallery
     from services import seo_renderer

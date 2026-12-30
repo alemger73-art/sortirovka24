@@ -9,7 +9,7 @@ const SETTINGS = {
 };
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==', 'base64');
 
-async function contest(page: Page, phase: 'apply' | 'vote', signedIn: boolean, published = false) {
+async function contest(page: Page, phase: 'apply' | 'vote' | 'results', signedIn: boolean, published = false) {
   const sent: { submit?: Record<string, unknown>; votes: number[] } = { votes: [] };
   const own: Record<string, unknown>[] = [];
   await page.addInitScript(([token]) => {
@@ -248,15 +248,38 @@ test('a letter of thanks opens by its link: picture, PDF to save, other letters 
   await page.setViewportSize({ width: 390, height: 844 });
   await contest(page, 'vote', false);
   const [a, b] = ['a1b2c3d4e5f60711', 'a1b2c3d4e5f60712'];
-  await page.route(`**/contest/letters/${a}`, (r) => r.fulfill({ json: { letters: [{ key: a, title: 'Дом сказка', nomination: 'house' }, { key: b, title: 'Снеговичок', nomination: 'snowman' }] } }));
+  await page.route(`**/contest/letters/${a}`, (r) => r.fulfill({ json: { letters: [{ key: a, title: 'Дом сказка', nomination: 'house', code: 'c0de' }, { key: b, title: 'Снеговичок', nomination: 'snowman', code: 'c0df' }] } }));
   await page.route('**/contest/letters/*.jpg', (r) => r.fulfill(process.env.LETTER ? { path: process.env.LETTER } : { body: PNG, contentType: 'image/png' }));
   await page.goto(`/letter/${a}`);
   await expect(page.getByRole('heading', { name: 'Ваши благодарственные письма' })).toBeVisible();
   const save = page.getByRole('link', { name: 'Скачать PDF' });
   await expect(save).toHaveCount(2);
-  await expect(save.first()).toHaveAttribute('href', new RegExp(`/contest/letters/${a}\\.pdf\\?download=1$`));
-  await expect(page.getByRole('link', { name: 'Открыть PDF' }).first()).toHaveAttribute('href', new RegExp(`${a}\\.pdf$`));
+  await expect(save.first()).toHaveAttribute('href', new RegExp(`/contest/letters/${a}\\.pdf\\?code=c0de&download=1$`));
+  await expect(page.getByRole('link', { name: 'Открыть PDF' }).first()).toHaveAttribute('href', new RegExp(`${a}\\.pdf\\?code=c0de$`));
   await page.waitForTimeout(400); await shot(page, 'letter');
+});
+
+test('everyone sees a letter, but only the participant is offered the PDF', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await contest(page, 'vote', false);
+  await page.route('**/contest/letters/*', (r) => r.fulfill({ json: { letters: [{ key: 'a1b2c3d4e5f60711', title: 'Дом сказка', nomination: 'house' }] } }));
+  await page.route('**/contest/letters/*.jpg', (r) => r.fulfill(process.env.LETTER ? { path: process.env.LETTER } : { body: PNG, contentType: 'image/png' }));
+  await page.goto('/letter/a1b2c3d4e5f60711');
+  await expect(page.getByRole('img', { name: /Дом сказка/ })).toBeVisible();
+  await expect(page.getByRole('link', { name: /PDF/ })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Поделиться' })).toBeVisible();
+  await page.waitForTimeout(400); await shot(page, 'letter-guest');
+  await page.getByRole('button', { name: 'Это моя работа' }).click();
+  await expect(page.getByText('Войдите, чтобы скачать письмо')).toBeVisible();
+});
+
+test('after the contest its page leads to the letters', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await contest(page, 'results', false, true);
+  await page.goto('/konkurs');
+  await page.waitForTimeout(400); await shot(page, 'results');
+  await page.getByRole('link', { name: 'Дипломы и благодарственные письма' }).click();
+  await expect(page).toHaveURL(/\/spasibo$/);
 });
 
 test('an unknown letter link says so', async ({ page }) => {

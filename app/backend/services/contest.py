@@ -11,6 +11,8 @@ Tables are created on first use (no migration), like toy_invites.
 from __future__ import annotations
 
 import base64
+import hashlib
+import hmac
 import json
 import re
 import secrets
@@ -243,18 +245,25 @@ async def _letters(db, where: str = "", params: Optional[dict] = None) -> list:
         f"JOIN contest_entries e ON e.id = l.entry_id {where} ORDER BY e.id"), params or {})).all()
 
 
+def letter_code(key: str) -> str:
+    """Opens the PDF of a letter: everyone sees the picture, only the participant gets this code."""
+    from core.auth import _get_jwt_secret_key
+    return hmac.new(f"contest-letter|{_get_jwt_secret_key()}".encode(), key.encode(), hashlib.sha256).hexdigest()[:24]
+
+
 def _letter(r, place: Optional[int] = None) -> dict:
     return {"key": r.key, "title": r.title or "", "nomination": r.nomination, "place": place}
 
 
 async def letters_by_key(db, key: str, user_id: Optional[str]) -> list[dict]:
-    """The letter behind a link; its owner, signed in, also gets the letters of their other works."""
+    """The letter behind a link; its owner, signed in, also gets the other letters of theirs, all with the PDF."""
     if not PHOTO_KEY_RE.match(key or ""):
         return []
     found = await _letters(db, "WHERE l.key = :k", {"k": key})
-    if found and user_id and found[0].user_id == user_id:
-        found += await _letters(db, "WHERE e.user_id = :u AND l.key <> :k", {"u": user_id, "k": key})
-    return [_letter(r) for r in found]
+    if not found or not user_id or found[0].user_id != user_id:
+        return [_letter(r) for r in found]
+    found += await _letters(db, "WHERE e.user_id = :u AND l.key <> :k", {"u": user_id, "k": key})
+    return [_letter(r) | {"code": letter_code(r.key)} for r in found]
 
 
 async def letters_gallery(db, preview: str = "") -> list[dict]:

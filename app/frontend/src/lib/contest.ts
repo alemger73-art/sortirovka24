@@ -20,7 +20,8 @@ export interface OwnEntry {
   /** The letter of thanks, once it is given out: opens at /letter/KEY. */
   letter?: string | null;
 }
-export interface Letter { key: string; title: string; nomination: Nomination; place?: number | null }
+/** `code` opens the PDF; only the participant gets it, the others look at the picture. */
+export interface Letter { key: string; title: string; nomination: Nomination; place?: number | null; code?: string }
 export interface ContestView {
   phase: Phase; settings: ContestSettings; entries: PublicEntry[]; signed_in: boolean;
   /** votes: today's vote in each nomination; tickets: days voted — chances in the voters' draw. */
@@ -38,7 +39,8 @@ export interface EntryInput { nomination: Nomination; title: string; street: str
 
 const base = () => `${getAPIBaseURL().replace(/\/$/, '')}/api/v1/contest`;
 
-export const letterFile = (key: string, kind: 'jpg' | 'pdf', download = false) => `${base()}/letters/${key}.${kind}${download ? '?download=1' : ''}`;
+export const letterPicture = (key: string) => `${base()}/letters/${key}.jpg`;
+export const letterPdf = (key: string, code: string, download = false) => `${base()}/letters/${key}.pdf?code=${code}${download ? '&download=1' : ''}`;
 export const letterThumb = (key: string) => `${base()}/letters/${key}.jpg?small=1`;
 export const photoUrl = (key: string) => `${base()}/photos/${key}.jpg`;
 

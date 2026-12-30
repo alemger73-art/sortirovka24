@@ -265,7 +265,7 @@ async def _letter_seo_page(path: str, key: str) -> SeoPage:
     if not found:
         return SeoPage("Письмо не найдено | Сортировка 24", "Проверьте ссылку.", path, "Письмо не найдено", "", robots="noindex, nofollow", status_code=404)
     title = f"Благодарственное письмо: «{_text(found[0]['title'], 80)}»"
-    description = "Спасибо за участие в конкурсе «Новогодняя Сортировка». Откройте и скачайте PDF."
+    description = "Спасибо за участие в конкурсе «Новогодняя Сортировка». Откройте письмо."
     return SeoPage(title, description, path, title, description, robots="noindex, nofollow", image=f"{SITE_URL}/api/v1/contest/letters/{key}.jpg")
 
 
