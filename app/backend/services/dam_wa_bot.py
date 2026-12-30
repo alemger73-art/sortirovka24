@@ -256,7 +256,7 @@ async def menu_text(db) -> str:
 
 async def store_facts(db) -> str:
     from services.food_settings import Food_settingsService
-    from services.food_order_validation import kitchen_is_open
+    from services.food_order_validation import hours_schedule, kitchen_is_open
     s = await Food_settingsService(db).get_all_as_dict()
     open_now, opens, closes = kitchen_is_open(s)
     from datetime import datetime, timedelta, timezone
@@ -269,6 +269,10 @@ async def store_facts(db) -> str:
         f"Кухня сейчас {'ОТКРЫТА' if open_now else 'ЗАКРЫТА'}" + (f", принимаем заказы с {opens} до {closes}" if opens else ""),
         f"Время доставки: {s.get('delivery_time') or '35–45'} мин",
     ]
+    special = [r for r in hours_schedule(s) if r["to"] >= local.date().isoformat()]
+    if special:
+        parts.append("Часы работы по датам: " + ", ".join(
+            f"{r['from']}: {r['hours']}" if r["from"] == r["to"] else f"с {r['from']}: {r['hours']}" for r in special))
     if s.get("min_order_amount"):
         parts.append(f"Минимальный заказ: {money(s.get('min_order_amount'))}")
     if s.get("free_delivery_from"):

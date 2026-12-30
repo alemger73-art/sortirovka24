@@ -34,11 +34,23 @@ function parseHm(value: string): number | null {
   return hours * 60 + minutes;
 }
 
+const dayKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+/** Hours of particular dates (setting hours_by_date), the same rule as services/food_order_validation.py. */
+function hoursOn(settings: Record<string, string | undefined>, day: Date): KitchenHours {
+  let hours: string | undefined;
+  try {
+    const rows: { from?: string; to?: string; hours?: string }[] = JSON.parse(settings.hours_by_date || '[]');
+    hours = rows.find((x) => x.from && x.to && x.from <= dayKey(day) && dayKey(day) <= x.to)?.hours;
+  } catch { /* a broken setting must not close the kitchen */ }
+  return parseKitchenHours(hours ? { ...settings, working_hours: hours } : settings);
+}
+
 export function isKitchenOpen(
   settings: Record<string, string | undefined>,
   now = new Date(),
 ): { open: boolean; opensAt: string; closesAt: string; message?: string } {
-  const { open, close } = parseKitchenHours(settings);
+  const { open, close } = hoursOn(settings, now);
   const openMin = parseHm(open);
   const closeMin = parseHm(close);
   if (openMin == null || closeMin == null) {
@@ -57,10 +69,13 @@ export function isKitchenOpen(
   if (openNow) {
     return { open: true, opensAt: open, closesAt: close };
   }
+  // Closed for today: the person needs the hours of tomorrow.
+  const next = settings.hours_by_date && closeMin > openMin && cur >= closeMin
+    ? hoursOn(settings, new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1)) : { open, close };
   return {
     open: false,
-    opensAt: open,
-    closesAt: close,
-    message: `Приём заказов с ${open} до ${close}`,
+    opensAt: next.open,
+    closesAt: next.close,
+    message: `Приём заказов с ${next.open} до ${next.close}`,
   };
 }

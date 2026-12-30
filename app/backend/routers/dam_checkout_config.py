@@ -1,13 +1,14 @@
 """Scheduling and pickup reuse food_settings, existing media storage and order lifecycle."""
 import json
-from datetime import date
+from datetime import date, datetime
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, ConfigDict, model_validator
 from sqlalchemy import select
 from core.database import get_db
 from core.food_staff_guard import food_owner
 from models.food_settings import Food_settings
-from services.food_preorders import schedule_settings, available_slots, pickup_view, lock_dam_operations
+from services.food_order_validation import settings_on
+from services.food_preorders import LOCAL_TZ, schedule_settings, available_slots, pickup_view, lock_dam_operations
 from services.loyalty import audit
 router = APIRouter(prefix='/api/v1/dam-alem/checkout-config', tags=['dam-checkout'])
 
@@ -44,7 +45,7 @@ async def view(db=Depends(get_db)):
     settings = await schedule_settings(db)
     from services.crm import pickup_location
     from services.food_orders import couriers_enabled
-    return {**available_slots(settings), 'pickup': await pickup_location(db), 'working_hours': settings.get('working_hours',''),
+    return {**available_slots(settings), 'pickup': await pickup_location(db), 'working_hours': settings_on(settings, datetime.now(LOCAL_TZ).date()).get('working_hours',''),
             'couriers_enabled': couriers_enabled(settings)}
 
 @router.put('')

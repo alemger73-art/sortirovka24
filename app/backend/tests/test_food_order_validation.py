@@ -139,3 +139,22 @@ def test_bonus_total_is_applied_before_client_compare():
     client_total = total_before_bonus - bonus
     expected_after_bonus = round(total_before_bonus - bonus, 2)
     assert abs(expected_after_bonus - client_total) <= 1
+
+
+def test_hours_of_particular_dates():
+    """31 December till 19:00, from 1 January from noon; closed for today — tomorrow's hours are named."""
+    s = {"working_hours": "11:00 – 22:00", "preorders_enabled": "1", "hours_by_date":
+         '[{"from":"2026-12-31","to":"2026-12-31","hours":"11:00 – 19:00"},{"from":"2027-01-01","to":"2027-01-08","hours":"12:00 – 22:00"}]'}
+    at = lambda *a: kitchen_is_open(s, datetime(*a))
+    assert at(2026, 12, 30, 21, 30) == (True, "11:00", "22:00")
+    assert at(2026, 12, 30, 22, 30) == (False, "11:00", "19:00")
+    assert at(2026, 12, 31, 18, 59)[0] is True
+    assert at(2026, 12, 31, 19, 0) == (False, "12:00", "22:00")
+    assert at(2027, 1, 1, 11, 59)[0] is False
+    assert at(2027, 1, 1, 12, 0)[0] is True
+    from datetime import timezone
+    from services.food_preorders import available_slots
+    days = {d["date"]: [x["label"] for x in d["slots"]] for d in available_slots(s, datetime(2026, 12, 30, 17, 0, tzinfo=timezone.utc))["days"]}
+    assert (days["2026-12-31"][0], days["2026-12-31"][-1]) == ("11:00", "18:30")
+    assert (days["2027-01-01"][0], days["2027-01-01"][-1]) == ("12:00", "21:30")
+    assert kitchen_is_open({**s, "hours_by_date": "broken"}, datetime(2026, 12, 31, 20, 0))[0] is True

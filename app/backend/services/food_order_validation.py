@@ -221,24 +221,44 @@ def parse_kitchen_hours(settings: Dict[str, str]) -> Optional[Tuple[int, int, st
     return open_min, close_min, open_label, close_label
 
 
+def hours_schedule(settings: Dict[str, str]) -> list[dict]:
+    """Hours of particular dates (setting hours_by_date): [{"from": "2026-12-31", "to": "2026-12-31", "hours": "11:00 – 19:00"}]."""
+    try:
+        rows = json.loads(settings.get("hours_by_date") or "[]")
+    except (TypeError, ValueError):
+        return []
+    return [r for r in rows if isinstance(r, dict) and r.get("from") and r.get("to") and r.get("hours")] if isinstance(rows, list) else []
+
+
+def settings_on(settings: Dict[str, str], day: date) -> Dict[str, str]:
+    """The settings with the kitchen hours of that very day."""
+    for row in hours_schedule(settings):
+        if row["from"] <= day.isoformat() <= row["to"]:
+            return {**settings, "working_hours": str(row["hours"])}
+    return settings
+
+
 def kitchen_is_open(
     settings: Dict[str, str],
     now: Optional[datetime] = None,
 ) -> Tuple[bool, str, str]:
-    parsed = parse_kitchen_hours(settings)
-    if parsed is None:
-        return True, "", ""
-    open_min, close_min, open_label, close_label = parsed
     current = now or datetime.now(_KITCHEN_TZ)
     if current.tzinfo is None:
         current = current.replace(tzinfo=_KITCHEN_TZ)
     else:
         current = current.astimezone(_KITCHEN_TZ)
+    parsed = parse_kitchen_hours(settings_on(settings, current.date()))
+    if parsed is None:
+        return True, "", ""
+    open_min, close_min, open_label, close_label = parsed
     cur = current.hour * 60 + current.minute
     if close_min > open_min:
         open_now = open_min <= cur < close_min
     else:
         open_now = cur >= open_min or cur < close_min
+    if not open_now and hours_schedule(settings) and cur >= close_min > open_min:
+        # Closed for today: the person needs the hours of tomorrow.
+        _, _, open_label, close_label = parse_kitchen_hours(settings_on(settings, current.date() + timedelta(days=1))) or parsed
     return open_now, open_label, close_label
 
 

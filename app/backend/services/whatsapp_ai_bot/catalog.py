@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
 from typing import List, Optional, Sequence
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from services.food_categories import Food_categoriesService
 from services.food_items import Food_itemsService
+from services.food_order_validation import settings_on
 from services.food_restaurants import Food_restaurantsService
 from services.food_settings import Food_settingsService
 
@@ -116,7 +118,7 @@ async def load_catalog(db: AsyncSession, *, item_limit: int = 400) -> CatalogSna
         categories=categories,
         items=items,
         min_order_amount=min_order,
-        working_hours=str(settings.get("working_hours") or "").strip(),
+        working_hours=str(settings_on(settings, datetime.now(timezone(timedelta(hours=5))).date()).get("working_hours") or "").strip(),
     )
 
 
