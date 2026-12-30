@@ -69,6 +69,7 @@ const shot = async (page: Page, name: string, fullPage = false) => {
   if (!process.env.SHOTS) return;
   await page.waitForLoadState('networkidle').catch(() => undefined);
   await page.waitForTimeout(400);
+  if (fullPage) await page.addStyleTag({ content: '.site-bottom-nav { display: none; }' });
   await page.screenshot({ path: `${process.env.SHOTS}/${name}.png`, fullPage });
 };
 test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });

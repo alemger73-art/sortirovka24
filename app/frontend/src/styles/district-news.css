@@ -16,6 +16,7 @@ html.native-app .nw-bar { padding-top: max(32px, env(safe-area-inset-top, 0px));
 .nw-filter svg { box-sizing: content-box; width: 20px; height: 20px; padding: 9px 11px; border-radius: 13px; background: var(--card); }
 .nw-filter i { position: absolute; right: 0; top: 2px; min-width: 19px; height: 19px; border-radius: 10px; background: var(--accent); color: var(--on-accent); font-size: 12px; line-height: 19px; font-weight: 700; font-style: normal; text-align: center; }
 .nw .dm-search { margin: 4px 0 12px; }
+.nw .dm-search input:focus-visible { outline: none; } /* the whole field is outlined */
 
 .nw-meta { display: flex; flex-wrap: wrap; align-items: baseline; font-size: 14px; line-height: 20px; color: var(--muted); }
 .nw-meta b { color: var(--accent); font-weight: 650; }
