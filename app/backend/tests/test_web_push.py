@@ -12,6 +12,7 @@ from models.auth import User
 from models.push_devices import PushDevice
 from models.user_management import UserSession
 from routers import push_notifications
+from services import push_notifications as push_service
 
 
 @pytest.fixture
@@ -179,3 +180,13 @@ async def test_install_events_accept_android_browsers_with_diagnostics(web_push_
             'embedded': False, 'prompt': False, 'version': '25'}
     assert (await client.post('/api/v1/push/analytics', json=body)).status_code == 202
     assert (await client.post('/api/v1/push/analytics', json={**body, 'version': 'Mozilla/5.0 x'})).status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_web_push_is_urgent_so_a_sleeping_phone_shows_it(monkeypatch):
+    sent = {}
+    monkeypatch.setattr('pywebpush.webpush', lambda **kwargs: sent.update(kwargs))
+    monkeypatch.setattr(push_service, 'web_push_enabled', lambda: True)
+    monkeypatch.setenv('VAPID_PRIVATE_KEY', 'test-key')
+    assert await push_service.send_web_push_subscription({'endpoint': 'https://push.example/1'}, title='Т', body='Б') == (True, False)
+    assert sent['headers'] == {'Urgency': 'high'}

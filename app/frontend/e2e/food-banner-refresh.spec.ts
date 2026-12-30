@@ -1,5 +1,5 @@
 import {test,expect} from '@playwright/test';
-for(const theme of ['light','dark'])test(`compact banner and category strip ${theme}`,async({page},info)=>{
+for(const theme of ['light','dark'])test(`promo banner says its real terms, the category strip works ${theme}`,async({page})=>{
  await page.addInitScript(theme=>{localStorage.setItem('app_lang','ru');localStorage.setItem('sortirovka-theme',theme);sessionStorage.setItem('s24_welcome_done','1');},theme);
  await page.route('**/api/**',async r=>{
   const p=new URL(r.request().url()).pathname;let json:any={items:[],total:0};
@@ -11,15 +11,14 @@ for(const theme of ['light','dark'])test(`compact banner and category strip ${th
   if(p.includes('food_settings'))json={items:Object.entries({promo_codes:JSON.stringify([{code:'TEST10',type:'percent',value:10,min_order:2500,max_discount:1500,label:'Неправильная подпись',active:true}]),loyalty_gifts:'[]',kitchen_open:'00:00',kitchen_close:'00:00'}).map(([setting_key,setting_value])=>({setting_key,setting_value}))};
   await r.fulfill({json});
  });
- await page.goto('/food');const banner=page.locator('.dam-market-offer--compact');await expect(banner).toBeVisible();
- expect((await banner.boundingBox())!.height).toBeLessThan(230);
- await expect(page.getByText('Неправильная подпись',{exact:true})).toHaveCount(0);
- await expect(page.getByText(/Скидка до 1.500/)).toBeVisible();
- await page.screenshot({path:info.outputPath(`banner-${theme}.png`)});
- await banner.click();const strip=page.locator('#dam-market-categories');await expect(strip).toBeInViewport();
+ await page.goto('/food');const banner=page.getByTestId('food-banner-promo-TEST10');await expect(banner).toBeVisible();
+ expect((await banner.boundingBox())!.height).toBeLessThanOrEqual(160);
+ await expect(page.getByText('Неправильная подпись')).toHaveCount(0);
+ await expect(banner).toContainText('−10%');
+ await expect(banner).toContainText(/Скидка до 1.500/);
+ const strip=page.locator('#dam-market-categories');
  await strip.getByRole('button',{name:'Лимонады',exact:true}).click();
  await expect(strip.getByRole('button',{name:'Лимонады',exact:true})).toHaveAttribute('aria-current','true');
+ await expect(page.locator('#dam-category-3 h2')).toBeInViewport();
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
- if(theme==='dark')await expect(strip.locator('[aria-current="true"]')).toHaveCSS('background-color','rgb(247, 188, 139)');
- await page.screenshot({path:info.outputPath(`strip-${theme}.png`)});
 });

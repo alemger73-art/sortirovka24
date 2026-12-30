@@ -99,6 +99,22 @@ def _owner_numbers(shop: dict[str, Any]) -> set[str]:
     return {n for n in (_digits(p) for p in (shop.get("phone"), shop.get("whatsapp"), *(shop.get("owner_phones") or []))) if len(n) == 10}
 
 
+def order_notice(order: dict[str, Any]) -> dict[str, str]:
+    """Lock screens and lists are seen by strangers: the sum and the way to receive, never the customer's data."""
+    pickup = "самовывоз" in f"{order.get('zone') or ''} {order.get('address') or ''}".lower()
+    return {"title": f"Новый заказ №{order['id']}", "body": f"{shop_svc._money(order['total'])} · {'Самовывоз' if pickup else 'Доставка'}"}
+
+
+async def notices_without_customer(db, rows) -> dict[int, dict[str, str]]:
+    """Messages saved before 30.12.2026 carry the customer's name and address: the list shows them by the order itself."""
+    ids = sorted({int(r.entity_id) for r in rows if str(r.entity_id or "").isdigit()})
+    if not ids or db.bind.dialect.name != "postgresql":  # shops live only in the Postgres database
+        return {}
+    orders = {o["id"]: o for o in (await db.execute(text(
+        "SELECT id, total, zone, address FROM partner_shop_orders WHERE id = ANY(:i)"), {"i": ids})).mappings().all()}
+    return {r.id: order_notice(orders[int(r.entity_id)]) for r in rows if str(r.entity_id or "").isdigit() and int(r.entity_id) in orders}
+
+
 async def notify_owners(db, slug: str, shop: dict[str, Any], order: dict[str, Any]) -> int:
     """A new order also arrives as a push in the app of everyone signed in by the shop's number."""
     from services.user_notifications import notify_user_by_id
@@ -110,9 +126,7 @@ async def notify_owners(db, slug: str, shop: dict[str, Any], order: dict[str, An
         "AND right(regexp_replace(phone, '\\D', '', 'g'), 10) = ANY(:n)"), {"n": sorted(numbers)})).all()
     for user_id in owners:
         await notify_user_by_id(db, user_id=user_id, category="store", event_key=f"shop:{slug}:order:{order['id']}",
-                                title=f"Новый заказ №{order['id']} · {shop_svc._money(order['total'])}",
-                                body=f"{order['name']}, {order['address']}. Откройте, чтобы принять.",
-                                path=f"/shop/{slug}/cabinet", entity_type="partner_shop_order", entity_id=str(order["id"]))
+                                **order_notice(order), path=f"/shop/{slug}/cabinet?order={order['id']}", entity_type="partner_shop_order", entity_id=str(order["id"]))
     return len(owners)
 
 
@@ -173,7 +187,7 @@ async def send_login(db, client, chat_id: Any) -> bool:
             "chat_id": chat_id,
             "text": f"Кабинет «{shop.get('name') or slug}»: заказы, цены и наличие. Ссылка действует {LOGIN_MINUTES} минут.\n\n"
                     f"Чтобы не входить каждый раз: войдите в приложение «Сортировка 24» по номеру магазина — "
-                    f"кабинет откроется сам («Ещё» → «Мой магазин»).",
+                    f"кабинет откроется сам («Все сервисы» → «Мой магазин»).",
             "reply_markup": {"inline_keyboard": [[{"text": "Открыть кабинет", "url": await login_link(db, slug, chat_id)}]]}})
     return True
 

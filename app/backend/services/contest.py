@@ -33,6 +33,7 @@ DEFAULTS: dict[str, Any] = {
     "apply_to": "2026-12-20",
     "vote_from": "2026-12-21",
     "vote_to": "2026-12-27",
+    "vote_close": "",   # «21:00» — the hour voting ends on its last day; empty — at midnight
     "prizes_ru": "1, 2 и 3 место в каждой номинации — новогодний подарок и грамота. Каждый участник получит благодарственное "
                  "письмо от Сортировка 24, «Сортировка Официал» и спонсоров.",
     "prizes_kz": "Әр номинацияда 1, 2 және 3 орын — жаңажылдық сыйлық пен мақтау грамотасы. Әр қатысушы Сортировка 24, "
@@ -44,8 +45,9 @@ DEFAULTS: dict[str, Any] = {
     "draw_count": 3,
 }
 TEXTS = ("prizes_ru", "prizes_kz", "draw_ru", "draw_kz", "sponsors_ru", "sponsors_kz")
-PUBLIC_SETTINGS = ("apply_from", "apply_to", "vote_from", "vote_to") + TEXTS
+PUBLIC_SETTINGS = ("apply_from", "apply_to", "vote_from", "vote_to", "vote_close") + TEXTS
 _DATES = ("apply_from", "apply_to", "vote_from", "vote_to")
+CLOCK_RE = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 _ready: set[int] = set()
 
 
@@ -93,6 +95,10 @@ async def _create_tables(db) -> None:
     await db.commit()
 
 
+def clock() -> str:
+    return datetime.now(KZ).strftime("%H:%M")
+
+
 # ---------------- settings and phase ----------------
 def _valid_date(value: Any, fallback: str) -> str:
     try:
@@ -107,6 +113,8 @@ def clean_settings(raw: dict) -> dict:
         out["enabled"] = bool(raw["enabled"])
     for key in _DATES:
         out[key] = _valid_date(raw.get(key, out[key]), DEFAULTS[key])
+    if CLOCK_RE.match(str(raw.get("vote_close") or "")):
+        out["vote_close"] = raw["vote_close"]
     for key in TEXTS:
         if isinstance(raw.get(key), str):
             value = raw[key].strip()[:600]
@@ -118,7 +126,7 @@ def clean_settings(raw: dict) -> dict:
     return out
 
 
-def phase(s: dict, day: Optional[str] = None) -> str:
+def phase(s: dict, day: Optional[str] = None, at: Optional[str] = None) -> str:
     """off → soon → apply → (wait) → vote → results."""
     day = day or today()
     if not s["enabled"]:
@@ -129,7 +137,8 @@ def phase(s: dict, day: Optional[str] = None) -> str:
         return "apply"
     if day < s["vote_from"]:
         return "wait"
-    if day <= s["vote_to"]:
+    closed = day == s["vote_to"] and s["vote_close"] and (at or clock()) >= s["vote_close"]
+    if day <= s["vote_to"] and not closed:
         return "vote"
     return "results"
 
@@ -251,7 +260,7 @@ async def withdraw(db, user_id: str, entry_id: int) -> None:
 
 
 async def vote(db, user_id: str, entry_id: int) -> None:
-    """One vote per nomination per day; the same entry may get the resident's vote again tomorrow."""
+    """One vote per nomination per day; till the day ends it may be moved to another entry, tomorrow there is a new one."""
     if phase(await get_settings(db)) != "vote":
         raise ContestError("Голосование сейчас закрыто")
     entry = (await db.execute(text("SELECT id, user_id, nomination, status FROM contest_entries WHERE id = :id"), {"id": entry_id})).first()
@@ -260,9 +269,11 @@ async def vote(db, user_id: str, entry_id: int) -> None:
     if entry.user_id == user_id:
         raise ContestError("За свою заявку голосовать нельзя")
     params = {"u": user_id, "n": entry.nomination, "e": entry_id, "d": today(), "t": now_iso()}
-    if (await db.execute(text("SELECT 1 FROM contest_votes WHERE user_id = :u AND nomination = :n AND day = :d"), params)).first():
-        raise ContestError("Сегодня вы уже голосовали в этой номинации — приходите завтра")
-    await db.execute(text("INSERT INTO contest_votes (user_id, nomination, entry_id, day, created_at) VALUES (:u, :n, :e, :d, :t)"),
+    given = (await db.execute(text("SELECT entry_id FROM contest_votes WHERE user_id = :u AND nomination = :n AND day = :d"), params)).first()
+    if given and given.entry_id == entry_id:
+        raise ContestError("Сегодня вы уже голосовали за этого участника — приходите завтра")
+    await db.execute(text("UPDATE contest_votes SET entry_id = :e, created_at = :t WHERE user_id = :u AND nomination = :n AND day = :d") if given
+                     else text("INSERT INTO contest_votes (user_id, nomination, entry_id, day, created_at) VALUES (:u, :n, :e, :d, :t)"),
                      params)
     await db.commit()
 
@@ -306,8 +317,20 @@ async def hold_draw(db) -> list[dict]:
     return (await admin_view(db))["draw"]
 
 
+def set_places(entries: list[dict]) -> None:
+    """Places by votes across all nominations, as the prizes are given: equal votes share a place, no votes — no place.
+
+    Places marked by the owner are final and replace the count.
+    """
+    if any(e["place"] for e in entries):
+        return
+    for e in entries:
+        if e["votes"]:
+            e["place"] = 1 + sum(1 for other in entries if other["votes"] > e["votes"])
+
+
 async def public_view(db, user_id: Optional[str]) -> dict:
-    """Everything the contest page shows. Vote counts appear only once voting has started."""
+    """Everything the contest page shows. Vote counts and places appear only once voting has started."""
     settings = await get_settings(db)
     current = phase(settings)
     counts = await _votes(db) if current in ("vote", "results") else {}
@@ -317,6 +340,8 @@ async def public_view(db, user_id: Optional[str]) -> dict:
         e = _row(r)
         entries.append({k: e[k] for k in ("id", "nomination", "title", "street", "about", "photos", "place")}
                        | {"votes": counts.get(e["id"], 0) if counts else None, "mine": e["user_id"] == user_id})
+    if counts:
+        set_places(entries)
     if current in ("vote", "results"):
         entries.sort(key=lambda e: (e["place"] or 99, -(e["votes"] or 0), e["id"]))
     mine: dict = {"entries": [], "votes": {}, "tickets": 0}

@@ -46,7 +46,7 @@ export default function InstructionsPage() {
   usePageSeo(slug ? {} : { title: 'Инструкции — Сортировка 24', description: 'Короткие видео по шагам: как установить приложение и пользоваться Сортировка 24.' });
   const item = slug && items ? items.find(i => i.slug === slug) : undefined;
   return <Layout><div className="ins-page">
-    <Link to={slug ? '/instructions' : '/more'} className="ins-back"><ArrowLeft size={16} />{slug ? 'Все инструкции' : 'Назад'}</Link>
+    <Link to={slug ? '/instructions' : '/services'} className="ins-back"><ArrowLeft size={16} />{slug ? 'Все инструкции' : 'Назад'}</Link>
     {items === null ? <p className="ins-empty">Загружаем…</p>
       : slug ? (item ? <GuidePage item={item} /> : <p className="ins-empty">Инструкция не найдена. <Link to="/instructions">Все инструкции</Link></p>)
       : <>

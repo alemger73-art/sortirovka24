@@ -33,3 +33,10 @@ def test_clean_drops_unknown_keys_and_bad_values():
     assert out["enabled"] is False and out["snow_intensity"] == 3
     assert out["starts_at"] == DEFAULTS["starts_at"] and out["title_ru"] == DEFAULTS["title_ru"]
     assert "evil" not in out
+
+
+def test_clean_keeps_the_launch_screen_settings_valid():
+    out = clean({"splash_theme": "nauryz", "splash_starts_at": "2027-03-20", "splash_ends_at": "soon", "splash_motion": 0, "splash_slogan_ru": " Весна "})
+    assert (out["splash_theme"], out["splash_starts_at"], out["splash_ends_at"]) == ("nauryz", "2027-03-20", "")
+    assert out["splash_motion"] is False and out["splash_slogan_ru"] == "Весна" and out["splash_image"] == ""
+    assert clean({"splash_theme": "<b>"})["splash_theme"] == "winter"

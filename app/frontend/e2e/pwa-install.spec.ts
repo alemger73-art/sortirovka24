@@ -83,9 +83,9 @@ const IOS = {
   yandex: `${IPHONE} Version/18.0 YaBrowser/24.10.5.414.10 SA/3 Mobile/15E148 Safari/604.1`,
 };
 
-async function iosHelp(page: Page) {
+async function iosHelp(page: Page, button = 'Установить') {
   await open(page, '/');
-  await page.locator('[data-install-banner]').getByRole('button', { name: 'Установить' }).click();
+  await page.locator('[data-install-banner]').getByRole('button', { name: button }).click();
   return page.getByRole('dialog');
 }
 
@@ -110,12 +110,12 @@ for (const [name, ua, inApp] of [['instagram', IOS.instagram, true], ['telegram/
   test.describe(`iphone ${name}`, () => {
     test.use({ userAgent: ua, viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, serviceWorkers: 'block', permissions: ['clipboard-read', 'clipboard-write'] });
     test('asks to open the site in Safari and copies the link', async ({ page }) => {
-      const help = await iosHelp(page);
+      const help = await iosHelp(page, inApp ? 'Показать, как' : undefined);
       await expect(help.getByText('Открыть в Safari')).toHaveCount(inApp ? 1 : 0);
       await expect(help.getByText(inApp ? 'внутри другого приложения' : 'удобнее всего из Safari')).toBeVisible();
       await help.getByRole('button', { name: 'Скопировать ссылку для Safari' }).click();
       await expect(help.getByText('Ссылка скопирована')).toBeVisible();
-      expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('http://127.0.0.1:3174/');
+      expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(`${new URL(page.url()).origin}/`);
     });
   });
 }
@@ -124,7 +124,9 @@ test.describe('android instagram web view', () => {
   test.use({ userAgent: `Mozilla/5.0 (Linux; Android 14; SM-A546B; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/129.0.0.0 Mobile Safari/537.36 Instagram 350.0.0.0.0 Android`, viewport: { width: 390, height: 844 }, serviceWorkers: 'block' });
   test('in-app window is sent to Chrome', async ({ page }) => {
     const events = await open(page, '/');
-    await page.locator('[data-install-banner]').getByRole('button', { name: 'Установить' }).click();
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/insta-bar.png` });
+    await expect(page.locator('[data-install-banner]')).toContainText('внутри другого приложения');
+    await page.locator('[data-install-banner]').getByRole('button', { name: 'Открыть в Chrome' }).click();
     await expect.poll(() => events.some(e => e.event === 'pwa_open_in_chrome' && e.embedded === true)).toBe(true);
   });
 });

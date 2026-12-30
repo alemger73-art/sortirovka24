@@ -45,20 +45,3 @@ for (const [slug, name] of [['pizza-30', 'Пиццы'], ['napitki', 'Напит�
     await expect(section.getByRole('heading').first()).toContainText(name);
   });
 }
-
-test('tapping «Пиццы» on the home page lands on the pizza section, not the top of the menu', async ({ page }) => {
-  await mock(page);
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto('/');
-  const circle = page.locator('.home-food a[href="/food?category=pizza-30"]');
-  await expect(circle).toBeVisible({ timeout: 15000 });
-  await circle.click();
-  await expect(page).toHaveURL(/category=pizza-30/);
-  const section = page.locator('#dam-category-2');
-  await expect(section).toBeVisible({ timeout: 15000 });
-  await page.waitForTimeout(3500);
-  expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(200);
-  const pills = await page.locator('#dam-market-categories').boundingBox();
-  const box = await section.boundingBox();
-  expect(Math.abs(box!.y - (pills!.y + pills!.height))).toBeLessThan(40);
-});

@@ -110,7 +110,7 @@ NOINDEX_CLIENT_ROUTES = (
     r"/dom(?:/.*)?",
     r"/surveys(?:/.*)?",
     r"/food/(?:park|restaurants|courier)",
-    r"/(?:more|history|taxi|legal|report-problem|gastronom|volna|prorab|apteka)(?:/.*)?",
+    r"/(?:services|favorites|more|history|taxi|legal|report-problem|gastronom|volna|prorab|apteka)(?:/.*)?",
 )
 
 DYNAMIC_PUBLIC_ROUTE = re.compile(r"/(news|announcements|real-estate|jobs|masters|salons)/(\d+)")
@@ -570,10 +570,10 @@ def _instructions_seo_page(path: str) -> SeoPage:
 
 
 async def _useful_seo_page(path: str) -> SeoPage:
-    """«Полезно знать»: the list and each card, with the card's own picture for link previews."""
+    """«Новости Сортировки»: the list and each card, with the card's own picture for link previews."""
     from services import useful
-    page = SeoPage("Полезно знать — Сортировка 24", "Что меняется для жителей Сортировки и что делать: законы, выплаты, тарифы.",
-                   path, "Полезно знать", "Что меняется для жителей и что с этим делать — коротко и по делу.")
+    page = SeoPage("Новости Сортировки — Сортировка 24", "Новости района, транспорт, события, погода и памятки для жителей Сортировки.",
+                   path, "Новости Сортировки", "Что происходит в районе и что меняется для жителей — коротко и по делу.")
     if not db_manager.async_session_maker:
         page.robots = "noindex, follow"
         return page

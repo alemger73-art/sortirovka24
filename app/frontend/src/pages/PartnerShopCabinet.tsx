@@ -2,7 +2,7 @@
  *  Sign-in: the app account with the shop's number opens it by itself; otherwise the shop's Telegram bot
  *  («🛠 Кабинет магазина») gives a one-time #code. Either becomes a 30-day token. */
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link, useLocation, useParams } from 'react-router-dom';
+import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom';
 import { getAccountToken } from '@/lib/accountApi';
 import { Check, Copy, ExternalLink, LogOut, MapPin, MessageSquare, Pencil, Phone, Plus, RefreshCw, Search, Send, Store } from 'lucide-react';
 import Layout from '@/components/Layout';
@@ -110,7 +110,11 @@ function Stat({ label, value, accent }: { label: string; value: string; accent?:
 type Section = { data: Cabinet; slug: string; token: string; accent: string };
 
 function Orders({ data, slug, token, accent, onChange, onRefresh }: Section & { onChange: (o: CabinetOrder) => void; onRefresh: () => void }) {
-  const [filter, setFilter] = useState<OrderStatus | 'active'>('active');
+  // A notification opens the shop at its order: the right section of the list and the order itself in view.
+  const wanted = Number(useSearchParams()[0].get('order')) || 0;
+  const target = data.orders.find(o => o.id === wanted);
+  const [filter, setFilter] = useState<OrderStatus | 'active'>(target?.status === 'done' || target?.status === 'cancelled' ? target.status : 'active');
+  useEffect(() => { document.getElementById(`shop-order-${wanted}`)?.scrollIntoView({ block: 'center' }); }, [wanted]);
   const [busy, setBusy] = useState(0);
   const [failed, setFailed] = useState('');
   const shown = data.orders.filter(o => filter === 'active' ? o.status === 'new' || o.status === 'accepted' : o.status === filter);
@@ -128,8 +132,9 @@ function Orders({ data, slug, token, accent, onChange, onRefresh }: Section & { 
       <button onClick={onRefresh} aria-label="Обновить" className="ml-auto flex h-10 w-10 shrink-0 items-center justify-center rounded-full border dark:border-gray-700"><RefreshCw className="h-4 w-4" /></button>
     </div>
     {failed && <p role="alert" className="mt-2 text-sm text-red-600">{failed}</p>}
+    {wanted > 0 && !target && <p role="status" className="mt-2 text-sm text-gray-500">Заказа №{wanted} нет среди последних.</p>}
     {shown.length === 0 && <p className="py-10 text-center text-gray-500">{filter === 'active' ? 'Новых заказов пока нет. Они появятся здесь и в Telegram.' : 'Здесь пока пусто.'}</p>}
-    <ul className="mt-3 space-y-3">{shown.map(o => <li key={o.id} className="rounded-[22px] border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-gray-900">
+    <ul className="mt-3 space-y-3">{shown.map(o => <li key={o.id} id={`shop-order-${o.id}`} className="rounded-[22px] border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-gray-900" style={o.id === wanted ? { borderColor: accent, boxShadow: `0 0 0 1px ${accent}` } : undefined}>
       <div className="flex items-center justify-between gap-2">
         <h3 className="font-bold">Заказ №{o.id}</h3>
         <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${STATUS_STYLE[o.status]}`}>{data.statuses[o.status]}{o.accepted_by && o.status !== 'new' ? ` · ${o.accepted_by}` : ''}</span>

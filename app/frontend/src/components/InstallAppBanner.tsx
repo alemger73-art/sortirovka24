@@ -32,14 +32,22 @@ export default function InstallAppBanner({ manual = false }: { manual?: boolean 
   }, []);
   useEffect(() => { if (visible) pwaEvent('pwa_install_cta_shown'); }, [visible]);
   const install = () => startInstall({ busy, setBusy, setHelp });
+  // Inside Instagram and the like notifications cannot work, so the way out to the real browser is named as it is.
+  const offer = !manual && environment.embedded
+    ? { title: tx(`Откройте сайт в ${environment.ios ? 'Safari' : 'Chrome'}`, `Сайтты ${environment.ios ? 'Safari' : 'Chrome'}-да ашыңыз`),
+      text: tx('Сейчас он открыт внутри другого приложения. Здесь не приходят уведомления о заказах, отключениях и итогах конкурса.', 'Қазір ол басқа қолданбаның ішінде ашық. Мұнда тапсырыс, өшіру және байқау қорытындысы туралы хабарландыру келмейді.'),
+      action: environment.ios ? tx('Показать, как', 'Қалай екенін көрсету') : tx('Открыть в Chrome', 'Chrome-да ашу') }
+    : { title: tx('Приложение «Сортировка 24»', '«Сортировка 24» қолданбасы'),
+      text: tx('«Сортировка 24» появится на главном экране и будет открываться как приложение.', '«Сортировка 24» басты экранда пайда болып, қолданба ретінде ашылады.'),
+      action: tx('Установить', 'Орнату') };
   if (isPwaStandalone() || !visible) return null;
   return <>
-    <div data-install-banner data-ready={ready} className={manual ? '' : 'fixed inset-x-0 z-[45] p-3 bottom-[calc(3.75rem+env(safe-area-inset-bottom,0px))] md:bottom-3'}>
+    <div data-install-banner data-ready={ready} className={manual ? '' : 'fixed inset-x-0 z-[45] p-3 bottom-[calc(4.0625rem+env(safe-area-inset-bottom,0px))] md:bottom-3'}>
       <div className="mx-auto flex max-w-lg gap-3 rounded-2xl border border-blue-200 bg-white p-4 shadow-lg dark:border-blue-900 dark:bg-gray-900">
         <img src="/icon-192-v4.png" alt="" className="h-12 w-12 rounded-xl" />
-        <div className="min-w-0 flex-1"><p className="font-semibold">{tx('Приложение «Сортировка 24»', '«Сортировка 24» қолданбасы')}</p>
-          <p className="mt-1 text-sm text-gray-500">{tx('«Сортировка 24» появится на главном экране и будет открываться как приложение.', '«Сортировка 24» басты экранда пайда болып, қолданба ретінде ашылады.')}</p>
-          <button disabled={busy} onClick={() => void install()} className="mt-3 flex min-h-11 items-center gap-2 rounded-xl bg-blue-600 px-4 py-2 text-white"><Download size={18} />{busy ? tx('Открываем…', 'Ашылуда…') : tx('Установить', 'Орнату')}</button>
+        <div className="min-w-0 flex-1"><p className="font-semibold">{offer.title}</p>
+          <p className="mt-1 text-sm text-gray-500">{offer.text}</p>
+          <button disabled={busy} onClick={() => void install()} className="mt-3 flex min-h-11 items-center gap-2 rounded-xl bg-blue-600 px-4 py-2 text-white"><Download size={18} />{busy ? tx('Открываем…', 'Ашылуда…') : offer.action}</button>
         </div>
         {!manual && <button aria-label="Закрыть предложение установки" className="self-start p-2" onClick={() => { try { localStorage.setItem('s24_install_dismissed_at', String(Date.now())); } catch { /* storage optional */ } setDismissed(true); }}><X size={20} /></button>}
       </div>

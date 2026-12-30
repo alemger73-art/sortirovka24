@@ -1348,28 +1348,40 @@ async def bonus_rules(
     return rules
 
 
+NOTIFICATION_SCOPE = "^(personal|shop)$"
+
+
 @router.get("/notifications")
 async def list_notifications(
     authorization: str | None = Header(default=None, alias="Authorization"),
     db: AsyncSession = Depends(get_db),
     limit: int = 50,
     unread_only: bool = False,
+    scope: str | None = Query(default=None, pattern=NOTIFICATION_SCOPE),
+    shop: str | None = Query(default=None, max_length=80),
+    before: int | None = Query(default=None, ge=1),
 ):
-    from services.user_notifications import list_user_notifications, unread_notification_count
+    from services.partner_shop_cabinet import notices_without_customer
+    from services.user_notifications import SHOP_ENTITY, list_user_notifications, unread_notification_count
 
     user = await _current_user(db, authorization)
-    rows = await list_user_notifications(
-        db, str(user.id), limit=min(max(limit, 1), 100), unread_only=unread_only
-    )
+    size = min(max(limit, 1), 100)
+    rows = await list_user_notifications(db, str(user.id), limit=size + 1, unread_only=unread_only, scope=scope, shop=shop, before=before)
+    more, rows = len(rows) > size, rows[:size]
     unread = await unread_notification_count(db, str(user.id))
+    work = await unread_notification_count(db, str(user.id), "shop")
+    safe = await notices_without_customer(db, [r for r in rows if r.entity_type == SHOP_ENTITY])
     return {
         "unread_count": unread,
+        "unread": {"personal": unread - work, "shop": work if not shop else await unread_notification_count(db, str(user.id), "shop", shop)},
+        "has_more": more,
         "items": [
             {
                 "id": row.id,
                 "category": row.category,
                 "title": row.title,
                 "body": row.body,
+                **safe.get(row.id, {}),
                 "path": row.path,
                 "entity_type": row.entity_type,
                 "entity_id": row.entity_id,
@@ -1400,11 +1412,14 @@ async def read_notification(
 async def read_all_notifications(
     authorization: str | None = Header(default=None, alias="Authorization"),
     db: AsyncSession = Depends(get_db),
+    scope: str | None = Query(default=None, pattern=NOTIFICATION_SCOPE),
+    shop: str | None = Query(default=None, max_length=80),
+    up_to: int | None = Query(default=None, ge=1),
 ):
     from services.user_notifications import mark_all_notifications_read
 
     user = await _current_user(db, authorization)
-    count = await mark_all_notifications_read(db, str(user.id))
+    count = await mark_all_notifications_read(db, str(user.id), scope=scope, shop=shop, up_to=up_to)
     return {"success": True, "marked": count}
 
 
@@ -1691,29 +1706,30 @@ async def delete_address(
     return {"success": True}
 
 
-@router.get("/cabinet")
-async def cabinet(
-    authorization: str | None = Header(default=None, alias="Authorization"),
-    db: AsyncSession = Depends(get_db),
-):
-    user = await _current_user(db, authorization)
-    from services.cabinet_modules import availability, source_visible
-    modules = await availability(db)
-    await _maybe_promote_master_role(db, user)
-    bonus_rows = (
-        await db.execute(select(Bonus).where(Bonus.user_id == str(user.id)).order_by(desc(Bonus.id)).limit(100))
-    ).scalars().all()
-    order_rows = (
-        await db.execute(select(Order).where(Order.user_id == str(user.id)).order_by(desc(Order.id)).limit(100))
-    ).scalars().all()
-    food_rows = await list_owned_history(db, Food_orders, user, phone_field='customer_phone') if modules['food'] else []
-    complaint_rows = await list_owned_history(db, Complaints, user) if modules['complaints'] else []
-    announcement_rows = await list_owned_history(db, Announcements, user) if modules['announcements'] else []
-    real_estate_rows = await list_owned_history(db, Real_estate, user) if modules['real_estate'] else []
-    master_request_rows = await list_owned_history(db, Master_requests, user, limit=50) if modules['masters'] else []
-    address_rows = await _list_user_addresses(db, str(user.id))
-    become_rows = await list_owned_history(db, Become_master_requests, user, limit=10) if modules['masters'] else []
+def _item_ids(order_items: Any) -> list[int]:
+    """Menu ids of the lines; gifts («gift:…») and broken rows have none."""
+    try:
+        lines = json.loads(order_items) if isinstance(order_items, str) else order_items or []
+        return [int(line["id"]) for line in lines if isinstance(line, dict) and str(line.get("id") or "").isdigit()]
+    except (ValueError, TypeError):
+        return []
+
+
+async def _food_photos(db: AsyncSession, orders: list) -> dict[int, str]:
+    """Photos of the dishes from today's menu; a dish that has left the menu keeps its name and price without a photo."""
+    from models.food_items import Food_items
+    ids = {i for order in orders for i in _item_ids(order.order_items)}
+    if not ids:
+        return {}
+    rows = await db.execute(select(Food_items.id, Food_items.image_url).where(Food_items.id.in_(ids)))
+    return {i: url for i, url in rows if url}
+
+
+async def _merged_orders(db: AsyncSession, user: User, modules: dict[str, bool], food_rows: list, order_rows: list) -> list[dict]:
+    """Every purchase of the account across the app, newest first."""
+    from services.cabinet_modules import source_visible
     detailed_food_ids = {f.id for f in food_rows}
+    photos = await _food_photos(db, food_rows[:100])
 
     merged_orders = [
         {"id": o.id, "type": o.order_type, "status": o.status, "amount": o.amount, "details": o.details, "created_at": o.created_at.isoformat() if o.created_at else None}
@@ -1736,7 +1752,9 @@ async def cabinet(
             "customer_name": f.customer_name,
             "customer_phone": f.customer_phone,
             "comment": f.comment,
+            "scheduled_for": f.scheduled_for,
             "store_path": "/food",
+            "item_images": {i: photos[i] for i in _item_ids(f.order_items) if i in photos},
             "created_at": f.created_at,
         }
         for f in food_rows[:100]
@@ -1759,6 +1777,32 @@ async def cabinet(
         merged_orders.extend(await orders_of_user(db, str(user.id)))
 
     merged_orders.sort(key=lambda item: str(item.get("created_at") or ""), reverse=True)
+    return merged_orders
+
+
+@router.get("/cabinet")
+async def cabinet(
+    authorization: str | None = Header(default=None, alias="Authorization"),
+    db: AsyncSession = Depends(get_db),
+):
+    user = await _current_user(db, authorization)
+    from services.cabinet_modules import availability
+    modules = await availability(db)
+    await _maybe_promote_master_role(db, user)
+    bonus_rows = (
+        await db.execute(select(Bonus).where(Bonus.user_id == str(user.id)).order_by(desc(Bonus.id)).limit(100))
+    ).scalars().all()
+    order_rows = (
+        await db.execute(select(Order).where(Order.user_id == str(user.id)).order_by(desc(Order.id)).limit(100))
+    ).scalars().all()
+    food_rows = await list_owned_history(db, Food_orders, user, phone_field='customer_phone') if modules['food'] else []
+    complaint_rows = await list_owned_history(db, Complaints, user) if modules['complaints'] else []
+    announcement_rows = await list_owned_history(db, Announcements, user) if modules['announcements'] else []
+    real_estate_rows = await list_owned_history(db, Real_estate, user) if modules['real_estate'] else []
+    master_request_rows = await list_owned_history(db, Master_requests, user, limit=50) if modules['masters'] else []
+    address_rows = await _list_user_addresses(db, str(user.id))
+    become_rows = await list_owned_history(db, Become_master_requests, user, limit=10) if modules['masters'] else []
+    merged_orders = await _merged_orders(db, user, modules, food_rows, order_rows)
 
     return {
         "profile": _to_user_response(user),
@@ -1820,6 +1864,41 @@ def _serialize_food_order_detail(row: Food_orders) -> dict:
     }
 
 
+async def _order_bonuses(db: AsyncSession, row: Food_orders) -> dict:
+    """What the discount of this order was made of and the bonuses really added for it."""
+    earned = await db.scalar(select(func.coalesce(func.sum(Bonus.points), 0)).where(
+        Bonus.order_id == row.id, Bonus.kind.in_(("EARN", "WELCOME"))))
+    try:
+        promo = json.loads(row.pricing_snapshot or "{}").get("promo_code")
+    except (ValueError, TypeError, AttributeError):
+        promo = None
+    return {"bonus_used": float(row.bonus_discount_amount or 0), "promo_discount": float(row.promo_discount_amount or 0),
+            "promo_code": promo, "bonus_earned": float(earned or 0)}
+
+
+ACTIVE_ORDERS_END = ("done", "delivered", "completed", "cancelled", "canceled", "refunded")
+
+
+@router.get("/orders")
+async def my_orders(
+    authorization: str | None = Header(default=None, alias="Authorization"),
+    db: AsyncSession = Depends(get_db),
+    state: str = Query(default="all", pattern="^(all|active|finished)$"),
+    offset: int = Query(default=0, ge=0, le=500),
+    limit: int = Query(default=10, ge=1, le=50),
+):
+    """A page of the purchases; the list in the cabinet asks for more as the person scrolls."""
+    from services.cabinet_modules import availability
+    user = await _current_user(db, authorization)
+    modules = await availability(db)
+    food_rows = await list_owned_history(db, Food_orders, user, phone_field='customer_phone') if modules['food'] else []
+    order_rows = (await db.execute(select(Order).where(Order.user_id == str(user.id)).order_by(desc(Order.id)).limit(100))).scalars().all()
+    rows = await _merged_orders(db, user, modules, food_rows, order_rows)
+    active = [o for o in rows if o.get("status") not in ACTIVE_ORDERS_END]
+    chosen = {"all": rows, "active": active, "finished": [o for o in rows if o.get("status") in ACTIVE_ORDERS_END]}[state]
+    return {"items": chosen[offset:offset + limit], "total": len(chosen), "active": len(active)}
+
+
 @router.get("/orders/{source}/{order_id}")
 async def cabinet_order_detail(
     source: str,
@@ -1850,6 +1929,8 @@ async def cabinet_order_detail(
             cash_given_amount=row.cash_given_amount, change_amount=row.change_amount)
         events = (await db.scalars(select(FoodOrderEvent).where(FoodOrderEvent.order_id == row.id,
             FoodOrderEvent.public_data.isnot(None)).order_by(FoodOrderEvent.id.desc()))).all()
+        data['item_images'] = await _food_photos(db, [row])
+        data.update(await _order_bonuses(db, row))
         data['receipt_changes'] = [public for event in events if (public := public_receipt_event(event))]
         from services.dam_payment_flow import current_payment, invoice_view
         data.update(invoice_view(await current_payment(db, row)))
@@ -1857,6 +1938,13 @@ async def cabinet_order_detail(
         data['can_edit_receipt'] = dam and await customer_edit_allowed(db, row)
         data['can_request_receipt_change'] = dam and row.status in ('new', 'confirmed', 'preparing', 'ready') and await customer_changes_on(db)
         return data
+
+    if source == "shop":
+        from services.partner_shop import orders_of_user
+        own = await orders_of_user(db, str(user.id), limit=1, order_id=order_id)
+        if not own:
+            raise HTTPException(status_code=404, detail="Order not found")
+        return own[0]
 
     for type_key, label, store_path, model in STORE_ORDER_SOURCES:
         if type_key != source:

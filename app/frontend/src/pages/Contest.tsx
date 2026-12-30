@@ -2,19 +2,22 @@
  * «Новогодняя Сортировка» — /konkurs: yard, house, window/balcony, snowman and New Year pet of the district.
  * Residents send photos, the owner checks them, everyone signed in votes once a day in each nomination (each voting day
  * is a ticket in the voters' draw), participants share their entry link, the owner names winners and holds the draw.
- * /konkurs?e=ID opens that entry.
+ * Places follow the votes at once. A card opens to the full screen with whole photos; /konkurs?e=ID opens that entry.
  */
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppWindow, Camera, Check, Gift, Home, Loader2, PawPrint, Share2, Snowflake, Ticket, Trash2, Trees, Trophy, X } from 'lucide-react';
-import { useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
+import ContestEntryView from '@/components/ContestEntryView';
 import Layout from '@/components/Layout';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { usePageSeo } from '@/hooks/usePageSeo';
 import { getAccountToken } from '@/lib/accountApi';
 import { openAuthPrompt } from '@/lib/localAuth';
 import { shrinkPhoto } from '@/lib/photo';
-import { contestApi, dayLabel, entryLink, photoUrl, type ContestView, type Nomination, type OwnEntry, type PublicEntry } from '@/lib/contest';
+import PushMoment, { canOffer, usePushState } from '@/components/PushMoment';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
+import { contestApi, dayLabel, entryLink, photoUrl, voteEnd, type ContestView, type Nomination, type OwnEntry, type PublicEntry } from '@/lib/contest';
 import '@/styles/contest.css';
 
 type Say = (ru: string, kz: string) => string;
@@ -55,8 +58,8 @@ function nextDay(iso: string): string {
   return d.toISOString().slice(0, 10);
 }
 
-function askLogin(say: Say, why: 'vote' | 'apply') {
-  openAuthPrompt('/konkurs', why === 'vote'
+function askLogin(say: Say, why: 'vote' | 'apply', entryId?: number) {
+  openAuthPrompt(entryId ? `/konkurs?e=${entryId}` : '/konkurs', why === 'vote'
     ? { title: say('Войдите, чтобы проголосовать', 'Дауыс беру үшін кіріңіз'), text: say('Голос привязан к номеру телефона — так никто не накрутит.', 'Дауыс телефон нөміріне байланады — ешкім алдай алмайды.') }
     : { title: say('Войдите, чтобы участвовать', 'Қатысу үшін кіріңіз'), text: say('Заявку подают по номеру телефона, чтобы мы могли связаться с победителем.', 'Жеңімпазбен хабарласу үшін өтінім телефон нөмірі арқылы беріледі.') });
 }
@@ -66,8 +69,8 @@ function Steps({ view, say, kz }: { view: ContestView; say: Say; kz: boolean }) 
   const s = view.settings;
   const steps = [
     { key: 'apply', title: say('Заявки', 'Өтінімдер'), when: `${dayLabel(s.apply_from, kz)} – ${dayLabel(s.apply_to, kz)}` },
-    { key: 'vote', title: say('Голосование', 'Дауыс беру'), when: `${dayLabel(s.vote_from, kz)} – ${dayLabel(s.vote_to, kz)}` },
-    { key: 'results', title: say('Итоги и подарки', 'Қорытынды мен сыйлықтар'), when: dayLabel(nextDay(s.vote_to), kz) },
+    { key: 'vote', title: say('Голосование', 'Дауыс беру'), when: `${dayLabel(s.vote_from, kz)} – ${voteEnd(s, kz)}` },
+    { key: 'results', title: say('Итоги и подарки', 'Қорытынды мен сыйлықтар'), when: dayLabel(s.vote_close ? s.vote_to : nextDay(s.vote_to), kz) },
   ];
   const order = ['soon', 'apply', 'wait', 'vote', 'results'];
   const at = order.indexOf(view.phase);
@@ -88,31 +91,56 @@ function Steps({ view, say, kz }: { view: ContestView; say: Say; kz: boolean }) 
 }
 
 /* ------------------------------ entry card ------------------------------ */
-function EntryCard({ entry, say, canVote, votedHere, busy, focused, onVote, voteFrom }: {
-  entry: PublicEntry; say: Say; canVote: boolean; votedHere: boolean; busy: boolean; focused: boolean; onVote: () => void; voteFrom?: string;
-}) {
+/** The question after a vote is asked once a day: five votes in a row must not bring it five times. */
+function firstAskToday(): boolean {
+  const key = 's24_vote_push_asked', day = new Date().toDateString();
+  try { if (localStorage.getItem(key) === day) return false; localStorage.setItem(key, day); } catch { /* private mode: ask */ }
+  return true;
+}
+
+type EntryProps = { entry: PublicEntry; say: Say; canVote: boolean; votedHere: boolean; busy: boolean; onVote: () => void; voteFrom?: string; votedFor?: string };
+
+/** Votes, sharing and the vote button: the same on the card and in the opened entry. */
+function EntryActions({ entry, say, canVote, votedHere, busy, onVote, voteFrom, votedFor }: EntryProps) {
+  return (
+    <>
+      {entry.votes !== null && <span className="kn-votes">{say(`Голосов: ${entry.votes}`, `Дауыс: ${entry.votes}`)}</span>}
+      {voteFrom && <span className="kn-soon">{say(`Голосование с ${voteFrom}`, `Дауыс беру ${voteFrom} бастап`)}</span>}
+      {entry.mine && <span className="kn-mine">{say('Ваша заявка', 'Сіздің өтінім')}</span>}
+      <button type="button" className="kn-icon" onClick={() => void shareEntry(entry, say)} aria-label={say('Поделиться', 'Бөлісу')}><Share2 size={18} /></button>
+      {(canVote || votedHere) && !entry.mine && (
+        <button type="button" className="kn-vote" onClick={onVote} disabled={busy || votedHere}>
+          {votedHere ? <><Check size={16} />{say('Голос на сегодня', 'Бүгінгі дауыс')}</> : say('Голосовать', 'Дауыс беру')}
+        </button>
+      )}
+      {votedFor && !entry.mine && (
+        <>
+          <button type="button" className="kn-vote is-move" onClick={onVote} disabled={busy}>{say('Перенести голос сюда', 'Дауысты осында ауыстыру')}</button>
+          <span className="kn-used">{votedFor}</span>
+        </>
+      )}
+    </>
+  );
+}
+
+function EntryCard({ focused, onOpen, ...props }: EntryProps & { focused: boolean; onOpen: (photo: number) => void }) {
+  const { entry, say } = props;
   return (
     <article id={`kn-e-${entry.id}`} className={`kn-card${entry.place ? ` is-place-${entry.place}` : ''}${focused ? ' is-focused' : ''}`}>
-      <div className="kn-photos" tabIndex={0} aria-label={say('Фото участника', 'Қатысушы фотолары')}>
-        {entry.photos.map((p, i) => <img key={p} src={photoUrl(p)} alt={i === 0 ? entry.title : ''} loading="lazy" decoding="async" />)}
+      <div className="kn-photos">
+        {entry.photos.map((p, i) => (
+          <button key={p} type="button" onClick={() => onOpen(i)} aria-label={say(`Открыть фото ${i + 1}: ${entry.title}`, `${i + 1}-фотоны ашу: ${entry.title}`)}>
+            <img src={photoUrl(p)} alt="" loading="lazy" decoding="async" />
+          </button>
+        ))}
       </div>
-      {entry.photos.length > 1 && <span className="kn-count">{say(`${entry.photos.length} фото →`, `${entry.photos.length} фото →`)}</span>}
-      {entry.place && <span className="kn-place"><Trophy size={14} />{say(`${entry.place} место`, `${entry.place} орын`)}</span>}
+      {entry.photos.length > 1 && <span className="kn-count">{entry.photos.length} фото →</span>}
+      {entry.place && <span className={`kn-medal is-${Math.min(entry.place, 4)}`}><Trophy size={14} />{say(`${entry.place} место`, `${entry.place} орын`)}</span>}
       <div className="kn-card-body">
-        <h3>{entry.title}</h3>
+        <h3><button type="button" onClick={() => onOpen(0)}>{entry.title}</button></h3>
         <p className="kn-street">{entry.street}</p>
         {entry.about && <p className="kn-about">{entry.about}</p>}
-        <div className="kn-card-foot">
-          {entry.votes !== null && <span className="kn-votes">{say(`Голосов: ${entry.votes}`, `Дауыс: ${entry.votes}`)}</span>}
-          {voteFrom && <span className="kn-soon">{say(`Голосование с ${voteFrom}`, `Дауыс беру ${voteFrom} бастап`)}</span>}
-          {entry.mine && <span className="kn-mine">{say('Ваша заявка', 'Сіздің өтінім')}</span>}
-          <button type="button" className="kn-icon" onClick={() => void shareEntry(entry, say)} aria-label={say('Поделиться', 'Бөлісу')}><Share2 size={18} /></button>
-          {(canVote || votedHere) && !entry.mine && (
-            <button type="button" className="kn-vote" onClick={onVote} disabled={busy || votedHere}>
-              {votedHere ? <><Check size={16} />{say('Голос на сегодня', 'Бүгінгі дауыс')}</> : say('Голосовать', 'Дауыс беру')}
-            </button>
-          )}
-        </div>
+        <div className="kn-card-foot"><EntryActions {...props} /></div>
       </div>
     </article>
   );
@@ -250,30 +278,53 @@ export default function ContestPage() {
   const [error, setError] = useState('');
   const [tab, setTab] = useState<Nomination | 'all'>('all');
   const [busy, setBusy] = useState(false);
-  const [params] = useSearchParams();
-  const focusId = Number(params.get('e')) || 0;
+  const [params, setParams] = useSearchParams();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const openId = Number(params.get('e')) || 0;
+  const [sharedId] = useState(openId);
+  const [startPhoto, setStartPhoto] = useState(0);
 
   const load = useCallback(() => contestApi.view().then(setView).catch((e) => setError(errText(e))), []);
   useEffect(() => { void load(); }, [load]);
 
-  // A shared link opens the entry's nomination and scrolls to it once the list is there.
-  const focusEntry = view?.entries.find((e) => e.id === focusId);
+  // Someone who left the page open sees fresh votes and places when they come back to it.
   useEffect(() => {
-    if (!focusEntry) return;
-    setTab(focusEntry.nomination);
-    const timer = window.setTimeout(() => document.getElementById(`kn-e-${focusEntry.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 150);
-    return () => window.clearTimeout(timer);
-  }, [focusEntry]);
+    const refresh = () => { if (document.visibilityState === 'visible') void load(); };
+    document.addEventListener('visibilitychange', refresh);
+    return () => document.removeEventListener('visibilitychange', refresh);
+  }, [load]);
+
+  // Behind an entry opened by a shared link the list is already at its card.
+  const loaded = !!view;
+  useEffect(() => {
+    if (loaded && sharedId) document.getElementById(`kn-e-${sharedId}`)?.scrollIntoView({ block: 'center' });
+  }, [loaded, sharedId]);
+
+  const openEntry = (id: number, photo: number) => {
+    setStartPhoto(photo);
+    setParams({ e: String(id) }, { state: { fromList: true }, preventScrollReset: true });
+  };
+  /** The phone's «Back» closes the entry too, so closing one opened from the list is a step back. */
+  const closeEntry = () => {
+    if (location.state?.fromList) navigate(-1);
+    else setParams({}, { replace: true, preventScrollReset: true });
+  };
 
   const shown = useMemo(() => (view?.entries || []).filter((e) => tab === 'all' || e.nomination === tab), [view, tab]);
 
+  const [thanks, setThanks] = useState(false);
+  const [pushState] = usePushState();
+
   async function vote(entry: PublicEntry) {
-    if (!getAccountToken()) { askLogin(say, 'vote'); return; }
+    if (!getAccountToken()) { askLogin(say, 'vote', entry.id); return; }
+    const moved = !!view?.mine.votes[entry.nomination];
     setBusy(true);
     try {
       await contestApi.vote(entry.id);
-      toast.success(say('Спасибо, голос принят!', 'Рақмет, дауысыңыз қабылданды!'));
+      toast.success(moved ? say(`Голос перенесён: ${entry.title}`, `Дауыс ауыстырылды: ${entry.title}`) : say('Спасибо, голос принят!', 'Рақмет, дауысыңыз қабылданды!'));
       await load();
+      if (canOffer(pushState) && firstAskToday()) setThanks(true);
     } catch (e) {
       toast.error(errText(e));
     } finally {
@@ -289,6 +340,22 @@ export default function ContestPage() {
   if (error) return <Layout><div className="kn"><p className="kn-empty" role="alert">{error}</p></div></Layout>;
   if (!view) return <Layout><div className="kn kn-loading"><Loader2 className="kn-spin" size={28} /></div></Layout>;
 
+  const opened = view.entries.find((e) => e.id === openId);
+  /** Whose today's vote of this nomination is: it can be moved to this entry till the day ends. */
+  const usedVote = (e: PublicEntry): string | undefined => {
+    const chosen = view.phase === 'vote' ? view.mine.votes[e.nomination] : undefined;
+    if (!chosen || chosen === e.id) return undefined;
+    const title = view.entries.find((x) => x.id === chosen)?.title || '';
+    return say(`Сегодня ваш голос в номинации «${NOMINATIONS[e.nomination].tabRu}» сейчас за: ${title}. Его можно перенести.`,
+      `Бүгін «${NOMINATIONS[e.nomination].tabKz}» номинациясындағы дауысыңыз: ${title}. Оны ауыстыруға болады.`);
+  };
+  const entryProps = (e: PublicEntry): EntryProps => ({
+    entry: e, say, busy, canVote: view.phase === 'vote' && !view.mine.votes[e.nomination], votedHere: view.mine.votes[e.nomination] === e.id,
+    onVote: () => void vote(e), votedFor: usedVote(e), voteFrom: view.phase === 'apply' ? dayLabel(view.settings.vote_from, kz) : undefined,
+  });
+  const resultsOffer = <PushMoment title={say('Сообщить, кто победил?', 'Кім жеңгенін хабарлайық па?')}
+    text={say('Пришлём итоги конкурса и кому достался салют.', 'Байқау қорытындысын және салют кімге бұйырғанын жібереміз.')}
+    done={say('Готово! Итоги придут на этот телефон.', 'Дайын! Қорытынды осы телефонға келеді.')} />;
   const statusText = { pending: say('На проверке', 'Тексерілуде'), published: say('Участвует', 'Қатысуда'), rejected: say('Нужно поправить', 'Түзету керек') };
 
   return (
@@ -315,7 +382,22 @@ export default function ContestPage() {
           </div>
         </section>
 
+        {opened && (
+          <ContestEntryView key={opened.id} entry={opened} nomination={kz ? NOMINATIONS[opened.nomination].kz : NOMINATIONS[opened.nomination].ru}
+            startAt={startPhoto} say={say} onClose={closeEntry}>
+            <EntryActions {...entryProps(opened)} />
+          </ContestEntryView>
+        )}
+        <Dialog open={thanks} onOpenChange={setThanks}>
+          <DialogContent className="pm-sheet" data-testid="vote-thanks">
+            <DialogTitle>{say('Голос принят!', 'Дауысыңыз қабылданды!')}</DialogTitle>
+            <DialogDescription className="sr-only">{say('Уведомление об итогах конкурса', 'Байқау қорытындысы туралы хабарландыру')}</DialogDescription>
+            {resultsOffer}
+            <button type="button" className="pm-later" onClick={() => setThanks(false)}>{say('Закрыть', 'Жабу')}</button>
+          </DialogContent>
+        </Dialog>
         <div className="kn-in kn-body">
+          {view.phase === 'vote' && Object.keys(view.mine.votes).length > 0 && resultsOffer}
           {view.phase !== 'off' && view.phase !== 'soon' && (
             <section id="entries" className="kn-entries">
               <h2>{say(`Участники конкурса — ${view.entries.length}`, `Байқау қатысушылары — ${view.entries.length}`)}</h2>
@@ -330,17 +412,19 @@ export default function ContestPage() {
                   return <button key={n} type="button" role="tab" aria-selected={tab === n} onClick={() => setTab(n)}>{kz ? NOMINATIONS[n].tabKz : NOMINATIONS[n].tabRu}{count ? ` ${count}` : ''}</button>;
                 })}
               </div>
+              {view.phase === 'vote' && (
+                <p className="kn-note">{say(`Голосуем до ${voteEnd(view.settings, false)}. В день у вас пять голосов: по одному за двор, дом, окно, снеговика и питомца. Места — по голосам среди всех участников, меняются сразу. При равных голосах место общее. Нажмите на фото, чтобы открыть его целиком.`,
+                  `Дауыс беру ${voteEnd(view.settings, true)} дейін. Күніне бес дауысыңыз бар: аула, үй, терезе, аққала және үй жануары үшін бір-бірден. Орындар барлық қатысушылар арасындағы дауыс саны бойынша бірден өзгереді. Дауыс тең болса, орын ортақ. Фотоны толық ашу үшін басыңыз.`)}</p>
+              )}
               {view.phase === 'vote' && tab !== 'all' && (
                 <p className="kn-note">{view.mine.votes[tab]
-                  ? say('Сегодня вы уже голосовали здесь — приходите завтра, это ещё один билетик в розыгрыше!', 'Бүгін осында дауыс бердіңіз — ертең келіңіз, бұл ұтыста тағы бір билет!')
+                  ? say('Сегодня вы уже голосовали здесь. До конца дня голос можно перенести на другого участника, а завтра прийти снова — это ещё один билетик в розыгрыше!', 'Бүгін осында дауыс бердіңіз. Күн соңына дейін дауысты басқа қатысушыға ауыстыра аласыз, ал ертең қайта келіңіз — бұл ұтыста тағы бір билет!')
                   : say('Голосовать можно раз в день в каждой номинации. Каждый день голосования — билетик в розыгрыше подарков.', 'Әр номинацияда күніне бір рет дауыс беруге болады. Дауыс берген әр күн — ұтыста бір билет.')}</p>
               )}
               {shown.length ? (
                 <div className="kn-grid">
                   {shown.map((e) => (
-                    <EntryCard key={e.id} entry={e} say={say} busy={busy} focused={e.id === focusId} canVote={view.phase === 'vote' && !view.mine.votes[e.nomination]}
-                      votedHere={view.mine.votes[e.nomination] === e.id} onVote={() => void vote(e)}
-                      voteFrom={view.phase === 'apply' ? dayLabel(view.settings.vote_from, kz) : undefined} />
+                    <EntryCard key={e.id} {...entryProps(e)} focused={e.id === sharedId} onOpen={(photo) => openEntry(e.id, photo)} />
                   ))}
                 </div>
               ) : (
@@ -402,7 +486,7 @@ export default function ContestPage() {
               <li>{say('Участвуют дворы, подъезды, частные дома, балконы и окна Сортировки, снеговики и питомцы жителей района.', 'Сортировканың аулалары, подъездері, жеке үйлері, балкондары мен терезелері, аудан тұрғындарының аққалалары мен үй жануарлары қатыса алады.')}</li>
               <li>{say('Одна заявка в каждой номинации от одного номера телефона.', 'Бір телефон нөмірінен әр номинацияға бір өтінім.')}</li>
               <li>{say('Каждую заявку проверяем перед публикацией. Имена и телефоны участников не показываем.', 'Әр өтінімді жарияламас бұрын тексереміз. Қатысушылардың аты мен телефоны көрсетілмейді.')}</li>
-              <li>{say('Голосуют жители, вошедшие по номеру телефона: раз в день в каждой номинации, за себя голосовать нельзя.', 'Телефон нөмірімен кірген тұрғындар дауыс береді: әр номинацияда күніне бір рет, өзіңізге беруге болмайды.')}</li>
+              <li>{say('Голосуют жители, вошедшие по номеру телефона: раз в день в каждой номинации, за себя голосовать нельзя. До конца дня голос можно перенести на другого участника этой номинации.', 'Телефон нөмірімен кірген тұрғындар дауыс береді: әр номинацияда күніне бір рет, өзіңізге беруге болмайды.')}</li>
               <li>{say('Каждый день, когда вы голосовали, — билетик в розыгрыше для голосующих. Чем больше дней, тем больше шансов. Розыгрыш — после голосования, один подарок в одни руки.',
                 'Дауыс берген әр күн — дауыс бергендер ұтысындағы билет. Күн көп болған сайын мүмкіндік көп. Ұтыс дауыс беру аяқталған соң, бір адамға бір сыйлық.')}</li>
             </ul>

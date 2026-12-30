@@ -1,6 +1,7 @@
 """Real API/database menu contracts; no client-provided price is authoritative."""
 import json
 import uuid
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 import pytest
 from sqlalchemy import select
@@ -271,3 +272,15 @@ async def test_combo_gift_and_delivery_excluded_from_loyalty_base(menu):
         data,lines,total=await validate_food_order(db,{'restaurant_id':1,'customer_name':'Gift test','customer_phone':customer.normalized_phone,'delivery_method':'delivery','delivery_address':'Test street','payment_method':'cash','selected_gift_id':'free-drink','order_items':json.dumps([{'id':row['id'],'quantity':1}])},staff_quote=True,server_pricing=True,delivery_fee_hint=500,account_user=customer)
         assert lines[-1]['is_gift'] is True and lines[-1]['sum']==0
         assert total==7500 and Decimal(data['loyalty_snapshot']['eligible_amount'])==7000
+
+
+async def test_popular_lists_best_sellers_without_cancelled_and_old_orders(menu):
+    client, maker, _ = menu
+    now = datetime.now(timezone.utc)
+    line = lambda item_id, quantity: json.dumps([{'id': item_id, 'quantity': quantity}])
+    async with maker() as db:
+        for items, status, days in ((line(1, 1), 'done', 1), (line(2, 5), 'done', 2), (line(1, 50), 'cancelled', 1), (line(1, 50), 'done', 45), ('oops', 'done', 1)):
+            db.add(Food_orders(order_items=items, status=status, created_at=(now - timedelta(days=days)).isoformat()))
+        await db.commit()
+    body = (await client.get(BASE + '/popular')).json()
+    assert body['item_ids'][:2] == [2, 1]

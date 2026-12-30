@@ -1,10 +1,10 @@
 /* «Новогодняя Сортировка» contest page. Night-blue hero with a snow edge, calm cards below; light and dark. */
-.kn {
+.kn, .kn-view {
   --kn-bg: #f1f6fd; --kn-surface: #ffffff; --kn-line: #d6e4f5; --kn-ink: #10203f; --kn-muted: #50607c;
   --kn-gold: #a8660c; --kn-berry: #9b1c33; --kn-accent: #1f56c8; --kn-soft: #e8f0fc;
-  background: var(--kn-bg); color: var(--kn-ink); min-height: 70vh; padding-bottom: 40px;
 }
-.dark .kn {
+.kn { background: var(--kn-bg); color: var(--kn-ink); min-height: 70vh; padding-bottom: 40px; }
+.dark .kn, .dark .kn-view {
   --kn-bg: #081634; --kn-surface: #0f2350; --kn-line: rgba(140, 185, 255, .22); --kn-ink: #eef4ff; --kn-muted: #a9b9d8;
   --kn-gold: #f4c46a; --kn-berry: #d2425a; --kn-accent: #8fb6ff; --kn-soft: #132a5c;
 }
@@ -39,7 +39,7 @@
 }
 .kn-primary:active { transform: scale(.97); }
 .kn-primary:disabled { opacity: .5; cursor: not-allowed; }
-.kn :is(a, button, input, textarea):focus-visible { outline: 3px solid #82a4ff; outline-offset: 2px; }
+:is(.kn, .kn-view) :is(a, button, input, textarea):focus-visible { outline: 3px solid #82a4ff; outline-offset: 2px; }
 
 /* body */
 .kn-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 22px; padding-top: 22px; }
@@ -100,18 +100,26 @@
 .kn-card.is-place-1 { border-color: #f4c46a; box-shadow: 0 0 0 2px rgba(244, 196, 106, .45); }
 .kn-photos { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; aspect-ratio: 4 / 3; background: #0a1c45; scrollbar-width: none; }
 .kn-photos::-webkit-scrollbar { display: none; }
-.kn-photos img { flex: 0 0 100%; width: 100%; height: 100%; object-fit: cover; scroll-snap-align: start; }
+.kn-photos button { flex: 0 0 100%; padding: 0; border: 0; background: none; cursor: zoom-in; scroll-snap-align: start; }
+.kn-photos img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .kn-count { position: absolute; top: 10px; right: 10px; font-size: 12px; padding: 3px 8px; border-radius: 999px; background: rgba(7, 20, 51, .65); color: #fff; }
-.kn-place { position: absolute; top: 10px; left: 10px; display: inline-flex; gap: 4px; align-items: center; font-size: 13px; font-weight: 800; padding: 4px 10px; border-radius: 999px; background: #f4c46a; color: #3d2603; }
+.kn-medal { display: inline-flex; gap: 4px; align-items: center; font-size: 13px; font-weight: 800; padding: 4px 10px; border-radius: 999px; background: rgba(7, 20, 51, .72); color: #fff; }
+.kn-medal.is-1 { background: #f4c46a; color: #3d2603; }
+.kn-medal.is-2 { background: #d9e1ec; color: #22304a; }
+.kn-medal.is-3 { background: #e2a274; color: #3b1c08; }
+.kn-card > .kn-medal { position: absolute; top: 10px; left: 10px; }
 .kn-card-body { padding: 12px 14px 14px; display: grid; gap: 4px; flex: 1; }
 .kn-card h3 { margin: 0; font-size: 17px; font-weight: 700; overflow-wrap: anywhere; }
+.kn-card h3 button { padding: 0; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
 .kn-street { margin: 0; font-size: 13px; color: var(--kn-muted); }
 .kn-about { margin: 4px 0 0; font-size: 14px; line-height: 1.45; overflow-wrap: anywhere; }
 .kn-card-foot { margin-top: auto; padding-top: 10px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .kn-votes { font-weight: 800; color: var(--kn-gold); }
+.kn-used { flex-basis: 100%; font-size: 13px; line-height: 1.4; opacity: .75; }
 .kn-mine { font-size: 12px; font-weight: 700; color: var(--kn-accent); }
 .kn-vote { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 16px; border-radius: 12px; border: 0; background: var(--kn-accent); color: #fff; font-weight: 700; cursor: pointer; transition: transform .12s; }
 .dark .kn-vote { color: #071433; }
+.kn-vote.is-move { background: transparent; color: var(--kn-accent); box-shadow: inset 0 0 0 2px var(--kn-accent); }
 .kn-vote:active { transform: scale(.96); }
 .kn-vote:disabled { opacity: .75; cursor: default; }
 
@@ -136,3 +144,26 @@
 }
 .kn-soon { font-size: 13px; font-weight: 700; color: #8e1a30; background: rgba(196, 33, 58, .1); padding: 4px 10px; border-radius: 999px; }
 .kn-entries h2 { font-size: 20px; font-weight: 800; }
+
+/* an opened entry: the whole photo on dark, the story below it (beside it on a wide screen) */
+.kn-view { position: fixed; inset: 0; z-index: 130; display: flex; flex-direction: column; background: #050b1c; outline: none; }
+.kn-view-stage { position: relative; flex: 1; min-height: 0; min-width: 0; }
+.kn-view-strip { display: flex; height: 100%; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scrollbar-width: none; }
+.kn-view-strip::-webkit-scrollbar { display: none; }
+.kn-view-strip img { flex: 0 0 100%; width: 100%; height: 100%; object-fit: contain; scroll-snap-align: start; scroll-snap-stop: always; }
+.kn-view :is(.kn-view-close, .kn-view-arrow) { position: absolute; display: grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 50%; background: rgba(5, 11, 28, .6); color: #fff; cursor: pointer; }
+.kn-view .kn-view-close { top: calc(10px + env(safe-area-inset-top)); right: 10px; }
+.kn-view-arrow { top: 50%; transform: translateY(-50%); }
+.kn-view-arrow.is-prev { left: 8px; }
+.kn-view-arrow.is-next { right: 8px; }
+.kn-view-count { position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%); padding: 3px 12px; border-radius: 999px; background: rgba(5, 11, 28, .65); color: #fff; font-size: 13px; font-weight: 700; }
+.kn-view-info { flex: none; max-height: 45dvh; overflow-y: auto; display: grid; gap: 4px; align-content: start; padding: 14px 16px calc(14px + env(safe-area-inset-bottom)); background: var(--kn-surface); color: var(--kn-ink); border-radius: 18px 18px 0 0; }
+.kn-view-info h3 { margin: 0; font-size: 20px; font-weight: 800; overflow-wrap: anywhere; }
+.kn-view-meta { margin: 0 0 4px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 13px; color: var(--kn-muted); }
+.kn-view-info .kn-medal.is-4 { background: var(--kn-soft); color: var(--kn-ink); }
+.kn-view.is-bare .kn-view-info { display: none; }
+@media (min-width: 900px) {
+  .kn-view { flex-direction: row; }
+  .kn-view-info { width: 360px; max-height: none; padding-top: 70px; border-radius: 0; }
+  .kn-view .kn-view-close { background: rgba(5, 11, 28, .8); }
+}

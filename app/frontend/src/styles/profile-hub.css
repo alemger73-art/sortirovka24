@@ -1,0 +1,45 @@
+/* Phone screen «Профиль». Shares the palette and the list of home.css. */
+.ph-top { padding: calc(8px + env(safe-area-inset-top, 0px)) 0 20px; background: radial-gradient(120% 90% at 60% 60%, #0d2a55, transparent 70%) no-repeat; }
+.ph-top.is-winter { background: url('/home/profile-winter.webp') 50% calc(env(safe-area-inset-top, 0px) - 26px) / max(100%, 390px) auto no-repeat; }
+.ph-bar { display: flex; align-items: center; max-width: 1080px; margin: 0 auto; padding: 0 10px 0 26px; }
+.ph .hm-logo { position: relative; width: 36px; height: 36px; border-radius: 11px; font-size: 15px; }
+.ph .hm-logo img { position: absolute; left: -12px; top: -11px; width: 32px; max-width: none; }
+.ph .hm-brand { gap: 10px; }
+.ph .hm-brand-name { font-size: 17px; }
+.ph-switch { flex: none; display: grid; place-items: center; min-width: 46px; height: 48px; border: 0; background: none; color: var(--hm-ink); }
+.ph-switch span { display: grid; place-items: center; min-width: 38px; height: 34px; padding: 0 9px; border: 1px solid #2b4569; border-radius: 9px; background: rgba(12, 28, 54, .5); font: 700 14px var(--hm-font); }
+.ph-switch span svg { width: 20px; height: 20px; }
+.ph-switch.is-bare svg { width: 27px; height: 27px; }
+
+.ph-person { display: flex; align-items: center; gap: 13px; max-width: 1080px; margin: 0 auto; padding: 32px 14px 0 19px; }
+.ph-avatar { flex: none; display: grid; place-items: center; width: 66px; height: 66px; border-radius: 50%; object-fit: cover; background: radial-gradient(circle at 50% 22%, #2f9bff, #0a5fe0 60%, #0a4fc4); box-shadow: inset 0 0 0 1.5px rgba(125, 200, 255, .5), 0 8px 22px rgba(0, 60, 170, .35); font-size: 33px; font-weight: 700; color: #fff; }
+.ph-person > div { flex: 1; min-width: 0; }
+.ph-person h1 { margin: 0; font-size: 25px; line-height: 30px; font-weight: 700; letter-spacing: -.015em; overflow-wrap: anywhere; }
+.ph-person p { margin: 1px 0 0; font-size: 16px; line-height: 22px; color: #dbe6f3; white-space: nowrap; }
+.ph-edit { flex: none; display: grid; place-items: center; width: 48px; height: 48px; border: 0; background: none; color: var(--hm-ink); }
+.ph-edit span { display: grid; place-items: center; width: 36px; height: 36px; border: 1px solid #a9bbd2; border-radius: 50%; background: rgba(9, 22, 44, .55); }
+.ph-edit svg { width: 17px; height: 17px; }
+
+.ph-bonus { position: relative; display: flex; flex-direction: column; justify-content: center; gap: 4px; width: 100%; min-height: 111px; padding: 14px 128px 14px 20px; overflow: hidden; border: 1px solid #1f6fe0; border-radius: 22px; background: linear-gradient(100deg, #0a4fb4, #063a97 45%, #062a78); color: #fff; font-family: var(--hm-font); text-align: left; isolation: isolate; box-shadow: inset 0 1px 0 rgba(120, 200, 255, .35); }
+.ph-bonus::before { content: ''; position: absolute; inset: 0 0 0 auto; width: 160px; z-index: -1; background: url('/home/coins.webp') 100% 50% / auto 100% no-repeat; -webkit-mask: linear-gradient(90deg, transparent, #000 26%); mask: linear-gradient(90deg, transparent, #000 26%); }
+.ph-bonus b { font-size: clamp(22px, 7.9vw, 33px); line-height: 1.15; font-weight: 700; letter-spacing: -.02em; text-shadow: 0 1px 8px rgba(3, 25, 80, .55); }
+.ph-bonus span { display: inline-flex; align-items: center; gap: 8px; font-size: 15px; line-height: 21px; }
+.ph-bonus svg { width: 17px; height: 17px; }
+.ph-bonus:active, .hm-myshop:active { filter: brightness(1.12); }
+
+.hm-myshop { display: flex; align-items: center; gap: 12px; min-height: 64px; margin: 13px 0; padding: 8px 12px 8px 13px; border: 1px solid var(--hm-line); border-radius: 17px; background: var(--hm-surface); }
+.hm-myshop > img { flex: none; width: 47px; height: 47px; border-radius: 50%; object-fit: cover; }
+.hm-myshop > span { flex: 1; min-width: 0; }
+.hm-myshop small { display: block; font-size: 13px; line-height: 18px; font-weight: 600; color: #3fcaf5; }
+.hm-myshop b { display: block; font-size: 16px; line-height: 21px; font-weight: 600; }
+.hm-myshop > svg { flex: none; width: 20px; height: 20px; }
+
+.ph .hm-section { margin-top: 20px; }
+.ph .hm-section > h2 { margin-left: 3px; font-size: 25px; }
+.ph .ph-row { position: relative; gap: 18px; min-height: 52px; padding: 6px 13px 6px 19px; border: 0 !important; font-weight: 600; }
+.ph .ph-row + .ph-row::before { content: ''; position: absolute; left: 14px; right: 13px; top: 0; border-top: 1px solid #2a405a; }
+.ph .ph-row > svg:first-child { flex: none; width: 24px; height: 24px; stroke-width: 1.8; color: #3fcaf5; }
+.ph .ph-row i { flex: none; font: 600 15px/20px var(--hm-font); color: #93a8c2; }
+.ph .ph-row i.is-new { min-width: 30px; padding: 0 8px; border-radius: 10px; background: #ef3340; color: #fff; font-size: 13px; text-align: center; }
+@media (max-width: 359px) { .ph .hm-brand-name { display: none; } }
+@media (min-width: 640px) { .ph .hm-page, .ph-person, .ph-bar { max-width: 640px; } }

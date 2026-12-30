@@ -951,6 +951,11 @@ async def handle_update(db: AsyncSession, client: httpx.AsyncClient, update: dic
                                                      trusted=allowed) or "Готово"
         await tg(client, "answerCallbackQuery", {"callback_query_id": callback_id, "text": answer[:190]})
         return
+    if allowed and data.startswith("su:") and data != "su:x":
+        from services import street_alerts
+        answer = await street_alerts.handle_callback(db, client, data, chat_id, msg) or "Готово"
+        await tg(client, "answerCallbackQuery", {"callback_query_id": callback_id, "text": answer[:190]})
+        return
     if allowed and data.startswith("nb:") and data != "nb:x":
         from services import neighbors
         answer = await neighbors.handle_callback(db, client, data, chat_id, msg) or "Готово"

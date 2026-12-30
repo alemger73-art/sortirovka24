@@ -6,10 +6,11 @@ import logging
 import json
 from datetime import datetime, timezone
 
-def push_category_allowed(preferences, category):
-    key = {'ORDER': 'orders', 'food': 'orders', 'store': 'orders', 'DELIVERY': 'delivery', 'logistics': 'delivery',
+def push_category_allowed(preferences, category, entity_type=None):
+    from services.user_notifications import SHOP_ENTITY
+    key = 'shop' if entity_type == SHOP_ENTITY else {'ORDER': 'orders', 'food': 'orders', 'store': 'orders', 'DELIVERY': 'delivery', 'logistics': 'delivery',
         'NEWS': 'news', 'news': 'news', 'ADVERTISEMENT': 'marketing', 'marketing': 'marketing',
-        'bonus': 'bonuses', 'taxi': 'taxi', 'master': 'master'}.get(category)
+        'bonus': 'bonuses', 'taxi': 'taxi', 'master': 'master', 'announcements': 'announcements'}.get(category)
     if not key:
         return True
     return bool((preferences or {}).get(key, key not in ('news', 'marketing')))
@@ -57,7 +58,7 @@ async def broadcast_push(
     attempted = 0
 
     for device in devices:
-        if not push_category_allowed(device.preferences, (data or {}).get('category', 'SYSTEM')):
+        if not push_category_allowed(device.preferences, (data or {}).get('category', 'SYSTEM'), (data or {}).get('entity_type')):
             continue
         expired = False
         if device.platform == "web":

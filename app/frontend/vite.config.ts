@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react-swc';
 import path from 'path';
 import { VitePWA } from 'vite-plugin-pwa';
 import { viteSourceLocator } from '@metagptx/vite-plugin-source-locator';
+import { splashScreen } from './splash/plugin';
 import { atoms } from '@metagptx/web-sdk/plugins';
 
 process.env.VITE_APP_TITLE ??= process.env.OVERVIEW_TITLE ?? 'Сортировка 24 — цифровой портал района';
@@ -19,6 +20,7 @@ export default defineConfig(({ mode }) => ({
       prefix: 'mgx', // 前缀用于标识源代码位置，不能修改
     }),
     react(),
+    splashScreen(),
     atoms(),
     VitePWA({
       disable: mode === 'mobile',
@@ -30,6 +32,7 @@ export default defineConfig(({ mode }) => ({
         'icon-maskable-192-v4.png',
         'icon-maskable-512-v4.png',
         'apple-touch-icon-v4.png',
+        'splash/winter*.webp',
       ],
       manifest: false,
       workbox: {
@@ -39,7 +42,7 @@ export default defineConfig(({ mode }) => ({
         skipWaiting: false,
         globPatterns: ['**/*.{js,css,ico,png,svg,woff2}'],
         // Photos load when viewed; installing the app should not download every cover.
-        globIgnores: ['gorod/**', 'news-covers/**', 'partners/**', 'food-hero-reference.png', '**/*-v2.png', '**/*-v3.png', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png',
+        globIgnores: ['gorod/**', 'news-covers/**', 'partners/**', 'food-hero-reference.png', '**/*-v2.png', '**/*-v3.png', '**/*-ny.png', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png',
           // Staff screens and maps load on demand: residents installing the app should not download them.
           'assets/Admin*', 'assets/admin*', 'assets/Partner*Admin*', 'assets/PartnerAdminShell*', 'assets/CabinetAdmin*',
           'assets/CabinetDriver*', 'assets/CabinetPartner*', 'assets/Dam{Operator,AlemCourier}*', 'assets/TaxiDriverHub*',

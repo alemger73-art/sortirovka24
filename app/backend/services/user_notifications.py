@@ -19,7 +19,7 @@ from models.auth import User
 from models.user_notifications import UserNotification
 from services.bonus_rewards import find_user_by_phone
 from services.push_broadcast import broadcast_push
-from sqlalchemy import func, select, update
+from sqlalchemy import and_, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 logger = logging.getLogger(__name__)
@@ -561,29 +561,49 @@ async def notify_bonus_refunded(db: AsyncSession, *, user_id: str, points: float
 
 # ── Inbox API helpers ─────────────────────────────────────────────────────────
 
+SHOP_ENTITY = "partner_shop_order"  # orders of somebody else's purchase in the user's own shop
+
+
+def scope_condition(scope: str | None, shop: str | None = None):
+    """«personal» — the user's own purchases and news; «shop» — work of a shop he runs, one shop when named."""
+    work = func.coalesce(UserNotification.entity_type, "") == SHOP_ENTITY
+    if scope == "personal":
+        return ~work
+    if scope == "shop":
+        return and_(work, UserNotification.event_key.startswith(f"shop:{shop}:", autoescape=True)) if shop else work
+    return True
+
+
+async def _visible(db: AsyncSession, user_id: str):
+    from services.cabinet_modules import availability, notification_condition
+    return and_(UserNotification.user_id == str(user_id), notification_condition(await availability(db)))
+
+
 async def list_user_notifications(
     db: AsyncSession,
     user_id: str,
     *,
     limit: int = 50,
     unread_only: bool = False,
+    scope: str | None = None,
+    shop: str | None = None,
+    before: int | None = None,
 ) -> list[UserNotification]:
-    from services.cabinet_modules import availability, notification_condition
-    q = select(UserNotification).where(UserNotification.user_id == str(user_id), notification_condition(await availability(db)))
+    q = select(UserNotification).where(await _visible(db, user_id), scope_condition(scope, shop))
     if unread_only:
         q = q.where(UserNotification.is_read.is_(False))
+    if before:
+        q = q.where(UserNotification.id < before)
     q = q.order_by(UserNotification.id.desc()).limit(limit)
     return list((await db.execute(q)).scalars().all())
 
 
-async def unread_notification_count(db: AsyncSession, user_id: str) -> int:
-    from services.cabinet_modules import availability, notification_condition
-    visible = notification_condition(await availability(db))
+async def unread_notification_count(db: AsyncSession, user_id: str, scope: str | None = None, shop: str | None = None) -> int:
     return int(
         await db.scalar(
             select(func.count())
             .select_from(UserNotification)
-            .where(UserNotification.user_id == str(user_id), UserNotification.is_read.is_(False), visible)
+            .where(await _visible(db, user_id), UserNotification.is_read.is_(False), scope_condition(scope, shop))
         )
         or 0
     )
@@ -599,14 +619,12 @@ async def mark_notification_read(db: AsyncSession, user_id: str, notification_id
     return result.rowcount > 0
 
 
-async def mark_all_notifications_read(db: AsyncSession, user_id: str) -> int:
-    from services.cabinet_modules import availability, notification_condition
-    visible = notification_condition(await availability(db))
-    result = await db.execute(
-        update(UserNotification)
-        .where(UserNotification.user_id == str(user_id), UserNotification.is_read.is_(False), visible)
-        .values(is_read=True)
-    )
+async def mark_all_notifications_read(db: AsyncSession, user_id: str, *, scope: str | None = None, shop: str | None = None, up_to: int | None = None) -> int:
+    """`up_to` is the newest message the person saw: anything that arrived after the tap stays unread."""
+    q = update(UserNotification).where(await _visible(db, user_id), UserNotification.is_read.is_(False), scope_condition(scope, shop))
+    if up_to:
+        q = q.where(UserNotification.id <= up_to)
+    result = await db.execute(q.values(is_read=True).execution_options(synchronize_session=False))
     await db.commit()
     return int(result.rowcount or 0)
 
@@ -641,7 +659,7 @@ async def deliver_queued_notifications(db):
         row = await db.get(UserNotification, notification_id)
         try:
             result = await broadcast_push(db, user_id=row.user_id, title=row.title, body=row.body or '',
-                data={'path':row.path or '/cabinet?tab=notifications','category':row.category,'event_key':row.event_key})
+                data={'path':row.path or '/cabinet?tab=notifications','category':row.category,'event_key':row.event_key, 'entity_type': row.entity_type or ''})
             # Inbox remains authoritative if provider/device is unavailable.
             row.push_status = 'sent' if result['sent'] else 'unavailable' if result.get('skipped') or not result['total'] else 'failed'
         except Exception:

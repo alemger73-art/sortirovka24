@@ -63,6 +63,8 @@ export const MODULE_DEFS: ModuleDef[] = [
 
 /** Sections that are being filled: while switched off they show «скоро» instead of disappearing. */
 export const COMING_SOON: Partial<Record<ModuleKey, { ru: string; kz: string }>> = {
+  masters: { ru: 'Мастера района', kz: 'Аудан шеберлері' },
+  real_estate: { ru: 'Жильё района', kz: 'Аудандағы тұрғын үй' },
   inspectors: { ru: 'Участковые района', kz: 'Аудан учаскелік инспекторлары' },
   transport: { ru: 'Расписание автобусов', kz: 'Автобус кестесі' },
 };

@@ -54,7 +54,7 @@ test('actions are explicit, query and hash agree, unsafe links are rejected', ()
   expect(isFoodBanner({ title: 'Наша акция', banner_type: 'food_delivery', button_url: 'https://example.com' })).toBe(true);
 });
 
-test('all banners are reachable, category and promo clicks work, search stays focused', async ({ page }, info) => {
+test('all banners are reachable, category and promo clicks work, search hides them', async ({ page }) => {
   await setup(page, [
     { id: 1, title: 'Пицца для вечера', subtitle: 'Выберите любимый вкус', button_url: '/food#category=pizza', banner_type: 'food_delivery', active: true, image_url: image },
     { id: 2, title: 'Свежие напитки', button_url: '/food?category=napitki', banner_type: 'food_delivery', active: true },
@@ -65,25 +65,21 @@ test('all banners are reachable, category and promo clicks work, search stays fo
     { id: 7, title: 'Аптека', button_url: '/apteka', banner_type: 'promo', active: true },
   ]);
   await page.goto('/food', { waitUntil: 'domcontentloaded' });
-  await expect(page.locator('.dam-market-brand strong')).toHaveText('DAM ALEM 2.0');
-  await expect(page.getByRole('region', { name: 'Условия доставки' })).toBeVisible();
-  const track = page.getByTestId('food-banner-track');
-  await expect(track.locator('.food-campaign')).toHaveCount(5);
+  const row = page.getByRole('region', { name: 'Предложения' });
+  await expect(row.getByRole('button')).toHaveCount(5);
   await expect(page.getByTestId('food-banner-6')).toHaveCount(0);
   await expect(page.getByTestId('food-banner-7')).toHaveCount(0);
-  await page.getByRole('button', { name: 'Следующие предложения' }).click();
-  await expect.poll(() => track.evaluate(el => el.scrollLeft)).toBeGreaterThan(0);
   await page.getByTestId('food-banner-1').click();
   await expect(page.locator('#dam-category-1 h2')).toBeInViewport();
   await page.getByTestId('food-banner-3').click();
   await expect(page.getByText('Промокод TEST10 применён', { exact: true })).toBeVisible();
   await page.getByRole('searchbox', { name: 'Найти блюдо' }).fill('Лимонад');
-  await expect(track).toHaveCount(0);
-  await expect(page.locator('.dam-menu-facts')).toHaveCount(0);
+  await expect(row).toHaveCount(0);
   await page.getByRole('button', { name: 'Очистить поиск' }).click();
-  await expect(track).toBeVisible();
+  await expect(row).toBeVisible();
+  // One low row: the dishes stay on the first screens.
+  expect((await page.getByTestId('food-banner-1').boundingBox())!.height).toBeLessThanOrEqual(160);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBeTruthy();
-  await page.screenshot({ path: info.outputPath('food-banners.png'), fullPage: true, animations: 'disabled' });
 });
 
 test('admin creates a draft, edits, publishes, reloads storefront, hides and deletes', async ({ page }, info) => {
@@ -161,49 +157,9 @@ test('upload keeps edited text and saves a resolvable image key', async ({ page 
   await expect.poll(() => photo.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBeGreaterThan(0);
 });
 
-test('responsive header, safe insets and delivery facts fit all screen sizes', async ({ page }, info) => {
-  await setup(page);
-  await page.route('**/api/v1/entities/food_settings*', route => route.fulfill({ json: { items: [
-    { setting_key: 'hero_banner_image', setting_value: 'banners/hero.jpg' },
-    { setting_key: 'kitchen_open', setting_value: '00:00' },
-    { setting_key: 'kitchen_close', setting_value: '00:00' },
-  ] } }));
-  await page.goto('/food');
-  await expect(page.locator('.dam-menu-facts')).toBeVisible();
-  for (const width of [320, 390, 768, 1024, 1440]) {
-    await page.setViewportSize({ width, height: 900 });
-    await page.evaluate((native) => {
-      document.documentElement.classList.toggle('native-app', native);
-      window.scrollTo(0, 0);
-    }, width < 1024);
-    const brand = page.locator('.dam-market-brand');
-    await expect(brand).toBeInViewport();
-    await expect.poll(async () => (await brand.boundingBox())!.y).toBeGreaterThanOrEqual(width < 1024 ? 32 : 0);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-    for (const selector of ['.dam-market-header__main', '.dam-market-search', '.dam-market-cart-button', '.dam-menu-facts']) {
-      const box = await page.locator(selector).boundingBox();
-      expect(box!.x).toBeGreaterThanOrEqual(0);
-      expect(box!.x + box!.width).toBeLessThanOrEqual(width + 1);
-    }
-    await page.screenshot({ path: info.outputPath(`responsive-${width}.png`), animations: 'disabled' });
-  }
-  // Header measurement must follow enlarged text as well as viewport changes.
-  await page.setViewportSize({ width: 390, height: 900 });
-  await page.evaluate(() => { document.documentElement.style.fontSize = '20px'; });
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  await expect.poll(() => page.evaluate(() => {
-    const header = document.querySelector('.dam-market-header')!;
-    const stored = parseFloat((document.querySelector('.dam-page') as HTMLElement).style.getPropertyValue('--dam-header-height'));
-    return Math.abs(header.getBoundingClientRect().height - stored);
-  })).toBeLessThan(1);
-  // Delivery time and price stay readable at the top of the menu (2026-11 simple order).
-  await expect(page.locator('.dam-menu-facts')).toContainText('до двери');
-});
-
 test('a combo banner opens the full card that lists what is inside', async ({ page }) => {
   await setup(page, [{ id: 1, title: 'Орбита Биф', button_url: '/food#product=3', banner_type: 'food_delivery', active: true }]);
   await page.goto('/food', { waitUntil: 'domcontentloaded' });
-  await expect(page.getByTestId('food-banner-1')).toContainText('Что внутри');
   await page.getByTestId('food-banner-1').click();
   const contents = page.getByTestId('combo-contents');
   await expect(contents).toBeVisible();

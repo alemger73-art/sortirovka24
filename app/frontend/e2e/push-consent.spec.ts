@@ -73,8 +73,8 @@ test('«Уведомления» in the cabinet always offers to switch push on,
   await page.goto('/cabinet?tab=notifications');
   const status = page.locator('[data-push-status="disabled"]');
   await expect(status).toBeVisible({ timeout: 15000 });
-  await status.getByRole('button', { name: 'Включить уведомления' }).click();
-  await expect(page.locator('[data-push-status="enabled"]')).toContainText('Уведомления на этом телефоне включены');
+  await status.getByRole('button', { name: 'Включить', exact: true }).click();
+  await expect(page.locator('[data-push-status="enabled"]')).toContainText('На этом устройстве включены');
   expect(registered).toHaveLength(1);
   expect((registered[0] as { preferences: { news: boolean; orders: boolean } }).preferences).toMatchObject({ news: false, orders: true });
 });
@@ -99,7 +99,7 @@ test('a busy phone push service is retried and the device still subscribes', asy
   await stubPush(page, registered);
   await flakyPushService(page, 2);
   await page.goto('/cabinet?tab=notifications');
-  await page.locator('[data-push-status="disabled"]').getByRole('button', { name: 'Включить уведомления' }).click();
+  await page.locator('[data-push-status="disabled"]').getByRole('button', { name: 'Включить', exact: true }).click();
   await expect(page.locator('[data-push-status="enabled"]')).toBeVisible({ timeout: 15000 });
   expect(registered).toHaveLength(1);
 });
@@ -109,7 +109,7 @@ test('when the phone push service never answers, the person gets a plain Russian
   await stubPush(page, registered);
   await flakyPushService(page, 10);
   await page.goto('/cabinet?tab=notifications');
-  await page.locator('[data-push-status="disabled"]').getByRole('button', { name: 'Включить уведомления' }).click();
+  await page.locator('[data-push-status="disabled"]').getByRole('button', { name: 'Включить', exact: true }).click();
   await expect(page.getByRole('alert')).toContainText('Служба уведомлений телефона (Google) не ответила', { timeout: 15000 });
   await expect(page.getByText('push service error')).toHaveCount(0);
   expect(registered).toHaveLength(0);

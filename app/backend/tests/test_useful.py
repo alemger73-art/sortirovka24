@@ -121,3 +121,129 @@ async def test_card_pages_have_their_own_title_picture_and_404(env):
     assert card.status_code == 200 and card.title.startswith(CARD['title']) and card.image.endswith('/useful/skip-school.webp')
     assert (await build_seo_page('/useful/draft-card')).status_code == 404
     assert (await build_seo_page('/useful/nothing')).status_code == 404
+
+
+NOW = datetime.now(timezone.utc)
+SOON, PAST = (NOW + timedelta(days=1)).isoformat(), (NOW - timedelta(minutes=1)).isoformat()
+
+
+async def _publish(c, h, slug, **card):
+    res = await c.put(f'{B}/admin/{slug}', json={'card': {**CARD, **card}, 'published': True}, headers=h['panel'])
+    assert res.status_code == 200, res.text
+    return res.json()
+
+
+async def _mark(c, h, slug, **marks):
+    res = await c.patch(f'{B}/admin/{slug}/marks', json=marks, headers=h['panel'])
+    assert res.status_code == 200, res.text
+    return res.json()
+
+
+async def _feed(c, **params):
+    res = await c.get(f'{B}/feed', params=params)
+    assert res.status_code == 200, res.text
+    return res.json()
+
+
+def _slugs(page):
+    return [i['slug'] for i in page['items']]
+
+
+async def test_feed_pages_do_not_repeat_and_reach_every_card(env):
+    c, h = env
+    for i in range(7):
+        await _publish(c, h, f'card-{i}', title=f'Новость номер {i}')
+    seen, before = [], ''
+    while True:
+        page = await _feed(c, limit=3, before=before)
+        seen += _slugs(page)
+        assert page['total'] == 7
+        before = page['next']
+        if not before:
+            break
+    assert len(seen) == len(set(seen)) == 7
+
+
+async def test_one_pinned_card_stands_apart_and_ends_by_itself(env):
+    c, h = env
+    for slug in ('bus', 'park', 'rink'):
+        await _publish(c, h, slug)
+    await _mark(c, h, 'bus', pin_until=SOON, topic='transport')
+    await _mark(c, h, 'park', pin_until=PAST)
+    page = await _feed(c)
+    assert page['pinned']['slug'] == 'bus' and 'bus' not in _slugs(page) and 'park' in _slugs(page)
+    chosen = await _feed(c, topics='transport')
+    assert chosen['pinned'] is None and _slugs(chosen) == ['bus']
+    await _mark(c, h, 'bus', pin_until=None)
+    page = await _feed(c)
+    assert page['pinned'] is None and 'bus' in _slugs(page)
+
+
+async def test_urgent_card_leads_the_feed_until_its_term_and_keeps_its_marks(env):
+    c, h = env
+    await _publish(c, h, 'water', addresses='Лермонтова, 54–60')
+    await _publish(c, h, 'other')
+    assert (await _feed(c))['urgent'] == []
+    before = (await _feed(c))['stamp']
+    await _mark(c, h, 'water', urgent_until=SOON, topic='utilities')
+    page = await _feed(c)
+    assert [u['slug'] for u in page['urgent']] == ['water'] and _slugs(page) == ['other'] and page['stamp'] != before
+    assert page['urgent'][0]['addresses'] == 'Лермонтова, 54–60'
+    assert (await _feed(c, topics='events'))['urgent'] == []
+    again = await _publish(c, h, 'water', addresses='Лермонтова, 54–62')  # the text saved again without marks
+    assert again['urgent_until'] and again['topic'] == 'utilities' and again['edited_at']
+    await _mark(c, h, 'water', urgent_until=PAST)
+    page = await _feed(c)
+    assert page['urgent'] == [] and 'water' in _slugs(page)
+
+
+async def test_topics_unite_and_search_reads_the_whole_text(env):
+    c, h = env
+    await _publish(c, h, 'bus', topic='transport', title='Автобусы в праздники')
+    await _publish(c, h, 'park', topic='events', title='Ёлка в парке', body='Начало у Дворца культуры.')
+    await _publish(c, h, 'old', title='Старая памятка')
+    assert set(_slugs(await _feed(c, topics='transport,events'))) == {'bus', 'park'}
+    assert len(_slugs(await _feed(c, topics='nonsense'))) == 3
+    assert _slugs(await _feed(c, q='ДВОРЦА культ')) == ['park']
+    assert _slugs(await _feed(c, q='елка')) == ['park']
+    assert _slugs(await _feed(c, q='автобусы', topics='events')) == []
+
+
+async def test_saved_cards_keep_their_order_and_skip_missing(env):
+    c, h = env
+    await _publish(c, h, 'one-card')
+    await _publish(c, h, 'two-card')
+    res = await c.get(f'{B}/saved', params={'slugs': 'two-card,gone,one-card'})
+    assert _slugs(res.json()) == ['two-card', 'one-card']
+
+
+async def test_closed_poll_shows_results_and_takes_no_votes(env):
+    c, h = env
+    await _publish(c, h, 'poll-card')
+    assert (await c.post(f'{B}/poll-card/vote', json={'choice': 0}, headers=h['alice'])).status_code == 200
+    await _publish(c, h, 'poll-card', poll={**CARD['poll'], 'closes_at': PAST})
+    assert (await c.post(f'{B}/poll-card/vote', json={'choice': 1}, headers=h['bob'])).status_code == 400
+    card = (await c.get(f'{B}/poll-card')).json()
+    assert card['poll_open'] is False and card['poll_results']['total'] == 1
+
+
+async def test_marks_are_for_editors_and_cancelled_card_leads_to_its_update(env):
+    c, h = env
+    await _publish(c, h, 'concert')
+    await _publish(c, h, 'concert-moved')
+    assert (await c.patch(f'{B}/admin/concert/marks', json={'topic': 'events'}, headers=h['alice'])).status_code in (401, 403)
+    assert (await c.patch(f'{B}/admin/concert/marks', json={'update_slug': 'nothing'}, headers=h['panel'])).status_code == 422
+    assert (await c.patch(f'{B}/admin/concert/marks', json={'pin_until': '2027-01-01T10:00:00'}, headers=h['panel'])).status_code == 422
+    await _mark(c, h, 'concert', cancelled_note='Перенесли из-за ветра', update_slug='concert-moved')
+    card = (await c.get(f'{B}/concert')).json()
+    assert card['cancelled_note'] == 'Перенесли из-за ветра' and card['update_slug'] == 'concert-moved'
+    assert 'edited_at' not in card
+
+
+async def test_card_needs_some_text_and_a_free_address(env):
+    c, h = env
+    empty = {'title': 'Пустая новость', 'changes': []}
+    assert (await c.put(f'{B}/admin/empty', json={'card': empty}, headers=h['panel'])).status_code == 422
+    assert (await c.put(f'{B}/admin/feed', json={'card': CARD}, headers=h['panel'])).status_code == 422
+    saved = await _publish(c, h, 'program-card', changes=[], program=[{'time': '02:00', 'title': 'Фейерверк'}], event_at='2027-01-01T02:00:00+05:00')
+    assert saved['event_at'].startswith('2026-12-31T21:00')

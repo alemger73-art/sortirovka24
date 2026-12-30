@@ -14,6 +14,8 @@ export interface CabinetNotificationPrefs {
   master: boolean;
   marketing: boolean;
   news: boolean;
+  announcements: boolean;
+  shop: boolean;
 }
 
 const DEFAULT_NOTIFY: CabinetNotificationPrefs = {
@@ -24,6 +26,8 @@ const DEFAULT_NOTIFY: CabinetNotificationPrefs = {
   master: true,
   marketing: false,
   news: false,
+  announcements: true,
+  shop: true,
 };
 
 async function readJson<T>(key: string, fallback: T): Promise<T> {
@@ -89,24 +93,4 @@ export async function saveNotificationPrefs(prefs: CabinetNotificationPrefs): Pr
     if (!response.ok) throw new Error('Не удалось сохранить настройки уведомлений на сервере');
   }
   await writeJson(NOTIFY_KEY, prefs);
-}
-
-const CATEGORY_MAP: Record<string, keyof CabinetNotificationPrefs> = {
-  food: 'orders',
-  store: 'orders',
-  logistics: 'delivery',
-  taxi: 'taxi',
-  bonus: 'bonuses',
-  master: 'master',
-  marketing: 'marketing',
-  news: 'news',
-};
-
-export function isNotificationCategoryEnabled(
-  category: string,
-  prefs: CabinetNotificationPrefs,
-): boolean {
-  const key = CATEGORY_MAP[category];
-  if (!key) return true;
-  return prefs[key] !== false;
 }

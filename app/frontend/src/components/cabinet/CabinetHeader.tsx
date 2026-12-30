@@ -1,3 +1,4 @@
+import { badge } from "@/lib/unread";
 import { useLanguage } from '@/contexts/LanguageContext';
 import { Link } from "react-router-dom";
 import { Bike, Car, Coins, LogOut, UserCircle2, Wrench, Bell } from "lucide-react";
@@ -94,17 +95,17 @@ export default function CabinetHeader({
 
   return (
     <div className="relative overflow-hidden rounded-3xl border border-gray-200/80 bg-white shadow-sm dark:border-[#1f2a3f] dark:bg-[#111827]">
-      <div className="absolute inset-0 bg-gradient-to-br from-amber-400/15 via-transparent to-orange-500/10 dark:from-amber-500/10 dark:to-orange-600/5" />
+      <div className="absolute inset-0 bg-gradient-to-br from-sky-400/15 via-transparent to-sky-500/5 dark:from-sky-500/10 dark:to-sky-600/5" />
       <div className="relative flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex min-w-0 items-center gap-4">
           {profile?.avatar ? (
             <img
               src={profile.avatar}
               alt=""
-              className="h-12 w-12 shrink-0 rounded-2xl object-cover ring-2 ring-amber-400/60 shadow-md"
+              className="h-12 w-12 shrink-0 rounded-2xl object-cover ring-2 ring-sky-400/60 shadow-md"
             />
           ) : (
-            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-amber-400 to-yellow-300 shadow-md">
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#65C8FF] to-[#65C8FF] shadow-md">
               <UserCircle2 className="h-7 w-7 text-[#0B0F19]/70" />
             </div>
           )}
@@ -122,7 +123,7 @@ export default function CabinetHeader({
                 <Bell className="h-3.5 w-3.5" />
                 {(unreadNotifications || 0) > 0 ? (
                   <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-bold text-white">
-                    {unreadNotifications > 9 ? "9+" : unreadNotifications}
+                    {badge(unreadNotifications)}
                   </span>
                 ) : null}
               </button>

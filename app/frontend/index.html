@@ -12,7 +12,7 @@
     <meta name="google-site-verification" content="WxqSHF0pwzVAecGOOmoitT4brrgICU5KWDGlK0eRRvs" />
     <meta name="author" content="Sortirovka24" />
     <link rel="canonical" href="https://www.sortirovka24.kz/" />
-    <meta name="theme-color" content="#2563EB" />
+    <meta name="theme-color" content="#020B18" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -34,6 +34,19 @@
       }
     </script>
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon-v4.png" />
+    <!-- What an installed iPhone app shows before the page itself: the same evening station, without words. -->
+    <link rel="apple-touch-startup-image" media="(device-width: 320px) and (device-height: 568px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="/splash/ios/640x1136.jpg" />
+    <link rel="apple-touch-startup-image" media="(device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="/splash/ios/750x1334.jpg" />
+    <link rel="apple-touch-startup-image" media="(device-width: 414px) and (device-height: 736px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="/splash/ios/1242x2208.jpg" />
+    <link rel="apple-touch-startup-image" media="(device-width: 375px) and (device-height: 812px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="/splash/ios/1125x2436.jpg" />
+    <link rel="apple-touch-startup-image" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="/splash/ios/828x1792.jpg" />
+    <link rel="apple-touch-startup-image" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="/splash/ios/1242x2688.jpg" />
+    <link rel="apple-touch-startup-image" media="(device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="/splash/ios/1170x2532.jpg" />
+    <link rel="apple-touch-startup-image" media="(device-width: 393px) and (device-height: 852px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="/splash/ios/1179x2556.jpg" />
+    <link rel="apple-touch-startup-image" media="(device-width: 402px) and (device-height: 874px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="/splash/ios/1206x2622.jpg" />
+    <link rel="apple-touch-startup-image" media="(device-width: 428px) and (device-height: 926px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="/splash/ios/1284x2778.jpg" />
+    <link rel="apple-touch-startup-image" media="(device-width: 430px) and (device-height: 932px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="/splash/ios/1290x2796.jpg" />
+    <link rel="apple-touch-startup-image" media="(device-width: 440px) and (device-height: 956px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="/splash/ios/1320x2868.jpg" />
     <link rel="preconnect" href="https://res.cloudinary.com" />
 
     <meta property="og:title" content="%VITE_APP_TITLE%" />
@@ -104,20 +117,8 @@
   </head>
 
   <body>
-    <div id="boot-splash" aria-hidden="true">
-      <div class="boot-splash-inner">
-        <img src="/icon-192-v4.png" width="88" height="88" alt="" decoding="async" />
-        <p class="boot-splash-title">Сортировка 24</p>
-      </div>
-    </div>
+    <!-- splash -->
     <div id="root"></div>
-    <script>
-      // Failsafe: never leave the static splash on screen if JS bundle hangs.
-      setTimeout(function () {
-        var splash = document.getElementById('boot-splash');
-        if (splash) splash.remove();
-      }, 12000);
-    </script>
     <script>
       // Hide MetaGPT SDK error overlay for transient network failures only.
       (function() {
@@ -156,6 +157,6 @@
         }, true);
       })();
     </script>
-    <script type="module" src="/src/main.tsx"></script>
+    <script type="module" src="/src/main.tsx" onerror="window.__s24Splash &amp;&amp; window.__s24Splash.failed()"></script>
   </body>
 </html>

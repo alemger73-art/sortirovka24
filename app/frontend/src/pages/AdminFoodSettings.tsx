@@ -20,6 +20,7 @@ import {
 
   ToggleLeft, ToggleRight, Sparkles, Megaphone, Gift,
 
+  UtensilsCrossed,
 } from 'lucide-react';
 
 import { toast } from 'sonner';
@@ -144,6 +145,8 @@ function getSETTING_FIELDS(adminT: (key: string) => string) {
 
   { key: 'preorder_lead_minutes', label: 'Предзаказ: за сколько минут начинать готовить', icon: Truck, placeholder: '30', description: 'Будущие предзаказы появляются в текущей очереди за это время до получения (0–1440 минут).', type: 'number' as const },
   { key: 'working_hours', label: adminT("admin.ui.0464"), icon: Truck, placeholder: '10:00-22:00', description: adminT("admin.ui.0577"), type: 'text' as const },
+  { key: 'portion_groups', label: 'Одно блюдо в разных порциях', icon: UtensilsCrossed, placeholder: 'Жареные манты: 74, 75; Coca-Cola: 233, 210', description: 'Показать порции одной карточкой с выбором размера. Формат: название, двоеточие, номера товаров через запятую; блюда разделяются точкой с запятой. Пусто — каждая порция отдельной карточкой.', type: 'text' as const },
+  { key: 'featured_sets', label: 'Баннер с сетами', icon: Megaphone, placeholder: '{"category": "Новогодние сеты", "title": "Сеты для компании", "note": "", "image": "/food/moments/sets.webp"}', description: 'category — категория меню с сетами, title — заголовок, image — фото без надписей (необязательно). Пусто — баннера нет.', type: 'text' as const },
 
 ];
   return SETTING_FIELDS;

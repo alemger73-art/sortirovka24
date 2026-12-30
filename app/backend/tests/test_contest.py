@@ -154,6 +154,7 @@ async def test_daily_votes_tickets_and_draw(env, monkeypatch):
     page = (await client.get(BASE, headers=h['bob'])).json()
     assert page['mine']['tickets'] == 2 and page['mine']['votes'] == {'yard': yard['id'], 'pet': pet['id']}
     assert {e['id']: e['votes'] for e in page['entries']} == {yard['id']: 2, pet['id']: 2}
+    assert [e['place'] for e in page['entries']] == [1, 1]  # equal votes share the place
 
     early = await client.post(f'{BASE}/admin/draw', headers=h['panel'])
     assert early.status_code == 400  # only after voting
@@ -168,7 +169,40 @@ async def test_daily_votes_tickets_and_draw(env, monkeypatch):
     assert (await client.post(f'{BASE}/admin/draw', headers=h['alice'])).status_code == 403
 
 
+@pytest.mark.asyncio
+async def test_todays_vote_can_be_moved_but_not_added(env, monkeypatch):
+    client, h = env
+    await _settings(client, h, APPLY_NOW)
+    first, second = await _apply(client, h, 'alice'), await _apply(client, h, 'carol', title='Двор на Дружбы')
+    for e in (first, second):
+        await client.post(f'{BASE}/admin/entries/{e["id"]}', json={'status': 'published'}, headers=h['panel'])
+    await _settings(client, h, VOTE_NOW)
+
+    async def votes(entry, day=0):
+        monkeypatch.setattr(svc, 'today', lambda: _day(day))
+        assert (await client.post(f'{BASE}/vote', json={'entry_id': entry['id']}, headers=h['bob'])).status_code == 200
+        page = (await client.get(BASE, headers=h['bob'])).json()
+        assert page['mine']['votes'] == {'yard': entry['id']}
+        return {e['id']: e['votes'] for e in page['entries']}, page['mine']['tickets']
+
+    assert await votes(first) == ({first['id']: 1, second['id']: 0}, 1)
+    assert await votes(second) == ({first['id']: 0, second['id']: 1}, 1)      # moved, not a second vote
+    assert await votes(first, day=1) == ({first['id']: 1, second['id']: 1}, 2)  # yesterday's vote stays where it was
+
+
+def test_places_follow_votes_until_the_owner_marks_winners():
+    entries = [{'votes': v, 'place': None} for v in (9, 5, 5, 2, 0)]
+    svc.set_places(entries)
+    assert [e['place'] for e in entries] == [1, 2, 2, 4, None]
+    marked = [{'votes': 9, 'place': 2}, {'votes': 5, 'place': 1}, {'votes': 4, 'place': None}]
+    svc.set_places(marked)
+    assert [e['place'] for e in marked] == [2, 1, None]
+
+
 def test_phase_order():
     s = svc.clean_settings({'apply_from': '2026-12-01', 'apply_to': '2026-12-20', 'vote_from': '2026-12-21', 'vote_to': '2026-12-27'})
     assert [svc.phase(s, d) for d in ('2026-11-30', '2026-12-05', '2026-12-21', '2026-12-28')] == ['soon', 'apply', 'vote', 'results']
     assert svc.phase({**s, 'enabled': False}, '2026-12-05') == 'off'
+    early = svc.clean_settings({**s, 'vote_close': '21:00'})
+    assert [svc.phase(early, *moment) for moment in (('2026-12-26', '22:00'), ('2026-12-27', '20:59'), ('2026-12-27', '21:00'))] == ['vote', 'vote', 'results']
+    assert svc.clean_settings({'vote_close': '25:00'})['vote_close'] == ''

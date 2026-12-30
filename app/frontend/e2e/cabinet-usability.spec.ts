@@ -45,7 +45,7 @@ async function setup(page: Page) {
     }
     if (path.endsWith('/account/notifications')) {
       if (state.failNotifications) return route.fulfill({ status: 500, json: { detail: 'Уведомления недоступны' } });
-      body = { unread_count: state.notifications.filter(n => !n.is_read).length, items: state.notifications };
+      body = { unread: { personal: state.notifications.filter(n => !n.is_read).length, shop: 0 }, has_more: false, unread_count: state.notifications.filter(n => !n.is_read).length, items: state.notifications };
     }
     if (path.includes('/account/notifications/') && method === 'POST') { state.writes.push({ path, body: {} }); state.notifications.forEach(n => n.is_read = true); body = { success: true }; }
     if (path.endsWith('/account/orders/food/42')) body = { ...order, store_label: 'DAM ALEM 2.0', delivery_method: 'pickup' };
@@ -65,10 +65,10 @@ test('all resident tabs fit, preserve URL and navigate back', async ({ page }, i
   page.on('pageerror', error => errors.push(error.message));
   await page.goto('/cabinet');
   const nav = page.getByRole('navigation', { name: 'Разделы личного кабинета' });
-  const back = page.getByTestId('cabinet-back');
+  const back = page.getByTestId('page-back');
   const wide = (page.viewportSize()?.width || 0) >= 1024;
   // Wide screens open on order history with a sidebar; phones and tablets open a hub of section tiles.
-  if (wide) await expect(nav.locator('button[aria-current=page]')).toContainText('История заказов');
+  if (wide) await expect(nav.locator('button[aria-current=page]')).toContainText('Мои заказы');
   else { await expect(nav).toBeVisible(); await expect(page.locator('#cabinet-panel')).toBeHidden(); }
   await page.goto('/cabinet?tab=profile');
   await expect(page.getByLabel('Имя', { exact: true })).toBeVisible();
@@ -79,16 +79,15 @@ test('all resident tabs fit, preserve URL and navigate back', async ({ page }, i
   if (!wide) await page.goBack();
   await page.screenshot({ path: info.outputPath('cabinet-profile.png'), fullPage: true });
   const choose = async (label: string) => {
-    if (!wide) { await back.click(); await expect(page.locator('#cabinet-panel')).toBeHidden(); }
-    await nav.getByRole('button', { name: label }).click();
+    if (!wide) await back.click();
+    await (label === 'Бонусы' ? page : nav).getByRole('button', { name: label }).first().click();
   };
-  const tabs: Record<string, string> = { 'Работа и роли': 'work', 'Адреса доставки': 'addresses', 'Бонусы': 'bonuses', 'Уведомления': 'notifications', 'История заказов': 'orders', 'Заявки мастерам': 'masterRequests', 'Поездки такси': 'taxi', 'История жалоб': 'complaints', 'Мои объявления': 'announcements', 'Моя недвижимость': 'realEstate', 'Настройки': 'settings' };
+  const tabs: Record<string, string> = { 'Работа и роли': 'work', 'Адреса доставки': 'addresses', 'Бонусы': 'bonuses', 'Уведомления': 'notifications', 'Мои заказы': 'orders', 'Заявки мастерам': 'masterRequests', 'Поездки такси': 'taxi', 'История жалоб': 'complaints', 'Мои объявления': 'announcements', 'Моя недвижимость': 'realEstate', 'Настройки': 'settings' };
   for (const [label, tab] of Object.entries(tabs)) {
     await choose(label);
     await expect(page).toHaveURL(new RegExp(`tab=${tab}`));
     if (wide) await expect(nav.locator('button[aria-current=page]')).toContainText(label);
     else await expect(back).toBeVisible();
-    await expect(page.locator('#cabinet-panel')).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   }
   await page.reload();
@@ -114,7 +113,7 @@ test('profile clears email, validates fields, preserves successful save', async 
   // A saved profile must not depend on a second successful cabinet GET.
   state.failCabinet = 500;
   await page.getByRole('button', { name: 'Сохранить изменения' }).click();
-  await expect(page.getByRole('status')).toContainText('Профиль сохранён');
+  await expect(page.getByText('Изменения сохранены')).toBeVisible();
   expect(state.profile.email).toBe('');
   await expect(page.getByLabel('Имя', { exact: true })).toHaveValue('Новое имя');
 });
@@ -164,10 +163,10 @@ test('address changes ignore stale map response and CRUD stays in sync', async (
 test('notification failures offer retry and reading is not duplicated', async ({ page }) => {
   const state = await setup(page); state.failNotifications = true;
   await page.goto('/cabinet?tab=notifications');
-  await expect(page.getByRole('alert')).toContainText('Уведомления недоступны');
+  await expect(page.getByRole('alert')).toContainText('Не удалось загрузить');
   state.failNotifications = false;
-  await page.getByRole('button', { name: 'Попробовать снова' }).click();
-  await page.getByRole('button', { name: /Заказ доставлен/ }).dblclick();
+  await page.getByRole('button', { name: 'Повторить' }).click();
+  await page.getByTestId('notification').dblclick();
   await expect.poll(() => state.writes.filter(w => w.path.endsWith('/read')).length).toBe(1);
   await expect(page.getByRole('button', { name: 'Прочитать все' })).toHaveCount(0);
 });
@@ -180,14 +179,13 @@ test('legacy PIN no longer blocks profile or orders and migration preserves acco
     localStorage.setItem('saved_cart_test', 'keep');
   });
   await page.goto('/cabinet?tab=settings');
-  await page.getByText('Настроить категории уведомлений', {exact:true}).click();
-  await expect(page.getByRole('switch', {name:'Заказы (еда, магазины)',exact:true})).not.toBeChecked();
+  await expect(page.getByTestId('notify-orders')).not.toBeChecked();
   await expect(page.getByPlaceholder('Придумайте PIN')).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => localStorage.getItem('cabinet_security_v1'))).toBeNull();
   expect(await page.evaluate(() => localStorage.getItem('account_token'))).toBe('cabinet-test-token');
   expect(await page.evaluate(() => localStorage.getItem('saved_cart_test'))).toBe('keep');
   await page.goto('/cabinet/orders/food/42');
-  await expect(page.getByRole('heading', { name:'DAM ALEM 2.0' })).toBeVisible();
+  await expect(page.getByRole('heading', { name:'Заказ №42' })).toBeVisible();
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
   await expect(page.getByRole('textbox', {name:'PIN-код'})).toHaveCount(0);
 });
@@ -200,7 +198,6 @@ test('password validation prevents invalid requests and clears successful form',
   const state = await setup(page);
   state.profile.role = 'admin'; // passwords are kept only for staff accounts
   await page.goto('/cabinet?tab=settings');
-  await page.getByText('Настроить категории уведомлений', {exact:true}).click();
   await page.getByPlaceholder('Текущий пароль').fill('OldPassword1');
   await page.getByPlaceholder('Новый пароль (мин. 8 символов)').fill('NewPassword1');
   await page.getByPlaceholder('Повторите новый пароль').fill('different');
@@ -230,22 +227,24 @@ test('avatar upload preserves unsaved text and removal updates the header', asyn
   await page.route('**/api/avatar-test', async route => { await gate; await route.fulfill({ json: { image_url: image } }); });
   await page.goto('/cabinet?tab=profile');
   try {
-    await page.locator('input[type=file]').setInputFiles('public/food-hero-reference.png');
+    await page.getByTestId('photo-change').click();
+    await page.getByTestId('photo-gallery').setInputFiles('public/food-hero-reference.png');
+    await page.getByTestId('photo-save').click();
     await expect(page.getByRole('button', { name: 'Сохранить изменения' })).toBeDisabled();
     await page.getByLabel('Имя', { exact: true }).fill('Имя в процессе редактирования');
   } finally { release(); }
   await expect(page.getByRole('button', { name: 'Сохранить изменения' })).toBeEnabled();
   await expect(page.getByLabel('Имя', { exact: true })).toHaveValue('Имя в процессе редактирования');
   expect(state.writes.at(-1)?.body).toEqual({ avatar: image });
-  await page.getByRole('button', { name: 'Удалить фото', exact: true }).click();
-  await expect(page.locator('.cabinet-page img')).toHaveCount(0);
+  await page.getByTestId('photo-change').click();
+  await page.getByRole('button', { name: 'Удалить фотографию', exact: true }).click();
+  await expect(page.locator('.ac-photo img')).toHaveCount(0);
   expect(state.profile.avatar).toBe('');
 });
 
 test('device preference save errors are visible and logout clears session', async ({ page }) => {
   await setup(page);
   await page.goto('/cabinet?tab=settings');
-  await page.getByText('Настроить категории уведомлений', {exact:true}).click();
   await page.evaluate(() => {
     const original = Storage.prototype.setItem;
     Storage.prototype.setItem = function(key, value) {
@@ -253,8 +252,8 @@ test('device preference save errors are visible and logout clears session', asyn
       return original.call(this, key, value);
     };
   });
-  await page.getByRole('switch',{name:'Заказы (еда, магазины)',exact:true}).click();
-  await expect(page.getByRole('alert').first()).toContainText('Не удалось сохранить');
+  await page.getByTestId('notify-orders').click();
+  await expect(page.getByRole('alert').first()).toContainText('Настройка не сохранилась');
   await page.getByRole('button', { name: 'Выйти из аккаунта', exact: true }).click();
   await expect(page).toHaveURL(/\/account/);
   expect(await page.evaluate(() => localStorage.getItem('account_token') || localStorage.getItem('s24_account_token_v1') || sessionStorage.getItem('s24_account_token_v1'))).toBeNull();
@@ -267,11 +266,11 @@ test('narrow native screen fits profile and settings with enlarged text', async 
   await page.getByLabel('Имя', { exact: true }).fill('Очень длинное имя пользователя без потери информации');
   await page.evaluate(() => { document.documentElement.classList.add('native-app'); document.documentElement.style.fontSize = '18px'; (document.activeElement as HTMLElement)?.blur(); window.scrollTo(0, 0); });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  expect((await page.locator('.site-header > div').boundingBox())!.y).toBeGreaterThanOrEqual(32);
-  await page.getByTestId('cabinet-back').click();
+  expect((await page.locator('.ac-head h1').boundingBox())!.y).toBeGreaterThanOrEqual(32);
+  await page.getByTestId('page-back').click();
+  await page.getByRole('button', { name: 'Выйти без сохранения' }).click();
   await page.getByRole('navigation', {name:'Разделы личного кабинета'}).getByRole('button',{name:'Настройки',exact:true}).click();
-  await page.getByText('Настроить категории уведомлений', {exact:true}).click();
-  await expect(page.getByRole('switch',{name:'Заказы (еда, магазины)',exact:true})).toBeVisible();
+  await expect(page.getByTestId('notify-orders')).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.screenshot({ path: info.outputPath('cabinet-native-320.png'), fullPage: true });
 });
@@ -325,8 +324,7 @@ for (const failCleanup of [false,true]) test(`Android Preferences migration keep
     }};
   },failCleanup);
   await page.goto('/cabinet?tab=settings');
-  await page.getByText('Настроить категории уведомлений', {exact:true}).click();
-  await expect(page.getByRole('switch',{name:'Заказы (еда, магазины)',exact:true})).not.toBeChecked();
+  await expect(page.getByTestId('notify-orders')).not.toBeChecked();
   await expect.poll(()=>page.evaluate(()=>(window as any).removedPrefs)).toEqual(['cabinet_security_v1']);
   expect(await page.evaluate(()=>(window as any).nativePrefs.unrelated)).toBe('keep');
   if(!failCleanup)expect(await page.evaluate(()=>(window as any).nativePrefs.cabinet_security_v1)).toBeUndefined();
@@ -347,11 +345,10 @@ test('disabled services stay hidden even with old history and approved roles', a
  await expect(page.getByRole('button',{name:'Поездки такси',exact:true})).toHaveCount(0);
  await expect(page.getByRole('button',{name:'Заявки мастерам',exact:true})).toHaveCount(0);
  await page.goto('/cabinet?tab=settings');
-  await page.getByText('Настроить категории уведомлений', {exact:true}).click();
  await expect(page.getByRole('switch',{name:/Такси/})).toHaveCount(0);
  flags.masters=true;
  await page.evaluate(()=>window.dispatchEvent(new Event('s24-modules-updated')));
- if (await page.getByTestId('cabinet-back').isVisible()) await page.getByTestId('cabinet-back').click();
+ if (await page.getByTestId('page-back').isVisible()) await page.getByTestId('page-back').click();
  await expect(page.locator('nav[aria-label="Разделы личного кабинета"] button').filter({hasText:'Заявки мастерам'})).toHaveCount(1, {timeout:20000});
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
 });

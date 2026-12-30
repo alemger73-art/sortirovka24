@@ -8,6 +8,8 @@ class PushPreferences(BaseModel):
     bonuses: bool = True
     taxi: bool = True
     master: bool = True
+    announcements: bool = True
+    shop: bool = True
 
 
 class PushRegisterRequest(BaseModel):

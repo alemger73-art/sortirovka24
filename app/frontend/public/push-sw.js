@@ -3,7 +3,7 @@ function safePath(raw) {
   if (typeof raw !== 'string' || !raw.startsWith('/') || raw.startsWith('//') || /[\\\u0000-\u0020]/.test(raw)) return fallback;
   try { const url = new URL(raw, self.location.origin); return url.origin === self.location.origin ? url.pathname + url.search + url.hash : fallback; } catch { return fallback; }
 }
-const OFFLINE_CACHE = 's24-offline-v1';
+const OFFLINE_CACHE = 's24-offline-v2';
 const CLICK_CACHE = 's24-pwa-click-v1';
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(OFFLINE_CACHE).then(cache => cache.addAll(['/offline.html', '/icon-192-v4.png'])));

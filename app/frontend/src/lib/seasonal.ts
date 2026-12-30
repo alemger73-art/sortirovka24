@@ -1,5 +1,6 @@
 /** New Year decoration: settings from the admin panel, the active window and the viewer's own switches. */
 import { getAPIBaseURL } from '@/lib/config';
+import { keepSplashImage } from '@/lib/splash';
 
 export interface SeasonalSettings {
   enabled: boolean;
@@ -14,6 +15,16 @@ export interface SeasonalSettings {
   title_kz: string;
   greeting_ru: string;
   greeting_kz: string;
+  /** The launch screen of the app (/splash): read from the saved copy at the next launch. */
+  splash_enabled: boolean;
+  splash_motion: boolean;
+  splash_theme: string;
+  splash_image: string;
+  splash_slogan_ru: string;
+  splash_slogan_kz: string;
+  /** Empty dates — no limit. */
+  splash_starts_at: string;
+  splash_ends_at: string;
 }
 
 export const SEASONAL_DEFAULTS: SeasonalSettings = {
@@ -29,6 +40,14 @@ export const SEASONAL_DEFAULTS: SeasonalSettings = {
   title_kz: 'Жаңажылдық Сортировка',
   greeting_ru: 'С Новым 2027 годом, Сортировка!',
   greeting_kz: 'Жаңа 2027 жылыңызбен, Сортировка!',
+  splash_enabled: true,
+  splash_motion: true,
+  splash_theme: 'winter',
+  splash_image: '',
+  splash_slogan_ru: '',
+  splash_slogan_kz: '',
+  splash_starts_at: '',
+  splash_ends_at: '',
 };
 
 /** Midnight of 1 January 2027 in Almaty (UTC+5). */
@@ -60,6 +79,7 @@ export async function fetchSettings(): Promise<SeasonalSettings> {
   if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
   const data = { ...SEASONAL_DEFAULTS, ...(await resp.json()) } as SeasonalSettings;
   safeSet(globalThis.localStorage, CACHE_KEY, JSON.stringify(data));
+  void keepSplashImage(data);
   return data;
 }
 
@@ -73,6 +93,7 @@ export async function saveSettings(settings: SeasonalSettings): Promise<Seasonal
   if (!resp.ok) throw new Error((await resp.text().catch(() => '')) || `HTTP ${resp.status}`);
   const data = { ...SEASONAL_DEFAULTS, ...(await resp.json()) } as SeasonalSettings;
   safeSet(globalThis.localStorage, CACHE_KEY, JSON.stringify(data));
+  void keepSplashImage(data);
   return data;
 }
 

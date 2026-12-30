@@ -25,6 +25,7 @@ async function setup(page: Page, detail: unknown, lang = 'ru', status = 200) {
 for (const lang of ['ru','kz']) test(`saved receipt keeps exact amounts and configured items (${lang})`, async ({page}, info) => {
   await setup(page,order,lang);
   await page.goto('/cabinet/orders/food/42');
+  await page.getByTestId('order-receipt').click();
   const receipt = page.getByRole('region',{name:lang === 'ru' ? 'Чек заказа' : 'Тапсырыс чегі'});
   await expect(receipt).toBeVisible();
   await expect(receipt).toContainText('UFO Бургер × 1');
@@ -43,6 +44,7 @@ for (const lang of ['ru','kz']) test(`saved receipt keeps exact amounts and conf
 test('legacy receipt does not invent fees or unknown prices', async ({page}) => {
   await setup(page,{...order,status:'cancelled',receipt:null,paid_amount:0,order_items:JSON.stringify([{name:'Старый заказ',quantity:1}])});
   await page.goto('/cabinet/orders/food/42');
+  await page.getByTestId('order-receipt').click();
   const receipt=page.getByRole('region',{name:'Чек заказа'});
   await expect(receipt).toContainText('подробный расчёт не сохранён');
   await expect(receipt).toContainText('Цена не сохранена');
@@ -53,7 +55,7 @@ test('denied order does not render a receipt', async ({page}) => {
   await setup(page,{detail:'Order not found'},'ru',404);
   await page.goto('/cabinet/orders/food/42');
   await expect(page.getByRole('region',{name:'Чек заказа'})).toHaveCount(0);
-  await expect(page.getByText('Order not found',{exact:true})).toBeVisible();
+  await expect(page.getByText('Заказ не найден',{exact:true})).toBeVisible();
 });
 
 test('history exposes exact before and after configured receipts', async ({page},info) => {
@@ -61,11 +63,12 @@ test('history exposes exact before and after configured receipts', async ({page}
   const after = {items: [{name:'Новый напиток', quantity:1, sum:300}], total_amount:300, receipt:{subtotal:300,service_fee:0,delivery_fee:0,discount:0}};
   await setup(page,{...order, receipt_changes:[{kind:'receipt_changed',revision:1,actor_role:'operator',created_at:'2026-10-05T10:00:00Z',reason:'Клиент попросил заменить',before,after}]});
   await page.goto('/cabinet/orders/food/42');
+  await page.getByTestId('order-receipt').click();
   await page.getByText('История чеков и запросов (1)',{exact:true}).click();
   await page.getByText('Изменение чека №1',{exact:true}).click();
   await expect(page.getByText('До изменения',{exact:true})).toBeVisible();
   await expect(page.getByText('После изменения',{exact:true})).toBeVisible();
-  await expect(page.getByText('UFO Бургер × 1',{exact:false})).toHaveCount(2);
+  await expect(page.getByTestId('receipt-sheet').getByText('UFO Бургер × 1',{exact:false})).toHaveCount(2);
   await expect(page.getByText('Новый напиток',{exact:true})).toBeVisible();
   await expect(page.getByText('Клиент попросил заменить',{exact:true})).toBeVisible();
   await page.screenshot({path:info.outputPath('receipt-history.png'),fullPage:true});
@@ -94,7 +97,7 @@ for (const mode of ['edit','request','conflict'] as const) test(`customer receip
     return route.fulfill({json:current});
   });
   await page.goto('/cabinet/orders/food/42');
-  await page.getByRole('button',{name:mode==='request'?'Запросить изменение':'Изменить состав заказа',exact:true}).click();
+  await page.getByRole('button',{name:mode==='request'?'Попросить изменить заказ':'Изменить состав заказа',exact:true}).click();
   const dialog=page.getByRole('dialog');
   await expect(dialog).toBeVisible();
   await dialog.getByRole('button',{name:'Увеличить Пицца',exact:true}).click();
@@ -108,12 +111,13 @@ for (const mode of ['edit','request','conflict'] as const) test(`customer receip
   if(mode==='conflict') {
     await expect(dialog.getByRole('alert')).toContainText('уже принят оператором');
     await dialog.getByRole('button',{name:'Закрыть',exact:true}).first().click();
-    await expect(page.getByRole('region',{name:'Чек заказа'})).toContainText('1 000');
+    await expect(page.locator('.ac-sum')).toContainText('1 000');
   } else {
     await expect(dialog).toHaveCount(0);
-    if(mode==='edit') await expect(page.getByRole('region',{name:'Чек заказа'})).toContainText('2 000');
+    if(mode==='edit') await expect(page.locator('.ac-sum')).toContainText('2 000');
     else {
-      await expect(page.getByRole('region',{name:'Чек заказа'})).toContainText('1 000');
+      await expect(page.locator('.ac-sum')).toContainText('1 000');
+      await page.getByTestId('order-receipt').click();
       await page.getByText('История чеков и запросов (1)',{exact:true}).click();
       await expect(page.getByText('Запрос изменения · чек не изменён',{exact:true})).toBeVisible();
     }
@@ -158,6 +162,6 @@ test('a delivered order asks for a review in WhatsApp; an order on its way does 
   await page.unrouteAll({behavior:'ignoreErrors'});
   await setup(page,{...order,status:'on_way'});
   await page.reload();
-  await expect(page.getByRole('region',{name:'Чек заказа'})).toBeVisible();
+  await expect(page.getByTestId('order-receipt')).toBeVisible();
   await expect(page.getByRole('link',{name:'Оставить отзыв'})).toHaveCount(0);
 });

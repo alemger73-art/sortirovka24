@@ -74,12 +74,10 @@ test('language and theme switches survive reload and navigation', async ({page})
 test('food cart and checkout use dark surfaces in Kazakh', async ({page}, info) => {
   await setup(page);
   await page.goto('/food');
-  const card = page.locator('.dam-grid-card').first();
-  await expect(card).toBeVisible();
-  await card.locator('.dam-grid-card__add').click();
-  await page.getByTestId('dam-cart-open').click();
+  await page.getByTestId('dam-dish-add').first().click();
+  await page.getByTestId('dam-cart-bar').click();
   await expect(page.getByTestId('dam-cart-checkout')).toBeEnabled();
-  await page.getByTestId('dam-cart-checkout').click();
+  await page.goto('/food?tab=checkout');
   const checkout = page.getByTestId('dam-checkout');
   await expect(checkout).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);

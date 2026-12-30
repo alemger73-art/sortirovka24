@@ -5,7 +5,7 @@ import { Capacitor } from "@capacitor/core";
 import { BrowserRouter, Routes, Route, Navigate, useNavigate, useLocation } from "react-router-dom";
 import { trackPageView } from "@/lib/analytics";
 import { Toaster } from "@/components/ui/sonner";
-import AppWelcomeSplash from "@/components/AppWelcomeSplash";
+import { splashReady } from "@/lib/splash";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import AuthGateLoader from "@/components/AuthGateLoader";
 import RequireCabinetRole from "@/components/RequireCabinetRole";
@@ -63,6 +63,8 @@ const DirectoryPage = lazyRetry(() => import("./pages/Directory"));
 const DistrictMapPage = lazyRetry(() => import("./pages/DistrictMap"));
 const DistrictMapAddPage = lazyRetry(() => import("./pages/DistrictMapAdd"));
 const MorePage = lazyRetry(() => import("./pages/More"));
+const ServicesPage = lazyRetry(() => import("./pages/Services"));
+const FavoritesPage = lazyRetry(() => import("./pages/Favorites"));
 
 const SalonsCatalog = lazyRetry(() => import("./pages/Salons").then(m => ({ default: m.SalonsCatalog })));
 const SalonDetail = lazyRetry(() => import("./pages/Salons").then(m => ({ default: m.SalonDetail })));
@@ -116,6 +118,12 @@ function PageViewTracker() {
   return null;
 }
 
+/** Stands next to the routes under one Suspense: it mounts only when the first page itself is ready to be shown. */
+function FirstPageShown() {
+  useEffect(splashReady, []);
+  return null;
+}
+
 function PageLoader() {
   const native = Capacitor.isNativePlatform();
   if (native) {
@@ -161,15 +169,6 @@ function Protected({ children }: { children: JSX.Element }) {
 }
 
 function App() {
-  const [showWelcome, setShowWelcome] = useState(
-    () => Capacitor.isNativePlatform() && !sessionStorage.getItem('s24_welcome_done')
-  );
-  const dismissWelcome = useCallback(() => {
-    sessionStorage.setItem('s24_welcome_done', '1');
-    setShowWelcome(false);
-    document.getElementById('boot-splash')?.remove();
-  }, []);
-
   useEffect(() => {
     if (!getAccountToken()) return;
     void refreshAccountProfile();
@@ -179,7 +178,6 @@ function App() {
     <ThemeProvider>
       <LanguageProvider>
        <SeasonalThemeProvider>
-        {showWelcome && <AppWelcomeSplash onHidden={dismissWelcome} />}
         {/* startTransition: while the next page's code loads, the current page stays on screen instead of a blank skeleton. */}
         <BrowserRouter future={{ v7_startTransition: true }}>
           <SeoManager />
@@ -243,6 +241,8 @@ function App() {
               <Route path="/map" element={<ModuleRoute module="directory"><DistrictMapPage /></ModuleRoute>} />
               <Route path="/map/add" element={<ModuleRoute module="directory"><DistrictMapAddPage /></ModuleRoute>} />
               <Route path="/more" element={<MorePage />} />
+              <Route path="/services" element={<ServicesPage />} />
+              <Route path="/favorites" element={<FavoritesPage />} />
               <Route path="/taxi" element={<TaxiPage />} />
               <Route path="/taxi/driver" element={<TaxiDriverHub />} />
               <Route path="/delivery/courier" element={<Navigate to="/food/courier" replace />} />
@@ -311,6 +311,7 @@ function App() {
               <Route path="/auth/callback" element={<Navigate to="/" replace />} />
               <Route path="*" element={<NotFound />} />
             </Routes>
+            <FirstPageShown />
           </Suspense>
           </ErrorBoundary>
         </BrowserRouter>

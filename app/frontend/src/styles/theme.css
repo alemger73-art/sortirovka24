@@ -242,9 +242,6 @@ html.dark { color-scheme: dark;
 :where(html.dark) [class~="border-purple-100"]:not([class*="dark:border-"]),
 :where(html.dark) [class~="border-purple-200"]:not([class*="dark:border-"]) { border-color: #322b48; }
 
-.dark .dam-page { --dam-bg: #111c24; --dam-surface: #192332; --dam-ink: #edf2f7; --dam-muted: #b6c2d0; --dam-accent-soft: #422b2c; }
-.dark .dam-page .dam-market-offer { background: #25372f; }
-.dark .dam-page .dam-market-offer > button { background: #b7d3ac; color: #18251e; }
 .dark .cabinet-role-options { border-color: var(--app-border); }
 .dark .police-search-fields label { background: #24384b; border-color: #43546a; }
 .dark .police-search-fields input { color: #e3eaf1; }

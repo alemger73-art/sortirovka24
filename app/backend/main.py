@@ -25,7 +25,7 @@ from core.deploy_safety import database_target_fingerprint, environment_name, va
 from core.monitoring import init_sentry
 from fastapi import FastAPI, HTTPException, Request, status
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.routing import APIRouter
 
 # MODULE_IMPORTS_START
@@ -742,8 +742,12 @@ if FRONTEND_DIR.is_dir():
                 headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
                 headers["CDN-Cache-Control"] = "no-store"
                 headers["Cloudflare-CDN-Cache-Control"] = "no-store"
+            if candidate.name == "manifest.json":
+                from services import app_manifest
+
+                return Response(await app_manifest.current(candidate.read_text(encoding="utf-8")), headers=headers, media_type="application/manifest+json")
             return FileResponse(candidate, headers=headers if headers else None,
-                media_type='application/manifest+json' if candidate.name in {'manifest.json', 'operator.webmanifest'} else None)
+                media_type='application/manifest+json' if candidate.name == 'operator.webmanifest' else None)
         # Public routes receive server-rendered metadata and meaningful HTML.
         # React replaces the prerendered shell after it starts.
         from services.seo_renderer import build_seo_page, render_html

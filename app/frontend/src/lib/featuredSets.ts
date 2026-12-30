@@ -4,7 +4,8 @@
  *   {"category": "Новогодние сеты", "title": "Новогодние сеты", "note": "Оплатите бонусами до 20% заказа"}
  * The dishes are the active ones in that menu category; removing the setting hides the block.
  */
-export type FeaturedSets = { category: string; title: string; note: string };
+/** `image` — a photo without words for the banner of the block; without it the first set's own photo is used. */
+export type FeaturedSets = { category: string; title: string; note: string; image?: string };
 export type SetCard = { id: number; name: string; price: number; image: string };
 
 export function parseFeaturedSets(raw: string | null | undefined): FeaturedSets | null {
@@ -12,7 +13,7 @@ export function parseFeaturedSets(raw: string | null | undefined): FeaturedSets 
     const v = JSON.parse(raw || '');
     const category = typeof v?.category === 'string' ? v.category.trim() : '';
     if (!category) return null;
-    return { category, title: String(v.title || category).trim(), note: String(v.note || '').trim() };
+    return { category, title: String(v.title || category).trim(), note: String(v.note || '').trim(), ...(typeof v.image === 'string' && v.image.trim() ? { image: v.image.trim() } : {}) };
   } catch {
     return null;
   }

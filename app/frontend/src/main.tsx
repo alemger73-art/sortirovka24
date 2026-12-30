@@ -6,7 +6,8 @@ import { warmupBackend } from './lib/api';
 import { installProductionErrorHandlers } from './lib/errorHandlers';
 import { installChunkReload } from './lib/lazyRetry';
 import { initMonitoring } from './lib/monitoring';
-import { initNativeShell, isNativeApp } from './lib/native';
+import { hideNativeSplash, initNativeShell, isNativeApp } from './lib/native';
+import { splashReady } from './lib/splash';
 import { initWebAppUpdates } from './lib/pwaUpdates';
 import { initPwaInstall } from './lib/pwa';
 import { initAnalytics } from './lib/analytics';
@@ -94,10 +95,6 @@ initAnalytics();
 
 warmupBackend();
 
-function removeBootSplash(): void {
-  document.getElementById('boot-splash')?.remove();
-}
-
 function bootApp() {
   restoreAccountSession();
 
@@ -105,12 +102,12 @@ function bootApp() {
   if (rootElement) {
     try {
       createRoot(rootElement).render(<App />);
-      removeBootSplash();
+      void hideNativeSplash(); // the web launch screen is already painted under it
       initNativeShell();
       scheduleNativeSessionHydration();
     } catch (err) {
       console.error('[boot] render failed:', err);
-      removeBootSplash();
+      splashReady();
       const message = getPublicLanguage() === 'kz'
         ? 'Қолданбаны іске қосу мүмкін болмады. Оны жауып, қайта ашыңыз немесе жаңартуды орнатыңыз.'
         : 'Не удалось запустить приложение. Закройте его и откройте снова или установите обновление.';

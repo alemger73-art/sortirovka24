@@ -68,7 +68,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [ui, auth, crm, payment, menu, cart, checkout, client, receipt]
+        suite: [ui, auth, crm, payment, menu, order, receipt]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

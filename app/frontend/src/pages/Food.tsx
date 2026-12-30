@@ -1,104 +1,74 @@
-import { LEGAL_OPERATOR, LEGAL_VERSION } from '@/content/legal';
-import MenuSelectionDialog from '@/components/damalem/MenuSelection';
-import {publicMenu, needsSelection, type MenuProduct, type MenuCatalog, type MenuSelection} from '@/lib/damMenu';
-import PickupCard from '@/components/damalem/PickupCard';
-import { clientLoyalty, type MyLoyalty } from '@/lib/loyalty';
-import CashAmount from '@/components/damalem/CashAmount';
-import PreorderFields, {scheduleISO} from '@/components/damalem/PreorderFields';
-import { useStoreTranslations, storeCheckoutBlockReason } from '@/i18n/storeTranslations';
-import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+/** DÄM ALEM: menu, cart and checkout. The page keeps the order's state and rules, the screens live in components/dam. */
+import { useState, useEffect, useMemo, useCallback, useLayoutEffect, useRef } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Gift, Heart, MapPin, Store } from 'lucide-react';
+import { toast } from 'sonner';
 import Layout from '@/components/Layout';
-import { FoodStoreHeader } from '@/components/damalem/FoodStoreLayout';
-import FeaturedSets from '@/components/FeaturedSets';
-import { parseFeaturedSets, pickSets } from '@/lib/featuredSets';
+import RepeatSheet from '@/components/dam/RepeatSheet';
+import { reviewRepeat, takeRepeat, type RepeatReview } from '@/lib/repeatOrder';
+import LoadErrorState from '@/components/LoadErrorState';
+import AddressSheet, { type AddressAnswer, type AddressForm } from '@/components/dam/AddressSheet';
+import BonusSheet from '@/components/dam/BonusSheet';
+import BonusSwitch, { bonusWord } from '@/components/dam/BonusSwitch';
+import CartScreen, { type CartLineView } from '@/components/dam/CartScreen';
+import CorporateSets, { setContents, shortSetName } from '@/components/dam/CorporateSets';
+import CategoriesSheet from '@/components/dam/CategoriesSheet';
+import CategoryBar, { type Category } from '@/components/dam/CategoryBar';
+import CheckoutScreen from '@/components/dam/CheckoutScreen';
+import ContactSheet from '@/components/dam/ContactSheet';
+import DamNav from '@/components/dam/DamNav';
+import DishCard, { type DishCardView } from '@/components/dam/DishCard';
+import DishScreen from '@/components/dam/DishScreen';
+import DoneScreen, { type DoneOrder } from '@/components/dam/DoneScreen';
+import InfoSheet from '@/components/dam/InfoSheet';
+import MenuSearch from '@/components/dam/MenuSearch';
+import MenuSkeleton from '@/components/dam/MenuSkeleton';
+import Offers, { type Offer } from '@/components/dam/Offers';
+import ProfilePanel from '@/components/dam/ProfilePanel';
+import Row from '@/components/dam/Row';
+import Segmented from '@/components/dam/Segmented';
+import StoreHeader, { type Kitchen } from '@/components/dam/StoreHeader';
+import type { SummaryLine } from '@/components/dam/SummaryCard';
+import TimeSheet from '@/components/dam/TimeSheet';
+import { checkoutConfig, scheduleISO, useCheckoutConfig } from '@/components/damalem/PreorderFields';
+import { LEGAL_OPERATOR, LEGAL_VERSION } from '@/content/legal';
 import { useLanguage } from '@/contexts/LanguageContext';
+import { useOverlay } from '@/hooks/useOverlay';
+import { useStoreTranslations, storeCheckoutBlockReason } from '@/i18n/storeTranslations';
+import { accountApi, getAccountToken, type SavedAddress } from '@/lib/accountApi';
+import { track } from '@/lib/analytics';
 import { client, withRetry } from '@/lib/api';
 import { fetchWithCache } from '@/lib/cache';
-import {
-  X, Truck, MapPin, MessageSquare, ArrowLeft, Navigation,
-  Search, ShoppingCart, Clock, LayoutGrid, Heart, User,
-} from 'lucide-react';
-import { toast } from 'sonner';
-import { getAccountPrefill, isLoggedIn, pushCabinetItem, onAuthChanged, cacheAccountProfile } from '@/lib/localAuth';
-import { saveFoodCheckoutReturn, takeFoodCheckoutReturn } from '@/lib/foodCheckoutReturn';
-import { accountApi, getAccountToken } from '@/lib/accountApi';
-import { track } from '@/lib/analytics';
-import { fetchFoodRestaurantsList } from '@/lib/foodAdminApi';
 import { apiUrl } from '@/lib/config';
+import { splitAddress } from '@/lib/damAddress';
 import { DAM_ALEM_BRAND, DAM_ALEM_TAGLINE, findDamAlemRestaurantId } from '@/lib/damAlem';
-import {
-  saveFoodCart,
-  loadFoodCart,
-  clearFoodCartStorage,
-  FOOD_MENU_VERSION_KEY,
-} from '@/lib/foodCartStorage';
-import { parseDeliveryZones, DEFAULT_STORE, type DeliveryZone } from '@/lib/gastronomDelivery';
-import { fetchFoodDeliveryQuote, validateFoodPromo, type FoodDeliveryQuote } from '@/lib/foodDeliveryApi';
-import {
-  availableLoyaltyGiftChoices,
-  isLoyaltyEnabled,
-  nextLoyaltyGift,
-} from '@/lib/gastronomLoyalty';
-import { GeolocationError, requestCurrentPosition } from '@/lib/geolocation';
-import { isKitchenOpen } from '@/lib/foodWorkingHours';
-import { loadFavoriteIds, saveFavoriteIds, toggleFavoriteId } from '@/lib/foodFavorites';
-import SavedAddressBar from '@/components/SavedAddressBar';
-import { type SavedAddress } from '@/lib/accountApi';
-import DamAlemProductCard from '@/components/damalem/DamAlemProductCard';
-import DamAlemStatusStrip from '@/components/damalem/DamAlemStatusStrip';
 import { resolveDamAlemItemImage } from '@/lib/damAlemImages';
-import DamCartBar from '@/components/damalem/DamCartBar';
-import DamOrderDone, { type OrderDoneInfo } from '@/components/damalem/DamOrderDone';
-import { BonusToggle, Disclosure, Field, GiftRow, OrderLines, Segmented, SummaryRows, ruBonusNoun, type OrderLineView, type SummaryRow } from '@/components/damalem/DamOrderParts';
-import DamAlemStickyPills from '@/components/damalem/DamAlemStickyPills';
-import StoreProfileTab from '@/components/StoreProfileTab';
+import { resolveFoodBannerAction, resolveLoyaltyGifts, resolvePromoCodes, type FoodBannerAction } from '@/lib/damAlemMarketing';
+import { activeGroups, popularItems, publicMenu, type MenuCatalog, type MenuProduct, type MenuSelection } from '@/lib/damMenu';
+import { slotIsFree, slotText } from '@/lib/damTime';
+import { isOrderable, type CartItem, type CartItemSelection, type DamTab, type FoodCategory, type FoodItem, type PaymentMethod, type ReceiveMethod } from '@/lib/damTypes';
+import { searchDishes } from '@/lib/dishSearch';
+import { parseFeaturedSets, pickSets } from '@/lib/featuredSets';
+import { fetchFoodRestaurantsList } from '@/lib/foodAdminApi';
+import { foodBannerCtaLabel, isFoodBanner } from '@/lib/foodBannerActions';
+import { saveFoodCart, loadFoodCart, clearFoodCartStorage, FOOD_MENU_VERSION_KEY } from '@/lib/foodCartStorage';
 import { publicOrderErrorMessage } from '@/lib/foodCheckoutGuards';
+import { saveFoodCheckoutReturn, takeFoodCheckoutReturn } from '@/lib/foodCheckoutReturn';
+import { fetchFoodDeliveryQuote, validateFoodPromo, type FoodDeliveryQuote } from '@/lib/foodDeliveryApi';
+import { loadFavoriteIds, saveFavoriteIds } from '@/lib/foodFavorites';
 import { calcPromoDiscount, isPromoCurrent } from '@/lib/foodPromo';
-import DamAlemPageSkeleton from '@/components/damalem/DamAlemPageSkeleton';
-import LoadErrorState from '@/components/LoadErrorState';
-import DamAlemPromoBanners, { type FoodBanner } from '@/components/damalem/DamAlemPromoBanners';
-import DamAlemMoments from '@/components/damalem/DamAlemMoments';
-import DamAlemPromoStrip from '@/components/damalem/DamAlemPromoStrip';
-import DeliveryZonesPreview from '@/components/damalem/DeliveryZonesPreview';
-import { resolveLoyaltyGifts, resolvePromoCodes, type FoodBannerAction } from '@/lib/damAlemMarketing';
-import { isFoodBanner } from '@/lib/foodBannerActions';
-import SectionGuideLink from '@/components/SectionGuideLink';
-import '@/styles/damAlem.css';
-import '@/styles/foodResponsive.css';
-import '@/styles/damRefresh.css';
-import '@/styles/damSimple.css';
+import { parseDeliveryZones, DEFAULT_STORE, type DeliveryZone } from '@/lib/gastronomDelivery';
+import { availableLoyaltyGiftChoices, isLoyaltyEnabled, nextLoyaltyGift } from '@/lib/gastronomLoyalty';
+import { GeolocationError, requestCurrentPosition } from '@/lib/geolocation';
+import { kitchenStatus as kitchenNow } from '@/lib/homeFood';
+import { getAccountPrefill, isLoggedIn, pushCabinetItem, onAuthChanged, cacheAccountProfile } from '@/lib/localAuth';
+import { promoChipLabel } from '@/lib/damAlemMarketing';
+import { clientLoyalty, type MyLoyalty } from '@/lib/loyalty';
+import { maskedPhone } from '@/lib/maskedPhone';
+import { dishAvailable, parsePortionGroups, toDishes, type Dish } from '@/lib/portions';
+import '@/styles/dam-night.css';
 
-/* ─── Types ─── */
-interface FoodCategory {
-  id: number;
-  name: string;
-  icon: string;
-  sort_order: number;
-  is_active: boolean;
-  slug?: string;
-  image?: string;
-  restaurant_id?: number | null;
-  category_type?: string | null;
-}
-interface FoodItem extends Omit<MenuProduct, 'category_id'> {
-  id: number;
-  category_id: number;
-  name: string;
-  description: string;
-  price: number;
-  image_url: string;
-  is_active: boolean;
-  is_recommended: boolean;
-  weight: string;
-  sort_order: number;
-  available_in_park?: boolean;
-  is_popular?: boolean;
-  is_combo?: boolean;
-  category_slug?: string;
-  restaurant_id?: number | null;
-  available?: boolean;
-}
+interface FoodBanner { id: number; title: string; subtitle?: string; banner_text?: string; image_url?: string; button_text?: string; button_url?: string }
 interface ModifierGroup { id: number; name: string; type: string; is_required: boolean; min_select: number; max_select: number; sort_order: number; is_active: boolean; }
 interface ModifierOption { id: number; group_id: number; name: string; price: number; sort_order: number; is_active: boolean; }
 interface ItemModGroupLink { id: number; food_item_id: number; modifier_group_id: number; sort_order: number; }
@@ -115,8 +85,6 @@ interface Settings {
   [key: string]: string | undefined;
 }
 
-const REPEAT_ORDER_KEY = 'damalem_repeat_order';
-const LAST_ORDER_KEY = 'damalem_last_order_v1';
 interface BrandProfile {
   id: number;
   name: string;
@@ -146,35 +114,10 @@ type BonusRules = Awaited<ReturnType<typeof accountApi.bonusRules>>;
 const NO_BONUS_RULES: BonusRules = { enabled: false, tenge_rate: 1, max_order_percent: 0 };
 
 /** Paid on delivery or pickup: no invoices, no prepayment. */
-const PAYMENT_LABELS: Record<'cash' | 'kaspi_transfer', string> = {
+const PAYMENT_LABELS: Record<PaymentMethod, string> = {
   cash: 'Наличными',
   kaspi_transfer: 'Kaspi переводом',
 };
-
-interface CartItemSelection { [groupId: number]: number[]; }
-interface CartItem { item: FoodItem; quantity: number; selections: CartItemSelection; choices?: MenuSelection['choices']; }
-
-/* ─── Badge (как Tasko: «Хит» — красная таблетка, только текст) ─── */
-function FoodBadge({ type }: { type: 'hit' | 'new' }) {
-  const { t } = useLanguage();
-  const config = {
-    hit: { text: t('food.hit'), className: 'bg-[#FF3B30] text-white' },
-    new: { text: t('food.new'), className: 'bg-[#111111] text-white' },
-  };
-  const c = config[type];
-  return (
-    <span className={`${c.className} text-[11px] font-bold px-2.5 py-1 rounded-full tracking-tight`}>
-      {c.text}
-    </span>
-  );
-}
-
-function itemDisplayWeight(item: FoodItem): string {
-  const w = (item.weight || '').trim();
-  if (!w) return '';
-  if (!/^\d+(?:[.,]\d+)?$/.test(w)) return w;
-  return `${w} г`;
-}
 
 function slugifyFoodCategory(text: string): string {
   const s = (text || '')
@@ -195,39 +138,33 @@ function categorySlugOf(cat: FoodCategory): string {
   return `cat-${cat.id}`;
 }
 
-type DamTab = 'menu' | 'cart' | 'favorites' | 'profile';
-const DAM_TABS: DamTab[] = ['menu', 'cart', 'favorites', 'profile'];
-const DAM_NAV_RU: { id: DamTab; icon: typeof LayoutGrid; label: string }[] = [
-  { id: 'menu', icon: LayoutGrid, label: 'Меню' },
-  { id: 'cart', icon: ShoppingCart, label: 'Корзина' },
-  { id: 'favorites', icon: Heart, label: 'Избранное' },
-  { id: 'profile', icon: User, label: 'Профиль' },
-];
-const PAGE_X = 'px-4 sm:px-6 lg:px-8 xl:px-10';
+const DAM_TABS: DamTab[] = ['menu', 'cart', 'checkout', 'favorites', 'profile'];
+const parseDamTab = (raw: string | null): DamTab => (DAM_TABS.includes(raw as DamTab) ? (raw as DamTab) : 'menu');
 
-function parseDamTab(raw: string | null): DamTab {
-  if (raw === 'home' || raw === 'catalog' || !raw) return 'menu';
-  return DAM_TABS.includes(raw as DamTab) ? (raw as DamTab) : 'menu';
-}
+/** «Комбо» is built from the combo flag, «Хиты» from sales: neither is a category of the admin panel. */
+const COMBO_ID = -1;
+const HITS_ID = 0;
+const HITS_SHOWN = 6;
+const NEW_DAYS_MS = 14 * 86_400_000;
 
 export default function Food() {
   const st = useStoreTranslations();
-  const DAM_NAV = DAM_NAV_RU.map(item => ({ ...item, label: st(item.label) }));
-
-
-
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const activeTab = parseDamTab(searchParams.get('tab'));
   const { t, localized, lang } = useLanguage();
+  const kz = lang === 'kz';
+  const [sheet, openSheet, closeSheet] = useOverlay('sheet');
+  const [dishParam, openDish, closeDish] = useOverlay('dish');
+  const [timeNotice, setTimeNotice] = useState('');
+  const { data: config, error: configError } = useCheckoutConfig();
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategoryId, setSelectedCategoryId] = useState<number | null>(null);
   const lastChipTap = useRef(0);
   const [categories, setCategories] = useState<FoodCategory[]>([]);
   const [items, setItems] = useState<FoodItem[]>([]);
-  const [modGroups, setModGroups] = useState<ModifierGroup[]>([]);
   const [modOptions, setModOptions] = useState<ModifierOption[]>([]);
-  const [itemGroupLinks, setItemGroupLinks] = useState<ItemModGroupLink[]>([]);
+  const [repeat, setRepeat] = useState<RepeatReview | null>(null);
   const modGroupsRef = useRef<ModifierGroup[]>([]);
   const modOptionsRef = useRef<ModifierOption[]>([]);
   const itemGroupLinksRef = useRef<ItemModGroupLink[]>([]);
@@ -247,33 +184,25 @@ export default function Food() {
   const modifiersLoadingRef = useRef<Promise<void> | null>(null);
   const [cart, setCart] = useState<CartItem[]>([]);
   const [cartAvailabilityNotice, setCartAvailabilityNotice] = useState('');
-  // The order button accepts the order terms (notice above it); a guest orders without signing in.
-  const [lastOrderPreview, setLastOrderPreview] = useState<{
-    label: string;
-    order_items: string;
-    delivery_address?: string;
-    delivery_method?: string;
-  } | null>(null);
+  const [popularIds, setPopularIds] = useState<number[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
   const [brandProfile, setBrandProfile] = useState<BrandProfile | null>(null);
   const [promoBanners, setPromoBanners] = useState<FoodBanner[]>([]);
   const [damAlemRestaurantId, setDamAlemRestaurantId] = useState<number | null>(null);
-  const [editingCartIndex,setEditingCartIndex]=useState<number|null>(null);
-  const [selectedItem, setSelectedItem] = useState<FoodItem | null>(null);
-  const [currentSelections, setCurrentSelections] = useState<CartItemSelection>({});
-
   // Checkout form
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
   const [apartment, setApartment] = useState('');
   const [deliverToApartment, setDeliverToApartment] = useState(false);
   const [comment, setComment] = useState('');
+  const [courierNote, setCourierNote] = useState('');
+  const [savedAddresses, setSavedAddresses] = useState<SavedAddress[]>([]);
   const [preorder,setPreorder]=useState(false),[schedule,setSchedule]=useState('');
-  const [deliveryMethod, setDeliveryMethod] = useState<'delivery' | 'pickup' | 'dine_in'>('delivery');
+  const [deliveryMethod, setDeliveryMethod] = useState<ReceiveMethod>('delivery');
   const [cashGiven, setCashGiven] = useState('');
-  const [payment, setPayment] = useState<'cash' | 'kaspi_transfer'>('cash');
-  const [orderSuccess, setOrderSuccess] = useState<OrderDoneInfo | null>(null);
+  const [payment, setPayment] = useState<PaymentMethod>('cash');
+  const [orderSuccess, setOrderSuccess] = useState<DoneOrder | null>(null);
   const [orderStatus, setOrderStatus] = useState('new');
   const [submitting, setSubmitting] = useState(false);
   const submittingRef = useRef(false);
@@ -314,7 +243,6 @@ export default function Food() {
   // Back from sign-in with a full cart: people took the WhatsApp sign-in message for the order itself (23.11.2026),
   // so the order screen says plainly that one step is left and brings them to the address.
   const [justSignedIn, setJustSignedIn] = useState(false);
-  const deliveryFormRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => { loadData(); }, []);
 
@@ -322,7 +250,7 @@ export default function Food() {
     if (searchParams.get('checkout') !== 'resume' || !isLoggedIn() || loading || cart.length === 0) return;
     const form = takeFoodCheckoutReturn();
     if (form) {
-      setDeliveryMethod(form.deliveryMethod);
+      setDeliveryMethod(form.deliveryMethod === 'delivery' ? 'delivery' : 'pickup');
       setCustomerName(form.customerName);
       setCustomerPhone(form.customerPhone);
       setDeliveryAddress(form.deliveryAddress);
@@ -330,6 +258,7 @@ export default function Food() {
       setApartment(form.apartment);
       setDeliverToApartment(form.deliverToApartment);
       setComment(form.comment);
+      setCourierNote(form.courierNote ?? '');
       setPreorder(form.preorder);
       setSchedule(form.schedule);
       setCashGiven(form.cashGiven);
@@ -340,30 +269,7 @@ export default function Food() {
     params.delete('checkout');
     setSearchParams(params, { replace: true });
     setJustSignedIn(true);
-    window.setTimeout(() => deliveryFormRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 400);
   }, [searchParams, setSearchParams, loading, cart.length]);
-
-  useEffect(() => {
-    try {
-      const raw = localStorage.getItem(LAST_ORDER_KEY);
-      if (!raw) return;
-      const parsed = JSON.parse(raw) as {
-        label?: string;
-        order_items?: string;
-        delivery_address?: string;
-        delivery_method?: string;
-      };
-      if (!parsed.order_items) return;
-      setLastOrderPreview({
-        label: parsed.label || st("Как в прошлый раз"),
-        order_items: parsed.order_items,
-        delivery_address: parsed.delivery_address,
-        delivery_method: parsed.delivery_method,
-      });
-    } catch {
-      /* ignore */
-    }
-  }, [st]);
 
   // Rules are public: the guest also sees the cashback and what signing in would take off this order.
   useEffect(() => { accountApi.bonusRules().then(setBonusRules).catch(() => setBonusRules(NO_BONUS_RULES)); }, []);
@@ -428,14 +334,14 @@ export default function Food() {
       cartHydratedRef.current = true;
       return;
     }
-    const unavailable = cart.filter(ci => !items.some(i => i.id === ci.item.id && i.is_active !== false && i.available !== false));
+    const unavailable = cart.filter(ci => !items.some(i => i.id === ci.item.id && isOrderable(i)));
     if (unavailable.length) setCartAvailabilityNotice(st('Эти блюда закончились и удалены из корзины: {0}. Выберите замену в меню.', [unavailable.map(ci => ci.item.name).join(', ')]));
     setCart(prev => {
       const byId = new Map(items.map(i => [i.id, i]));
       const next = prev
         .map(ci => {
           const fresh = byId.get(ci.item.id);
-          if (!fresh || fresh.is_active === false || fresh.available === false) return null;
+          if (!fresh || !isOrderable(fresh)) return null;
           return { ...ci, item: fresh };
         })
         .filter(Boolean) as CartItem[];
@@ -466,12 +372,12 @@ export default function Food() {
     const options=catalog.options as ModifierOption[];
     const links=catalog.links;
     modGroupsRef.current=groups;modOptionsRef.current=options;itemGroupLinksRef.current=links;
-    setModGroups(groups);setModOptions(options);setItemGroupLinks(links);modifiersLoadedRef.current=true;
+    setModOptions(options);modifiersLoadedRef.current=true;
   }
   function applyMenuCatalog(c:MenuCatalog) {
     installMenuModifiers(c);
     setCategories(c.categories.map(p=>({...p,icon:'🍽',is_active:true,sort_order:('sort_order' in p?Number(p.sort_order):0)})));
-    setItems(c.products.filter(p=>p.sellable!==false && !p.staff_only).map(p=>({...p,category_id:p.category_id || 0,description:p.description || '',image_url:p.image_url || '',is_active:p.is_active!==false,is_recommended:!!p.is_popular,weight:p.weight || '',sort_order:p.sort_order || 0})));
+    setItems(c.products.filter(p=>!p.staff_only && !p.archived_at).map(p=>({...p,category_id:p.category_id || 0,description:p.description || '',image_url:p.image_url || '',is_active:p.is_active!==false,is_recommended:!!p.is_popular,weight:p.weight || '',sort_order:p.sort_order || 0})));
   }
   useEffect(()=>{
     const refresh=()=>{if(document.visibilityState==='visible')void publicMenu().then(applyMenuCatalog).catch(()=>{});};
@@ -486,7 +392,15 @@ export default function Food() {
     return item.modifier_groups ? item : {...item,modifier_groups:getGroupsForItem(item.id).map(g=>({...g,options:getOptionsForGroup(g.id)}))};
   }
   function choicePrice(ci:CartItem) {return (ci.choices || []).reduce((sum,c)=>sum+Number(ci.item.combo?.groups.find(g=>g.id===c.group_id)?.options.find(o=>o.item_id===c.item_id)?.surcharge || 0),0);}
-  function comboNames(ci:CartItem) {return [...(ci.item.combo?.components || []).map(p=>p.name+' ×'+p.quantity),...(ci.choices || []).map(c=>{const group=ci.item.combo?.groups.find(g=>g.id===c.group_id);const p=group?.options.find(o=>o.item_id===c.item_id);return p?group?.name+': '+p.name+' ×'+p.quantity:'';})].filter(Boolean);}
+  /** «Пепперони ×2, Соус Сырный»: what the customer chose in a set. */
+  function choiceNames(ci: CartItem): string[] {
+    const counts = new Map<string, number>();
+    for (const c of ci.choices || []) {
+      const option = ci.item.combo?.groups.find(g => g.id === c.group_id)?.options.find(o => o.item_id === c.item_id);
+      if (option?.name) counts.set(option.name, (counts.get(option.name) || 0) + option.quantity);
+    }
+    return [...counts].map(([name, n]) => (n > 1 ? `${name} ×${n}` : name));
+  }
   async function loadModifiers(force = false) {
     if (!force && modifiersLoadedRef.current) return;
     if (modifiersLoadingRef.current) {
@@ -517,9 +431,9 @@ export default function Food() {
         modGroupsRef.current = groups;
         modOptionsRef.current = options;
         itemGroupLinksRef.current = links;
-        setModGroups(groups);
+        
         setModOptions(options);
-        setItemGroupLinks(links);
+        
         modifiersLoadedRef.current = true;
       } catch (e) {
         console.warn('[Food] modifiers load failed:', e);
@@ -693,7 +607,7 @@ export default function Food() {
   );
   const hasDeliveryZones = mapDeliveryZones.length > 0;
 
-  useEffect(() => { track('food_view'); }, []);
+  useEffect(() => { track('food_view'); popularItems().then(setPopularIds).catch(() => { /* the menu order stays */ }); }, []);
   // What people look for in the menu (and don't find) — sent once typing stops.
   useEffect(() => {
     const q = searchQuery.trim();
@@ -706,20 +620,6 @@ export default function Food() {
     return () => clearTimeout(timer);
   }, [searchQuery, items]);
 
-  const poolItems = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    if (!q) return items;
-    return items.filter(i => {
-      const name = (localized(i, 'name') || i.name || '').toLowerCase();
-      const desc = (localized(i, 'description') || i.description || '').toLowerCase();
-      return name.includes(q) || desc.includes(q);
-    });
-  }, [items, searchQuery, localized]);
-
-  const favoriteItems = useMemo(
-    () => items.filter(i => favoriteIds.includes(i.id)),
-    [items, favoriteIds],
-  );
   const configuredPromos = useMemo(
     () => resolvePromoCodes(settings.promo_codes).filter((promo) => isPromoCurrent(promo)),
     [settings.promo_codes],
@@ -742,35 +642,44 @@ export default function Food() {
     setPromoDeepLinkCode(code);
   }, [searchParams]);
 
-  const formatDamPrice = useCallback(
-    (price: number) => price.toLocaleString('ru-RU') + ' ₸',
-    [],
-  );
-
+  // Sets for a party: their own section right after the hits (food setting `featured_sets`).
+  const featuredSets = useMemo(() => parseFeaturedSets(settings.featured_sets), [settings.featured_sets]);
+  const featuredItems = useMemo(() => pickSets(featuredSets, categories, items), [featuredSets, categories, items]);
   const menuCategorySections = useMemo(() => {
     const dishPriority = (name: string) => /лагман|лағман/i.test(name) ? 0 : /манты|манти|мәнті/i.test(name) ? 1 : 2;
     const compareDishes = (a: FoodItem, b: FoodItem) => dishPriority(a.name) - dishPriority(b.name) || (a.sort_order || 0) - (b.sort_order || 0);
-    const combos = poolItems.filter(item => item.is_combo).sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0));
+    const party = new Set(featuredItems.map(item => item.id));
+    const combos = items.filter(item => item.is_combo && !party.has(item.id)).sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0));
     const sections = categories.map(category => ({
       category,
-      items: poolItems.filter(item => item.category_id === category.id && !item.is_combo).sort(compareDishes),
+      items: items.filter(item => item.category_id === category.id && !item.is_combo && !party.has(item.id)).sort(compareDishes),
     })).filter(section => section.items.length > 0);
-    if (combos.length) sections.push({ category: { id: -1, name: 'Комбо', slug: 'combo', icon: '', sort_order: -1, is_active: true }, items: combos });
-    const sectionPriority = (section: typeof sections[number]) => /горячие\s+блюда|ыстық\s+тағам|вторые\s+блюда/i.test(section.category.name) || section.items.some(item => dishPriority(item.name) < 2) ? 0 : section.category.id === -1 ? 1 : 2;
-    return sections.sort((a, b) => sectionPriority(a) - sectionPriority(b) || (a.category.sort_order || 0) - (b.category.sort_order || 0));
-  }, [categories, poolItems]);
-  const categoryPills = useMemo(
-    () => menuCategorySections.map(({ category }) => ({ id: String(category.id), label: category.name })),
-    [menuCategorySections],
-  );
-  // «Хиты»: the dishes the owner marks popular; until he marks any, the first dishes of his own menu order.
-  const hitItems = useMemo(() => {
-    const popular = items.filter(i => i.is_popular || i.is_recommended);
-    return (popular.length > 1 ? popular : menuCategorySections.flatMap(section => section.items)).slice(0, 8);
-  }, [items, menuCategorySections]);
-  // A seasonal block of sets first in the menu (food setting `featured_sets`).
-  const featuredSets = useMemo(() => parseFeaturedSets(settings.featured_sets), [settings.featured_sets]);
-  const featuredItems = useMemo(() => pickSets(featuredSets, categories, items), [featuredSets, categories, items]);
+    if (combos.length) sections.push({ category: { id: COMBO_ID, name: 'Комбо', slug: 'combo', icon: '', sort_order: -1, is_active: true }, items: combos });
+    const sectionPriority = (section: typeof sections[number]) => /горячие\s+блюда|ыстық\s+тағам|вторые\s+блюда/i.test(section.category.name) || section.items.some(item => dishPriority(item.name) < 2) ? 0 : section.category.id === COMBO_ID ? 1 : 2;
+    sections.sort((a, b) => sectionPriority(a) - sectionPriority(b) || (a.category.sort_order || 0) - (b.category.sort_order || 0));
+    const partyCategory = featuredItems.some(isOrderable) && categories.find(c => c.id === featuredItems[0].category_id);
+    return partyCategory ? [{ category: partyCategory, items: featuredItems }, ...sections] : sections;
+  }, [categories, items, featuredItems]);
+  const portionGroups = useMemo(() => parsePortionGroups(settings.portion_groups), [settings.portion_groups]);
+  const nameOf = useCallback((i: FoodItem) => localized(i, 'name') || i.name, [localized]);
+  /** Cards of a list: portions of one dish joined, what cannot be ordered now goes last. */
+  const dishesOf = useCallback((list: FoodItem[]) => {
+    const dishes = toDishes(list, portionGroups, nameOf);
+    return [...dishes.filter(dishAvailable), ...dishes.filter(d => !dishAvailable(d))];
+  }, [portionGroups, nameOf]);
+  // «Хиты»: the owner's marks first, then the best sellers of the last month, then simply the top of the menu.
+  const hits = useMemo(() => {
+    const byId = new Map(items.map(i => [i.id, i]));
+    const ranked = [...items.filter(i => i.is_popular), ...popularIds.flatMap(id => byId.get(id) ?? []), ...menuCategorySections.flatMap(section => section.items).filter(i => !featuredItems.includes(i))];
+    const all = toDishes(items, portionGroups, nameOf);
+    const seen = new Set<string>();
+    return ranked.flatMap(i => {
+      const dish = all.find(d => d.portions.some(p => p.id === i.id));
+      if (!dish || seen.has(dish.key) || !dishAvailable(dish)) return [];
+      seen.add(dish.key);
+      return [dish];
+    }).slice(0, HITS_SHOWN);
+  }, [items, popularIds, menuCategorySections, featuredItems, portionGroups, nameOf]);
   const patchSearch = useCallback((patch: (p: URLSearchParams) => void, replace = false) => {
     setSearchParams(prev => {
       const next = new URLSearchParams(prev);
@@ -781,6 +690,8 @@ export default function Food() {
 
   const setActiveTab = useCallback((tab: DamTab, replace = false) => {
     patchSearch(p => {
+      p.delete('sheet');
+      p.delete('dish');
       if (tab === 'menu') p.delete('tab');
       else p.set('tab', tab);
     }, replace);
@@ -816,10 +727,13 @@ export default function Food() {
   }, []);
 
   const openCatalog = useCallback((categoryId?: number | null, settle = false) => {
-    setSelectedCategoryId(categoryId === undefined ? selectedCategoryId : categoryId);
+    // Combos of any category stand in «Комбо»: a link to such a category leads to where its dishes are shown.
+    const section = categoryId == null || menuCategorySections.some(({ category }) => category.id === categoryId) ? categoryId
+      : menuCategorySections.find(s => s.items.some(i => i.category_id === categoryId))?.category.id ?? categoryId;
+    setSelectedCategoryId(section === undefined ? selectedCategoryId : section);
     setActiveTab('menu');
-    if (categoryId != null) scrollToSection(categoryId, settle);
-  }, [selectedCategoryId, setActiveTab, scrollToSection]);
+    if (section != null) scrollToSection(section, settle);
+  }, [selectedCategoryId, setActiveTab, scrollToSection, menuCategorySections]);
   // /food?category=pizza-30 (home page circles, banners): open exactly that section.
   // Wait until the section really exists — categories arrive before the dishes.
   const categoryDeepLinkRef = useRef('');
@@ -828,7 +742,7 @@ export default function Food() {
     const hash = new URLSearchParams(window.location.hash.replace(/^#\??/, ''));
     const slug = (searchParams.get('category') || hash.get('category') || hash.get('cat') || '').trim();
     if (!slug || categoryDeepLinkRef.current === slug) return;
-    const section = menuCategorySections.find(({ category }) => categorySlugOf(category) === slug || (slug === 'combo' && category.id === -1));
+    const section = menuCategorySections.find(({ category }) => categorySlugOf(category) === slug || (slug === 'combo' && category.id === COMBO_ID));
     if (!section) return;
     categoryDeepLinkRef.current = slug;
     openCatalog(section.category.id, true);
@@ -836,8 +750,8 @@ export default function Food() {
 
   useEffect(() => {
     if (activeTab !== 'menu' || searchQuery.trim() || menuCategorySections.length === 0) return;
-    const sections = menuCategorySections
-      .map(({ category }) => document.getElementById(`dam-category-${category.id}`))
+    const sections = [HITS_ID, ...menuCategorySections.map(({ category }) => category.id)]
+      .map(id => document.getElementById(`dam-category-${id}`))
       .filter(Boolean) as HTMLElement[];
     // The highlighted chip is the last section whose title has passed under the sticky header + chips.
     // (lastChipTap: a chip tapped by the person stays highlighted while the page scrolls to it.)
@@ -893,15 +807,12 @@ export default function Food() {
   }
 
   function getSelectionNames(selections: CartItemSelection): string[] {
-    const names: string[] = [];
-    for (const groupId of Object.keys(selections)) {
-      const optionIds = selections[Number(groupId)];
-      for (const optId of optionIds) {
-        const opt = modOptionsRef.current.find(o => o.id === optId);
-        if (opt) names.push(opt.price > 0 ? `${opt.name} (+${opt.price.toLocaleString('ru-RU')} ₸)` : opt.name);
-      }
-    }
-    return names;
+    const counts = new Map<number, number>();
+    Object.values(selections).flat().forEach(id => counts.set(id, (counts.get(id) || 0) + 1));
+    return [...counts].flatMap(([id, n]) => {
+      const name = modOptionsRef.current.find(o => o.id === id)?.name;
+      return name ? [n > 1 ? `${name} ×${n}` : name] : [];
+    });
   }
 
   function selectionsKey(selections: CartItemSelection): string {
@@ -926,7 +837,7 @@ export default function Food() {
     if (Number.isNaN(v)) return 0.1;
     return v > 1 ? v / 100 : v;
   }, [settings.service_fee_rate]);
-  const serviceFeeAmount = useMemo(() => deliveryMethod === 'dine_in' ? 0 : Math.round(cartTotal * serviceFeeRate), [cartTotal, serviceFeeRate, deliveryMethod]);
+  const serviceFeeAmount = useMemo(() => Math.round(cartTotal * serviceFeeRate), [cartTotal, serviceFeeRate]);
   const cartTotalWithService = cartTotal + serviceFeeAmount;
   const serviceFeePercent = Math.round(serviceFeeRate * 100);
   const serviceFeeLabel = `${t('food.serviceFeeBase')} (${serviceFeePercent}%)`;
@@ -980,7 +891,7 @@ export default function Food() {
     const item = items.find(i => i.id === id);
     if (!item) return;
     productDeepLinkRef.current = id;
-    void openItemModal(item);
+    openItemModal(item);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [items]);
   const sectionDeepLinkRef = useRef('');
@@ -991,7 +902,7 @@ export default function Food() {
     sectionDeepLinkRef.current = action;
     if (action === 'popular') {
       requestAnimationFrame(() => {
-        (document.getElementById('alem-hits') || document.getElementById('dam-menu'))?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        (document.getElementById(`dam-category-${HITS_ID}`) || document.getElementById('dam-menu'))?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       });
       return;
     }
@@ -1007,9 +918,10 @@ export default function Food() {
   }, [st, items.length, loyaltyGifts, cartCount, setActiveTab]);
 
   const kitchenStatus = useMemo(() => {
-    const status = isKitchenOpen(settings);
-    return { ...status, message: status.open ? undefined : st('Сейчас закрыто · принимаем заказы с {0} до {1} · можно оформить заранее', [status.opensAt, status.closesAt]) };
-  }, [settings, st]);
+    const now: Kitchen = kitchenNow(settings) ?? { open: true, opensAt: '', closesAt: '', preorder: false };
+    // The checkout settings of the server decide about preorders as soon as they are here.
+    return config ? { ...now, preorder: config.policy.enabled && config.days.some(d => d.slots.length > 0) } : now;
+  }, [settings, config]);
   const deliveryTimeLabel = useMemo(() => {
     const raw = String(settings.delivery_time || brandProfile?.delivery_time || '').trim();
     if (!raw) return st("35–45 мин");
@@ -1018,12 +930,19 @@ export default function Food() {
   }, [settings.delivery_time, brandProfile?.delivery_time, st]);
 
   // Kitchen closed: the order can only be prepared later, so start with «Выбрать дату и время».
-  useEffect(() => { if (activeTab === 'cart' && !kitchenStatus.open) setPreorder(true); }, [activeTab, kitchenStatus.open]);
-  // Switching between menu / cart / favourites starts at the top, not where the previous tab was scrolled.
-  const firstTabRender = useRef(true);
+  useEffect(() => { if (!kitchenStatus.open) setPreorder(true); }, [kitchenStatus.open]);
+  // Every section keeps its own place: «назад в меню» returns to the same dish.
+  const scrolls = useRef<Partial<Record<DamTab, number>>>({});
+  const lastTab = useRef(activeTab);
   useEffect(() => {
-    if (firstTabRender.current) { firstTabRender.current = false; return; }
-    window.scrollTo({ top: 0 });
+    const remember = () => { scrolls.current[lastTab.current] = window.scrollY; };
+    window.addEventListener('scroll', remember, { passive: true });
+    return () => window.removeEventListener('scroll', remember);
+  }, []);
+  useLayoutEffect(() => {
+    if (lastTab.current === activeTab) return;
+    lastTab.current = activeTab;
+    window.scrollTo(0, activeTab === 'menu' || activeTab === 'favorites' ? scrolls.current[activeTab] ?? 0 : 0);
   }, [activeTab]);
 
   const promoDiscountAmount = appliedPromo?.discount ?? 0;
@@ -1034,24 +953,17 @@ export default function Food() {
     [deliveryAddress, settings.default_address],
   );
 
-  /** The address GPS filled in. GPS often lands on a neighbouring house, so it is shown as «check the house» until edited. */
-  const gpsAddress = useRef<string | null>(null);
   const runDeliveryQuote = useCallback(async (
     body: { address?: string; lat?: number; lng?: number },
-    options?: { notify?: boolean; fillAddress?: boolean },
-  ) => {
+    options?: { notify?: boolean },
+  ): Promise<FoodDeliveryQuote | null> => {
     const reqId = ++quoteRequestId.current;
     setDeliveryQuoteLoading(true);
     setDeliveryQuoteError(null);
     try {
       const quote = await fetchFoodDeliveryQuote({ ...body, cart_subtotal: cartTotal });
-      if (reqId !== quoteRequestId.current) return;
+      if (reqId !== quoteRequestId.current) return quote;
       setDeliveryQuote(quote);
-      if (options?.fillAddress && quote.display_address) {
-        quotedAddress.current = quote.display_address;
-        gpsAddress.current = quote.display_address;
-        setDeliveryAddress(quote.display_address);
-      }
       if (quote.location_warning) {
         setDeliveryQuoteError(quote.location_warning);
         if (options?.notify) toast.warning(quote.location_warning);
@@ -1060,12 +972,14 @@ export default function Food() {
         setDeliveryQuoteError(msg);
         if (options?.notify) toast.error(msg);
       }
+      return quote;
     } catch (e) {
-      if (reqId !== quoteRequestId.current) return;
+      if (reqId !== quoteRequestId.current) return null;
       setDeliveryQuote(null);
       const msg = e instanceof Error ? e.message : st("Не удалось рассчитать доставку");
       setDeliveryQuoteError(msg);
       if (options?.notify) toast.error(msg);
+      return null;
     } finally {
       if (reqId === quoteRequestId.current) setDeliveryQuoteLoading(false);
     }
@@ -1078,38 +992,58 @@ export default function Food() {
     void runDeliveryQuote({ address });
   }, [loading, cart.length, runDeliveryQuote]);
 
-  const requestGeolocation = useCallback(async () => {
-    setDeliveryQuoteLoading(true);
+  /** GPS often lands on a neighbouring house: it only fills the form, the customer checks the number. */
+  const locate = useCallback(async (): Promise<{ address: string } | null> => {
     try {
       const coords = await requestCurrentPosition();
-      await runDeliveryQuote(
-        { lat: coords.lat, lng: coords.lng },
-        { notify: true, fillAddress: true },
-      );
+      const quote = await fetchFoodDeliveryQuote({ lat: coords.lat, lng: coords.lng, cart_subtotal: cartTotal });
+      if (quote.display_address) return { address: quote.display_address };
+      toast.error(st("Не удалось определить адрес. Введите его вручную."));
     } catch (err) {
-      setDeliveryQuoteLoading(false);
-      if (err instanceof GeolocationError) {
-        if (err.code === 'denied') {
-          toast.error(st("Разрешите доступ к геолокации в настройках телефона"));
-        } else {
-          toast.error(st("Не удалось получить GPS. Введите адрес вручную."));
-        }
-        return;
-      }
-      toast.error(st("Не удалось получить GPS. Введите адрес вручную."));
+      toast.error(err instanceof GeolocationError && err.code === 'denied'
+        ? st("Разрешите доступ к геолокации в настройках телефона")
+        : st("Не удалось получить GPS. Введите адрес вручную."));
     }
-  }, [st, runDeliveryQuote]);
+    return null;
+  }, [st, cartTotal]);
 
-  const applySavedAddress = useCallback((saved: SavedAddress, opts?: { auto?: boolean }) => {
+  const applySavedAddress = useCallback((saved: SavedAddress) => {
     setDeliveryAddress(saved.address);
     quotedAddress.current = saved.address;
-    void runDeliveryQuote(
-      saved.lat != null && saved.lng != null
-        ? { address: saved.address, lat: saved.lat, lng: saved.lng }
-        : { address: saved.address },
-      { notify: !opts?.auto },
-    );
+    void runDeliveryQuote({ address: saved.address, ...(saved.lat != null && saved.lng != null ? { lat: saved.lat, lng: saved.lng } : {}) });
   }, [runDeliveryQuote]);
+  // Addresses of the cabinet: the default one is taken at once, so a regular customer does not type anything.
+  const addressesLoaded = useRef(false);
+  useEffect(() => {
+    if (addressesLoaded.current || loading || !getAccountToken()) return;
+    addressesLoaded.current = true;
+    accountApi.listAddresses().then(raw => {
+      const list = Array.isArray(raw) ? raw : [];
+      setSavedAddresses(list);
+      const usual = list.find(a => a.is_default) ?? list[0];
+      if (usual && !deliveryAddress.trim() && !returnDeliveryAddress.current) applySavedAddress(usual);
+    }).catch(() => { /* the address can always be typed */ });
+  }, [loading, applySavedAddress, deliveryAddress]);
+
+  async function submitAddress(form: AddressForm): Promise<AddressAnswer> {
+    const place = { address: form.address, ...(form.lat != null && form.lng != null ? { lat: form.lat, lng: form.lng } : {}) };
+    if (hasDeliveryZones) {
+      const quote = await runDeliveryQuote(place);
+      if (!quote) return { ok: false, message: st("Не удалось рассчитать доставку. Проверьте интернет и попробуйте ещё раз") };
+      if (quote.location_warning || !quote.available) return { ok: false, message: quote.location_warning || quote.message || settings.outside_zone_message || st("Сюда пока не доставляем") };
+    }
+    quotedAddress.current = form.address;
+    setDeliveryAddress(form.address);
+    setApartment(form.details);
+    setDeliverToApartment(form.toDoor);
+    setCourierNote(form.courierNote);
+    setDeliveryMethod('delivery');
+    if (form.save) {
+      accountApi.createAddress({ address: form.address, comment: form.details || undefined, is_default: savedAddresses.length === 0 })
+        .then(saved => setSavedAddresses(list => [...list, saved])).catch(() => toast.error(st("Адрес не сохранился в кабинете, но для заказа выбран")));
+    }
+    return { ok: true };
+  }
 
   // One address line: the zone and price are checked once the person stops typing (or leaves the field).
   const quoteTypedAddress = useCallback(() => {
@@ -1119,10 +1053,9 @@ export default function Food() {
     void runDeliveryQuote({ address });
   }, [deliveryAddress, deliveryMethod, hasDeliveryZones, runDeliveryQuote]);
   useEffect(() => {
-    if (activeTab !== 'cart') return;
     const timer = window.setTimeout(quoteTypedAddress, 900);
     return () => window.clearTimeout(timer);
-  }, [activeTab, quoteTypedAddress]);
+  }, [quoteTypedAddress]);
 
   useEffect(() => {
     if (deliveryQuote?.lat != null && deliveryQuote?.lng != null && cartTotal >= 0) {
@@ -1182,7 +1115,7 @@ export default function Food() {
   const checkoutBlockReason = useMemo(() => {
     return storeCheckoutBlockReason({
       kitchenOpen: preorder || kitchenStatus.open,
-      kitchenMessage: kitchenStatus.message,
+      kitchenMessage: st('Временно не принимаем заказы'),
       cartTotal,
       minOrder,
       deliveryMethod,
@@ -1202,14 +1135,13 @@ export default function Food() {
     deliverToApartment, apartment, customerName, customerPhone,
   ]);
   const giftSelectionRequired = availableGiftChoices.length > 1 && !loyaltyGift;
-  const checkoutFinalBlockReason = preorder && !scheduleISO(schedule) ? 'Выберите дату и время предзаказа' : giftSelectionRequired
+  const checkoutFinalBlockReason = preorder && !scheduleISO(schedule) ? st('Выберите время предзаказа') : giftSelectionRequired
     ? st("Выберите один бесплатный подарок")
     : checkoutBlockReason;
 
-  // Cart and checkout are one screen: opening it with dishes is the start of checkout.
   const checkoutTracked = useRef(false);
   useEffect(() => {
-    if (activeTab !== 'cart') { checkoutTracked.current = false; return; }
+    if (activeTab !== 'checkout') { checkoutTracked.current = false; return; }
     if (cartCount === 0 || checkoutTracked.current) return;
     checkoutTracked.current = true;
     track('checkout_open', { items: cart.length, total: cartTotal });
@@ -1281,12 +1213,15 @@ export default function Food() {
     return () => { alive = false; window.clearInterval(timer); };
   }, [orderSuccess?.id, orderSuccess?.guest]);
 
-  function getItemQuantityInCart(itemId: number) {
-    return cart.filter(ci => ci.item.id === itemId).reduce((s, ci) => s + ci.quantity, 0);
-  }
+  const weightOf = (i: FoodItem) => (/^\d+(?:[.,]\d+)?$/.test(i.weight.trim()) ? `${i.weight.trim()} г` : i.weight.trim());
+  /** «Жареные манты» + «5 шт» for a linked portion, otherwise the product's own name. */
+  const titleOf = (item: FoodItem) => {
+    const group = portionGroups.find(g => g.ids.includes(item.id));
+    return group ? { name: group.name, portion: weightOf(item) } : { name: nameOf(item), portion: '' };
+  };
 
   function addToCart(item: FoodItem, selections: CartItemSelection = {}) {
-    if (item.is_active === false || item.available === false) return;
+    if (!isOrderable(item)) return;
     track('add_to_cart', { name: item.name, price: item.price });
     setCart(prev => {
       const key = selectionsKey(selections);
@@ -1296,48 +1231,53 @@ export default function Food() {
     });
   }
 
-  async function quickAdd(item: FoodItem) {
-    await loadModifiers();
-    if (needsSelection(productForSelection(item))) {
-      openItemModal(item);
-    } else {
-      addToCart(item, {});
-    }
+  /** A dish with an obligatory choice cannot go to the cart by one tap. */
+  function mustChoose(item: FoodItem): boolean {
+    const product = productForSelection(item);
+    return activeGroups(product).some(g => g.is_required || g.min_select > 0) || !!product.combo?.groups.some(g => g.min_select > 0);
   }
 
-  async function openItemModal(item: FoodItem) {
+  function openItemModal(item: FoodItem) {
     track('dish_view', { name: item.name });
-    await loadModifiers();
-    setSelectedItem(item);
+    void loadModifiers();
+    openDish(String(item.id));
+  }
+
+  const lineKey = (ci: CartItem) => `${ci.item.id}#${selectionsKey(ci.selections)}#${(ci.choices || []).map(c => `${c.group_id}:${c.item_id}`).sort().join(',')}`;
+
+  /** The dish screen's answer: a new line, more of the same line or an edited one. */
+  function confirmDish(item: FoodItem, value: MenuSelection, quantity: number, index: number | null) {
+    const selections: CartItemSelection = {};
+    for (const m of value.modifiers) {
+      const option = modOptionsRef.current.find(o => o.id === m.option_id);
+      if (option) selections[option.group_id] = [...(selections[option.group_id] || []), ...Array(m.quantity || 1).fill(m.option_id)];
+    }
+    const line: CartItem = { item, quantity, selections, choices: value.choices };
+    if (index === null) track('add_to_cart', { name: item.name, price: item.price });
+    setCart(prev => {
+      const rest = index === null ? prev : prev.filter((_, i) => i !== index);
+      const same = rest.findIndex(ci => lineKey(ci) === lineKey(line));
+      if (same >= 0) return rest.map((ci, i) => (i === same ? { ...ci, quantity: ci.quantity + quantity } : ci));
+      return index === null ? [...rest, line] : [...rest.slice(0, index), line, ...rest.slice(index)];
+    });
+    closeDish();
   }
 
   function quickRemove(itemId: number) {
-    setCart(prev => {
-      let idx = -1;
-      for (let i = prev.length - 1; i >= 0; i--) {
-        if (prev[i].item.id === itemId) {
-          idx = i;
-          break;
-        }
-      }
-      if (idx === -1) return prev;
-      const updated = [...prev];
-      if (updated[idx].quantity > 1) {
-        updated[idx] = { ...updated[idx], quantity: updated[idx].quantity - 1 };
-      } else {
-        updated.splice(idx, 1);
-      }
-      return updated;
-    });
+    const index = cart.map(ci => ci.item.id).lastIndexOf(itemId);
+    if (index >= 0) updateQuantity(index, -1);
   }
 
   function updateQuantity(index: number, delta: number) {
-    setCart(prev => {
-      if (!prev[index]) return prev;
-      const updated = [...prev];
-      updated[index] = { ...updated[index], quantity: updated[index].quantity + delta };
-      if (updated[index].quantity <= 0) updated.splice(index, 1);
-      return updated;
+    const line = cart[index];
+    if (!line) return;
+    if (line.quantity + delta > 0) {
+      setCart(prev => prev.map((ci, i) => (i === index ? { ...ci, quantity: ci.quantity + delta } : ci)));
+      return;
+    }
+    setCart(prev => prev.filter((_, i) => i !== index));
+    toast(st('Убрали: {0}', [nameOf(line.item)]), {
+      action: { label: st('Вернуть'), onClick: () => setCart(prev => [...prev.slice(0, index), line, ...prev.slice(index)]) },
     });
   }
 
@@ -1345,7 +1285,7 @@ export default function Food() {
   function signInKeepingCart() {
     saveFoodCheckoutReturn({
       step: 1, deliveryMethod, customerName, customerPhone,
-      deliveryAddress, apartment, deliverToApartment, comment, preorder,
+      deliveryAddress, apartment, deliverToApartment, comment, courierNote, preorder,
       schedule, cashGiven, payment, selectedGiftId,
     });
     const params = new URLSearchParams(searchParams);
@@ -1360,8 +1300,22 @@ export default function Food() {
     if (customerName.trim().length < 2 || !customerPhone.trim()) { toast.error(st('Укажите имя и телефон')); return; }
     if (payment === 'cash' && cashGiven !== '' && (!Number.isFinite(Number(cashGiven)) || Number(cashGiven) < checkoutGrandTotal)) {toast.error(st('Проверьте сумму наличных для сдачи')); return;}
     if (checkoutFinalBlockReason) { toast.error(checkoutFinalBlockReason); return; }
+    submittingRef.current = true;
+    setSubmitting(true);
+    if (preorder) {
+      // The half-hour could have been taken or passed while the form was open; the server checks it once more.
+      const fresh = await checkoutConfig().catch(() => null);
+      if (fresh && !slotIsFree(fresh, schedule)) {
+        submittingRef.current = false;
+        setSubmitting(false);
+        setSchedule('');
+        setTimeNotice(st('Это время уже занято. Выберите другое'));
+        openSheet('time');
+        return;
+      }
+    }
 
-    const aptPart = apartment.trim() ? `, кв. ${apartment.trim()}` : '';
+    const aptPart = apartment.trim() ? `, ${apartment.trim()}` : '';
     const toAptNote = deliverToApartment ? ' (до квартиры)' : ' (до подъезда)';
     // The order carries the address the customer typed. The geocoder's match only prices the delivery:
     // on long Sortirovka streets it lands on another house (Локомотивная 149 became 41).
@@ -1373,13 +1327,11 @@ export default function Food() {
     // fees are stored in structured order fields and may change later when an
     // operator edits the receipt. Duplicating them in the comment leaves stale
     // information in the customer's cabinet after a valid recalculation.
-    const orderComment = comment.trim();
+    const orderComment = [comment.trim(), deliveryMethod === 'delivery' && courierNote.trim() ? `Курьеру: ${courierNote.trim()}` : ''].filter(Boolean).join('\n');
 
     const orderItems = cart.map(ci => ({id:ci.item.id,name:ci.item.name,price:ci.item.price+choicePrice(ci),quantity:ci.quantity,...selectionOf(ci),modTotal:calcSelectionsPrice(ci.selections)}));
     const total = checkoutGrandTotal;
     const paymentLabel = PAYMENT_LABELS[payment];
-    submittingRef.current = true;
-    setSubmitting(true);
     try {
       const orderData = {
             legal_accepted: true,
@@ -1425,41 +1377,9 @@ export default function Food() {
       const orderId = Number(createdOrder?.id ?? 0);
       track('order_placed', { total: checkoutGrandTotal, payment, method: deliveryMethod, items: cart.length });
       setJustSignedIn(false);
-      const orderItemsSnapshot = JSON.stringify(
-        cart.map(ci => ({
-          id: ci.item.id,
-          name: ci.item.name,
-          price: ci.item.price,
-          quantity: ci.quantity,
-          selections: ci.selections,
-          choices: ci.choices || [],
-          modifiers: Object.keys(ci.selections).flatMap(gid =>
-            (ci.selections[Number(gid)] || []).map(optionId => ({ option_id: optionId })),
-          ),
-        })),
-      );
-      try {
-        localStorage.setItem(
-          LAST_ORDER_KEY,
-          JSON.stringify({
-            label: `${cart.length} поз. · ${total.toLocaleString('ru-RU')} ₸`,
-            order_items: orderItemsSnapshot,
-            delivery_address: fullAddress || undefined,
-            delivery_method: deliveryMethod,
-          }),
-        );
-        setLastOrderPreview({
-          label: `${cart.length} поз. · ${total.toLocaleString('ru-RU')} ₸`,
-          order_items: orderItemsSnapshot,
-          delivery_address: fullAddress || undefined,
-          delivery_method: deliveryMethod,
-        });
-      } catch {
-        /* ignore */
-      }
       pushCabinetItem('foodOrders', {
         title: `Заказ #${orderId || '—'} · ${total.toLocaleString('ru-RU')} ₸`,
-        subtitle: deliveryMethod === 'delivery' ? fullAddress : deliveryMethod === 'dine_in' ? 'В заведении' : 'Самовывоз',
+        subtitle: deliveryMethod === 'delivery' ? fullAddress : 'Самовывоз',
         status: 'Новый',
       });
       clearFoodCartStorage();
@@ -1468,17 +1388,19 @@ export default function Food() {
       setOrderSuccess({
         id: orderId,
         total: Number(createdOrder?.total_amount ?? total),
-        paymentLabel,
-        paymentMethod: payment,
+        payment: paymentLabel,
         name: customerName,
         phone: customerPhone,
-        address: deliveryMethod === 'delivery' ? fullAddress : deliveryMethod === 'dine_in' ? 'В заведении' : 'Самовывоз',
-        deliveryMethod,
-        itemsText: cart.map(ci => `${ci.item.name} × ${ci.quantity}`).join(', '),
-        giftTitle: loyaltyGift?.title,
+        address: deliveryMethod === 'delivery' ? fullAddress : [config?.pickup.address, config?.pickup.instructions].filter(Boolean).join(', '),
+        method: deliveryMethod,
+        time: preorder ? slotText(schedule, kz) : deliveryTimeLabel,
+        lines: cart.map(ci => ({ name: [titleOf(ci.item).name, titleOf(ci.item).portion, ...choiceNames(ci), ...getSelectionNames(ci.selections)].filter(Boolean).join(', '), quantity: ci.quantity })),
+        gift: loyaltyGift?.title,
         cashback: orderCashback(createdOrder?.loyalty_snapshot) ?? expectedCashback,
         guest: !isLoggedIn(),
       });
+      setPreorder(!kitchenStatus.open);
+      setSchedule('');
       window.scrollTo({ top: 0 });
       // Keep the account name and phone for the next order.
       setCustomerName(getAccountPrefill().name || customerName);
@@ -1488,6 +1410,7 @@ export default function Food() {
       setDeliveryQuote(null);
       quotedAddress.current = '';
       setComment('');
+      setCourierNote('');
       setDeliverToApartment(false);
       setPayment('cash');setCashGiven('');
     } catch (e) {
@@ -1500,20 +1423,13 @@ export default function Food() {
     }
   }
 
-  function openWhatsAppForOrder(info: OrderDoneInfo) {
-    const whatsappNumber = settings.whatsapp_number.replace(/[^0-9]/g, '');
-    let msg = `🍽 *${DAM_ALEM_BRAND} — заказ #${info.id || '—'}*\n\n👤 ${info.name}\n📞 ${info.phone}\n`;
-    if (info.deliveryMethod === 'delivery') {
-      msg += `📍 ${info.address}\n`;
-    } else {
-      msg += `🏪 Самовывоз\n`;
-    }
-    msg += `💳 Оплата: ${info.paymentLabel}\n`;
-    msg += `\n*Итого: ${info.total.toLocaleString('ru-RU')} ₸*`;
-    window.open(`https://wa.me/${whatsappNumber}?text=${encodeURIComponent(msg)}`, '_blank');
+  function openWhatsAppForOrder(order: DoneOrder) {
+    const text = [`🍽 *${DAM_ALEM_BRAND} — заказ #${order.id || '—'}*`, '', `👤 ${order.name}`, `📞 ${order.phone}`,
+      order.method === 'delivery' ? `📍 ${order.address}` : '🏪 Самовывоз', `💳 Оплата: ${order.payment}`, '', `*Итого: ${formatPrice(order.total)}*`].join('\n');
+    window.open(`https://wa.me/${whatsappDigits}?text=${encodeURIComponent(text)}`, '_blank');
   }
 
-  function formatPrice(price: number) { return formatDamPrice(price); }
+  function formatPrice(price: number) { return `${price.toLocaleString('ru-RU')} ₸`; }
   function getItemImage(item: FoodItem): string {
     return resolveDamAlemItemImage({
       id: item.id,
@@ -1532,12 +1448,6 @@ export default function Food() {
     });
   }
 
-  function getBadgeType(item: FoodItem): 'hit' | 'new' | null {
-    if (item.is_popular || item.is_recommended) return 'hit';
-    return null;
-  }
-
-
   const deliveryFromPrice = useMemo(() => {
     if (mapDeliveryZones.length > 0) {
       return Math.min(...mapDeliveryZones.map(z => z.price));
@@ -1545,8 +1455,9 @@ export default function Food() {
     return parseInt(settings.delivery_price) || 0;
   }, [mapDeliveryZones, settings.delivery_price]);
 
-  function toggleFavorite(itemId: number) {
-    const next = toggleFavoriteId(itemId);
+  function toggleFavorite(ids: number[]) {
+    const on = ids.some(id => favoriteIds.includes(id));
+    const next = on ? favoriteIds.filter(id => !ids.includes(id)) : [...favoriteIds, ids[0]];
     setFavoriteIds(next);
     saveFavoriteIds(next);
   }
@@ -1608,9 +1519,9 @@ export default function Food() {
   function handleBannerAction(action: FoodBannerAction) {
     setSearchQuery('');
     if (action.type === 'product') {
-      const item = items.find(candidate => candidate.id === action.itemId && candidate.is_active !== false && candidate.available !== false);
+      const item = items.find(candidate => candidate.id === action.itemId && isOrderable(candidate));
       if (!item) { toast.info(st("Это комбо сейчас недоступно")); return; }
-      void openItemModal(item); // the full card: what is inside, then «Добавить в корзину»
+      openItemModal(item);
       return;
     }
     if (action.type === 'promo') {
@@ -1628,7 +1539,7 @@ export default function Food() {
       return;
     }
     if (action.type === 'popular') {
-      (document.getElementById('alem-hits') || document.getElementById('dam-menu'))?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      (document.getElementById(`dam-category-${HITS_ID}`) || document.getElementById('dam-menu'))?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       return;
     }
     if (action.type === 'gifts') {
@@ -1712,609 +1623,304 @@ export default function Food() {
     };
   }, [st, cartTotal, appliedPromo?.code, configuredPromos]);
 
+  // «Повторить» in the cabinet leads here: only this page knows today's menu and prices.
   useEffect(() => {
     if (items.length === 0) return;
-    try {
-      const raw = sessionStorage.getItem(REPEAT_ORDER_KEY);
-      if (!raw) return;
-      sessionStorage.removeItem(REPEAT_ORDER_KEY);
-      const payload = JSON.parse(raw) as {
-        order_items?: string;
-        delivery_address?: string;
-        delivery_method?: string;
-      };
-      void (async () => {
-        await loadModifiers();
-        applyRepeatPayload(payload);
-      })();
-    } catch {
-      /* ignore */
-    }
+    const payload = takeRepeat();
+    if (!payload) return;
+    void loadModifiers().then(() => setRepeat(reviewRepeat(payload, {
+      items,
+      groupOf: id => { const option = modOptionsRef.current.find(o => o.id === id); return option && option.is_active !== false ? option.group_id : undefined; },
+      productOf: productForSelection,
+      priceOf: ci => ci.item.price + choicePrice(ci) + calcSelectionsPrice(ci.selections),
+    })));
   }, [items]);
 
-  function selectionsFromRepeatRow(row: {
-    selections?: CartItemSelection;
-    modifiers?: Array<{ option_id?: number; id?: number }>;
-  }): CartItemSelection {
-    const saved = row.selections;
-    if (saved && typeof saved === 'object') {
-      const restored: CartItemSelection = {};
-      for (const [groupId, optionIds] of Object.entries(saved)) {
-        if (!Array.isArray(optionIds)) continue;
-        const ids = optionIds.map(Number).filter(id => Number.isFinite(id) && id > 0);
-        if (ids.length > 0) restored[Number(groupId)] = ids;
-      }
-      if (Object.keys(restored).length > 0) return restored;
+  // Nothing to tell and nothing to lose: the order goes straight to the cart.
+  useEffect(() => {
+    if (repeat && repeat.lines.length > 0 && !repeat.changed.length && !repeat.missing.length && cart.length === 0) applyRepeat('replace');
+  }, [repeat]);
+
+  function applyRepeat(mode: 'add' | 'replace') {
+    if (!repeat) return;
+    setCart(prev => repeat.lines.reduce((next, line) => {
+      const same = next.findIndex(ci => lineKey(ci) === lineKey(line));
+      return same < 0 ? [...next, line] : next.map((ci, i) => (i === same ? { ...ci, quantity: ci.quantity + line.quantity } : ci));
+    }, mode === 'replace' ? [] : prev));
+    const { method, address, toDoor } = repeat.delivery;
+    if (mode === 'replace' || cart.length === 0) {
+      setDeliveryMethod(method === 'delivery' ? 'delivery' : 'pickup');
+      if (method === 'delivery' && address) { setDeliveryAddress(address); setApartment(''); setDeliverToApartment(toDoor); }
     }
-    const fromModifiers: CartItemSelection = {};
-    for (const mod of row.modifiers || []) {
-      const optionId = Number(mod.option_id ?? mod.id);
-      const option = modOptionsRef.current.find(candidate => candidate.id === optionId);
-      if (!option) continue;
-      const groupId = Number(option.group_id);
-      if (!fromModifiers[groupId]) fromModifiers[groupId] = [];
-      if (!fromModifiers[groupId].includes(option.id)) fromModifiers[groupId].push(option.id);
-    }
-    return fromModifiers;
+    setRepeat(null);
+    setActiveTab('cart');
+    toast.success(st("Заказ добавлен в корзину — можно оформить снова"));
   }
 
-  function applyRepeatPayload(payload: {
-    order_items?: string;
-    delivery_address?: string;
-    delivery_method?: string;
-  }) {
-    const parsed = payload.order_items ? JSON.parse(payload.order_items) : [];
-    if (!Array.isArray(parsed) || parsed.length === 0) return;
-    const byId = new Map(items.map(i => [i.id, i]));
-    const lines: CartItem[] = [];
-    for (const row of parsed) {
-      const id = Number(row.id);
-      const qty = Math.max(1, Number(row.quantity) || 1);
-      const fresh = byId.get(id);
-      if (!fresh) continue;
-      lines.push({ item: fresh, quantity: qty, selections: selectionsFromRepeatRow(row), choices: row.choices || [] });
-    }
-    if (lines.length > 0) {
-      setCart(lines);
-      toast.success(st("Заказ добавлен в корзину — можно оформить снова"));
-      setActiveTab('cart');
-    }
-    if (payload.delivery_address) setDeliveryAddress(payload.delivery_address);
-    setDeliveryMethod(payload.delivery_method === 'delivery' ? 'delivery' : 'pickup');
-  }
+  if (loading) return <Layout hideHeader hideBottomNav hideFooter tone="night"><div className="dm"><MenuSkeleton /></div></Layout>;
+  if (loadError) return <Layout hideHeader hideBottomNav hideFooter tone="night"><div className="dm"><LoadErrorState onRetry={() => loadData()} /></div></Layout>;
 
-  function MenuDishRow({
-    item,
-    variant = 'grid',
-  }: {
-    item: FoodItem;
-    variant?: 'grid' | 'row' | 'hero';
-  }) {
-    const hasGroups = itemHasGroups(item.id);
-    const qtyInCart = getItemQuantityInCart(item.id);
-    const desc = (localized(item, 'description') || item.description || '').replace(/\s+/g, ' ').trim();
-    const w = itemDisplayWeight(item);
-    const badge = item.is_combo ? 'combo' as const : getBadgeType(item);
-    return (
-      <DamAlemProductCard
-        name={localized(item, 'name') || item.name}
-        description={desc || undefined}
-        priceLabel={formatPrice(item.price)}
-        imageUrl={getItemImage(item)}
-        qtyInCart={qtyInCart}
-        hasOptions={hasGroups}
-        optionsLabel={t('food.hasOptions')}
-        isFavorite={favoriteIds.includes(item.id)}
-        weight={w || undefined}
-        badge={badge}
-        variant={variant}
-        onOpen={() => void openItemModal(item)}
-        onAdd={() => void quickAdd(item)}
-        onRemove={() => quickRemove(item.id)}
-        onToggleFavorite={() => toggleFavorite(item.id)}
-      />
-    );
-  }
-
-  /* ─── LOADING ─── */
-  if (loading) {
-    return (
-      <Layout hideHeader hideBottomNav hideFooter>
-        <div className="dam-page min-h-screen bg-gray-50">
-          <DamAlemPageSkeleton />
-        </div>
-      </Layout>
-    );
-  }
-
-  if (loadError) {
-    return (
-      <Layout hideHeader hideBottomNav hideFooter>
-        <LoadErrorState onRetry={() => loadData()} />
-      </Layout>
-    );
-  }
-
-  const cartLines: OrderLineView[] = cart.map((ci, index) => {
-    const modTotal = calcSelectionsPrice(ci.selections);
-    const selNames = [...comboNames(ci),...getSelectionNames(ci.selections)];
-    return {
-      key: `${ci.item.id}-${selectionsKey(ci.selections)}-${index}`,
-      name: localized(ci.item, 'name') || ci.item.name,
-      image: getItemImage(ci.item),
-      modifiers: selNames.length > 0 ? selNames.join(', ') : undefined,
-      quantity: ci.quantity,
-      linePrice: (ci.item.price + choicePrice(ci) + modTotal) * ci.quantity,
-    };
-  });
-  const percentOf = (part: number, whole: number) => Math.min(100, Math.round((part / whole) * 100));
-  const cartGoal = deliveryMethod !== 'dine_in' && minOrder > 0 && cartTotal < minOrder
-    ? { label: st("до минимального заказа {0}", [formatPrice(minOrder - cartTotal)]), progress: percentOf(cartTotal, minOrder) }
-    : loyaltyGift
-      ? { label: st("подарок ваш"), progress: 100 }
-      : nextGift
-        ? { label: st("до подарка {0}", [formatPrice(nextGift.min_amount - cartTotal)]), progress: percentOf(cartTotal, nextGift.min_amount) }
-        : null;
   const loggedIn = isLoggedIn();
-  const deliveryFeeLabel = !deliveryFeeKnown ? st("по адресу") : activeDeliveryPrice === 0 ? st("бесплатно") : formatPrice(activeDeliveryPrice);
-  const summaryRows: SummaryRow[] = [
-    { label: st("Блюда"), value: formatPrice(cartTotal) },
-    ...(loyaltyGift ? [{ label: st("Подарок: {0}", [loyaltyGift.title]), value: formatPrice(0) }] : []),
-    ...(deliveryMethod === 'delivery' ? [{ label: t('food.delivery'), value: deliveryFeeLabel }] : []),
-    ...(apartmentDeliveryFee > 0 ? [{ label: st("До квартиры"), value: formatPrice(apartmentDeliveryFee) }] : []),
-    ...(serviceFeeAmount > 0 ? [{ label: serviceFeeLabel, value: formatPrice(serviceFeeAmount) }] : []),
-    ...(appliedPromo && !appliedPromo.pending && (promoDiscountAmount > 0 || promoFreeDelivery)
-      ? [{ label: st("Промокод {0}", [appliedPromo.code]), value: promoDiscountAmount > 0 ? `−${formatPrice(promoDiscountAmount)}` : st("доставка бесплатно"), discount: true }]
-      : []),
-    ...(bonusDiscountAmount > 0 ? [{ label: st("Бонусы"), value: `−${formatPrice(bonusDiscountAmount)}`, discount: true }] : []),
+  const accepting = kitchenStatus.open || kitchenStatus.preorder;
+  const whatsappDigits = (settings.whatsapp_number || brandProfile?.whatsapp_phone || '').replace(/\D/g, '');
+  const percentOf = (part: number, whole: number) => Math.min(100, Math.round((part / whole) * 100));
+
+  // ── Menu ──
+  const inCart = (ids: number[]) => cart.reduce((n, ci) => (ids.includes(ci.item.id) ? n + ci.quantity : n), 0);
+  const cardOf = (dish: Dish): DishCardView => {
+    const [first] = dish.portions;
+    const several = dish.portions.length > 1;
+    const portion = several ? '' : weightOf(first);
+    const fresh = !!first.created_at && Date.now() - new Date(first.created_at).getTime() < NEW_DAYS_MS;
+    // «Манты жареные - 5 шт» with the portion «5 шт»: the portion has its own line.
+    const name = portion && dish.name.endsWith(portion) ? dish.name.slice(0, -portion.length).replace(/[\s,–—-]+$/, '') || dish.name : dish.name;
+    return {
+      key: dish.key, name, portion,
+      price: several ? st('от {0}', [formatPrice(first.price)]) : formatPrice(first.price),
+      image: getItemImage(first), available: dishAvailable(dish),
+      badge: dish.portions.some(p => p.is_popular || popularIds.slice(0, 3).includes(p.id)) ? st('Хит') : fresh ? st('Новинка') : undefined,
+      choose: several || mustChoose(first), inCart: inCart(dish.portions.map(p => p.id)), favorite: dish.portions.some(p => favoriteIds.includes(p.id)),
+    };
+  };
+  const dishGrid = (dishes: Dish[], eager = false) => (
+    <div className="dm-grid">
+      {dishes.map((dish, i) => (
+        <DishCard key={dish.key} dish={cardOf(dish)} eager={eager && i < 4} onOpen={() => openItemModal(dish.portions.find(isOrderable) ?? dish.portions[0])}
+          onAdd={() => addToCart(dish.portions[0])} onRemove={() => quickRemove(dish.portions[0].id)} onFavorite={() => toggleFavorite(dish.portions.map(p => p.id))} />
+      ))}
+    </div>
+  );
+  const partyId = menuCategorySections[0]?.items === featuredItems && featuredItems.length ? menuCategorySections[0].category.id : null;
+  const sections = menuCategorySections.map(({ category, items: list }) => ({ id: category.id, name: category.id === partyId ? st('На корпоратив') : category.id === COMBO_ID ? st('Комбо') : category.name, dishes: dishesOf(list) }));
+  const categoryChips: Category[] = [
+    ...(hits.length ? [{ id: String(HITS_ID), label: st('Хиты'), count: hits.length }] : []),
+    ...sections.map(s => ({ id: String(s.id), label: s.name, count: s.dishes.length })),
   ];
+  const activeCategory = String(selectedCategoryId ?? categoryChips[0]?.id ?? '');
+  const query = searchQuery.trim();
+  const found = query ? searchDishes(dishesOf(items), query, d => d.name, d => [...d.portions.map(p => `${nameOf(p)} ${localized(p, 'description') || p.description}`), categories.find(c => c.id === d.portions[0].category_id)?.name].join(' ')) : [];
+
+  const featuredIds = new Set(featuredItems.map(i => i.id));
+  const offers: Offer[] = [
+    ...promoBanners.flatMap((b): Offer[] => {
+      const action = resolveFoodBannerAction(b);
+      const product = action.type === 'product' ? items.find(i => i.id === action.itemId) : undefined;
+      // The sets already have their own section; a dish that is over is not advertised.
+      if (action.type === 'product' && (!product || !isOrderable(product) || featuredIds.has(product.id))) return [];
+      return [{
+        id: String(b.id), title: product ? nameOf(product) : b.title, note: product ? undefined : b.subtitle || b.banner_text,
+        action: product ? formatPrice(product.price) : st(foodBannerCtaLabel(action, b.button_text)), image: product ? getItemImage(product) : b.image_url,
+        onOpen: () => handleBannerAction(action),
+      }];
+    }),
+    ...configuredPromos.filter(p => !promoBanners.some(b => { const a = resolveFoodBannerAction(b); return a.type === 'promo' && a.code === p.code; })).map(p => ({
+      // The terms come from the promo code itself, not from its free-form label.
+      id: `promo-${p.code}`, title: p.type === 'free_delivery' ? st('Бесплатная доставка') : promoChipLabel({ ...p, label: undefined }),
+      note: [p.min_order ? st('На заказ от {0}', [formatPrice(p.min_order)]) : '', p.type === 'percent' && p.max_discount ? st('Скидка до {0}', [formatPrice(p.max_discount)]) : ''].filter(Boolean).join(' · ') || undefined,
+      action: appliedPromo?.code === p.code ? st('Применён') : st('Применить {0}', [p.code]), onOpen: () => void applyPromoByCode(p.code),
+    })),
+  ];
+
+  // ── Receiving ──
+  const priceFrom = deliveryFromPrice === 0 ? st('бесплатно') : hasDeliveryZones ? st('от {0}', [formatPrice(deliveryFromPrice)]) : formatPrice(deliveryFromPrice);
+  const hasAddress = effectiveAddress.trim().length >= 5;
+  const addressProblem = hasAddress ? deliveryQuoteError || deliveryUnavailableMessage : null;
+  const feeText = !deliveryFeeKnown ? st('По адресу') : activeDeliveryPrice === 0 ? st('бесплатно') : formatPrice(activeDeliveryPrice);
+  const readyNote = kitchenStatus.open ? deliveryTimeLabel : st('Предзаказ с {0}', [kitchenStatus.opensAt]);
+  const place = deliveryMethod === 'pickup'
+    ? { title: config?.pickup.address || st('Самовывоз'), note: [config?.pickup.instructions, st('бесплатно')].filter(Boolean).join(' · ') }
+    : !hasAddress
+      ? { title: st('Указать адрес'), note: `${st('Доставка')} ${priceFrom}${kitchenStatus.open ? ` · ${deliveryTimeLabel}` : ''}` }
+      : { title: [effectiveAddress, apartment.trim()].filter(Boolean).join(', '), warn: !!addressProblem,
+          note: deliveryQuoteLoading ? st('Считаем доставку…') : addressProblem || `${st('Доставка')} ${feeText}${kitchenStatus.open ? ` · ${deliveryTimeLabel}` : ''}` };
+  const timeChosen = preorder && !!scheduleISO(schedule);
+  const time = timeChosen
+    ? { title: slotText(schedule, kz), note: st('Предзаказ') }
+    : kitchenStatus.open ? { title: st('Как можно скорее'), note: deliveryTimeLabel } : { title: st('Выбрать время'), note: readyNote };
+  const askTime = () => { setTimeNotice(''); openSheet('time'); };
+  const hasContact = customerName.trim().length >= 2 && customerPhone.replace(/\D/g, '').length >= 10;
+
+  // ── Money ──
+  const cartLines: CartLineView[] = cart.map((ci, index) => ({
+    key: `${lineKey(ci)}-${index}`,
+    name: titleOf(ci.item).name, image: getItemImage(ci.item), quantity: ci.quantity,
+    note: [titleOf(ci.item).portion, ...choiceNames(ci), ...getSelectionNames(ci.selections)].filter(Boolean).join(', ') || undefined,
+    price: formatPrice((ci.item.price + choicePrice(ci) + calcSelectionsPrice(ci.selections)) * ci.quantity),
+    editable: activeGroups(productForSelection(ci.item)).length > 0 || !!ci.item.combo?.groups.length || portionGroups.some(g => g.ids.includes(ci.item.id)),
+  }));
+  const summary: SummaryLine[] = [
+    { label: st('Блюда'), value: formatPrice(cartTotal) },
+    ...(loyaltyGift ? [{ label: st('Подарок: {0}', [loyaltyGift.title]), value: formatPrice(0) }] : []),
+    ...(serviceFeeAmount > 0 ? [{ label: serviceFeeLabel, value: formatPrice(serviceFeeAmount) }] : []),
+    ...(deliveryMethod === 'delivery' ? [{ label: st('Доставка'), value: feeText }] : []),
+    ...(apartmentDeliveryFee > 0 ? [{ label: st('До квартиры'), value: formatPrice(apartmentDeliveryFee) }] : []),
+    ...(appliedPromo && !appliedPromo.pending && (promoDiscountAmount > 0 || promoFreeDelivery)
+      ? [{ label: st('Промокод {0}', [appliedPromo.code]), value: promoDiscountAmount > 0 ? `−${formatPrice(promoDiscountAmount)}` : st('доставка бесплатно'), discount: true }] : []),
+    ...(bonusDiscountAmount > 0 ? [{ label: st('Бонусы'), value: `−${formatPrice(bonusDiscountAmount)}`, discount: true }] : []),
+  ];
+  const total = { label: deliveryFeeKnown ? st('Итого') : st('Без доставки'), value: formatPrice(checkoutGrandTotal) };
+  const bonusCard = maxBonusPoints >= 1 ? <BonusSwitch points={maxBonusPoints} percent={bonusRules.max_order_percent} balance={bonusBalance} on={useBonuses} onToggle={setUseBonuses} /> : null;
+  const cashbackText = expectedCashback <= 0 ? undefined : loggedIn
+    ? st('После выполнения начислим {0} {1}', [expectedCashback, bonusWord(expectedCashback)])
+    : st('За этот заказ {0} {1} — если войти', [expectedCashback, bonusWord(expectedCashback)]);
+
+  /** The one button of the cart: the first thing that is still missing, or the way to checkout. */
+  const cartAction = !accepting ? { label: st('Временно не принимаем заказы'), onClick: () => undefined, disabled: true }
+    : cartTotal < minOrder ? { label: st('Добавьте ещё на {0}', [formatPrice(minOrder - cartTotal)]), onClick: () => setActiveTab('menu') }
+      : deliveryMethod === 'delivery' && deliveryQuoteLoading ? { label: st('Считаем доставку…'), onClick: () => undefined, disabled: true }
+        : deliveryMethod === 'delivery' && !hasAddress ? { label: st('Указать адрес'), onClick: () => openSheet('address') }
+          : deliveryMethod === 'delivery' && !deliveryReady ? { label: st('Изменить адрес'), onClick: () => openSheet('address') }
+            : preorder && !timeChosen ? { label: st('Выбрать время'), onClick: askTime }
+              : !hasContact ? { label: st('Указать контакты'), onClick: () => openSheet('contact') }
+                : { label: st('К оформлению · {0}', [total.value]), onClick: () => setActiveTab('checkout') };
+
   // The order as text for the DÄM ALEM WhatsApp: for people who would rather write than fill in a form.
-  const whatsappNumber = (settings.whatsapp_number || '').replace(/\D/g, '');
-  const whatsappOrderHref = whatsappNumber ? `https://wa.me/${whatsappNumber}?text=${encodeURIComponent([
-    `Здравствуйте! Заказ в ${DAM_ALEM_BRAND}:`,
-    ...cart.map((ci, index) => `• ${ci.item.name} × ${ci.quantity} — ${formatPrice(cartLines[index].linePrice)}`),
-    ...(loyaltyGift ? [`Подарок: ${loyaltyGift.title}`] : []),
-    deliveryMethod === 'delivery' ? `Доставка${deliveryAddress.trim() ? `: ${deliveryAddress.trim()}${apartment.trim() ? `, кв. ${apartment.trim()}` : ''}` : ''}` : 'Самовывоз',
-    ...(customerName.trim() || customerPhone.trim() ? [[customerName.trim(), customerPhone.trim()].filter(Boolean).join(', ')] : []),
-    `Оплата при получении: ${PAYMENT_LABELS[payment].toLowerCase()}`,
-    `Итого: ${formatPrice(checkoutGrandTotal)}`,
-  ].join('\n'))}` : '';
-  const addressStatus = deliveryMethod !== 'delivery' || !hasDeliveryZones ? null
-    : deliveryQuoteLoading ? { tone: 'busy', text: st("Проверяем адрес…") }
-      : deliveryQuoteError || deliveryUnavailableMessage ? { tone: 'warn', text: String(deliveryQuoteError || deliveryUnavailableMessage) }
-        : gpsAddress.current && deliveryAddress === gpsAddress.current ? { tone: 'warn', text: st("Адрес найден по GPS примерно. Проверьте номер дома и допишите квартиру") }
-        : deliveryReady && deliveryQuote ? { tone: 'ok', text: `${deliveryQuote.zone_name ? `${deliveryQuote.zone_name} · ` : ''}${st("доставка")} ${deliveryFeeLabel}` }
-          : null;
+  const whatsappOrder = whatsappDigits ? {
+    href: `https://wa.me/${whatsappDigits}?text=${encodeURIComponent([
+      `Здравствуйте! Заказ в ${DAM_ALEM_BRAND}:`,
+      ...cartLines.map(l => `• ${l.name}${l.note ? ` (${l.note})` : ''} × ${l.quantity} — ${l.price}`),
+      ...(loyaltyGift ? [`Подарок: ${loyaltyGift.title}`] : []),
+      deliveryMethod === 'delivery' ? `Доставка: ${[effectiveAddress, apartment.trim()].filter(Boolean).join(', ')}` : 'Самовывоз',
+      ...(timeChosen ? [`Время: ${slotText(schedule, false)}`] : []),
+      [customerName.trim(), customerPhone.trim()].filter(Boolean).join(', '),
+      `Оплата при получении: ${PAYMENT_LABELS[payment].toLowerCase()}`,
+      `${deliveryFeeKnown ? 'Итого' : 'Без доставки'}: ${formatPrice(checkoutGrandTotal)}`,
+    ].filter(Boolean).join('\n'))}`,
+    onClick: () => {
+      track('order_whatsapp', { items: cart.length, total: checkoutGrandTotal });
+      toast.info(st('Отправьте сообщение в WhatsApp — заказ примет оператор. Кнопку «Оформить» нажимать уже не нужно'), { duration: 9000 });
+    },
+  } : null;
 
-  function renderNavButton(tab: DamTab, Icon: typeof LayoutGrid, label: string, compact = false) {
-    const isActive = activeTab === tab;
-    return (
-      <button
-        key={tab}
-        type="button"
-        onClick={() => setActiveTab(tab)}
-        className={
-          compact
-            ? `flex-1 flex flex-col items-center py-2.5 gap-0.5 relative transition-colors ${
-                isActive ? 'text-[#FF3B30]' : 'text-gray-400'
-              }`
-            : `flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium transition-colors ${
-                isActive
-                  ? 'bg-red-50 text-[#C41E14]'
-                  : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'
-              }`
-        }
-      >
-        <Icon className={compact ? 'h-5 w-5' : 'h-4 w-4'} />
-        {tab === 'cart' && cartCount > 0 && (
-          <span
-            className={
-              compact
-                ? 'absolute top-1.5 right-[calc(50%-14px)] flex h-4 w-4 items-center justify-center rounded-full bg-[#FF3B30] text-[9px] font-bold text-white'
-                : 'ml-0.5 flex h-5 min-w-5 px-1 items-center justify-center rounded-full bg-[#FF3B30] text-[10px] font-bold text-white'
-            }
-          >
-            {cartCount}
-          </span>
-        )}
-        <span className={compact ? 'text-[10px] font-medium' : ''}>{label}</span>
-      </button>
-    );
-  }
+  const nav = <DamNav active={activeTab} cartCount={cartCount} onPick={setActiveTab} />;
+  const login = (to: string) => navigate(`/login?redirect=${encodeURIComponent(to)}`);
 
-  return (
-    <Layout hideHeader hideBottomNav hideFooter>
-      <div className={`dam-page min-h-screen bg-gray-50 ${activeTab === 'cart' || orderSuccess ? '' : cartCount > 0 ? 'pb-40 lg:pb-28' : 'pb-20 lg:pb-8'}`}>
-        <div className="max-w-7xl mx-auto relative">
-        {orderSuccess ? (
-          <DamOrderDone
-            info={orderSuccess}
-            status={orderStatus}
-            live={!orderSuccess.guest}
-            deliveryTime={deliveryTimeLabel}
-            maxBonusPercent={bonusRules.max_order_percent}
-            restaurantPhone={settings.whatsapp_number || brandProfile?.whatsapp_phone || ''}
-            formatPrice={formatPrice}
-            onMenu={() => { setOrderSuccess(null); setActiveTab('menu'); }}
-            onLogin={() => navigate(`/login?redirect=${encodeURIComponent('/cabinet')}`)}
-            onWhatsApp={() => openWhatsAppForOrder(orderSuccess)}
-          />
-        ) : <>
-        {activeTab !== 'cart' && <>
-          <FoodStoreHeader>
-          <div className={`dam-market-header__main ${PAGE_X}`}>
-            <Link to="/" className="dam-market-icon-btn" aria-label={st("На главную Сортировка24")}>
-              <ArrowLeft className="h-5 w-5" />
-            </Link>
-            <button type="button" className="dam-market-brand" onClick={() => setActiveTab('menu')}>
-              <strong>{DAM_ALEM_BRAND}</strong>
-              <span>{kitchenStatus.open ? st("Открыто · готовим сейчас") : st("Сейчас закрыто")}</span>
-            </button>
-            <div className="dam-market-search">
-              <Search className="h-4 w-4" />
-              <input
-                type="search"
-                value={searchQuery}
-                onChange={event => {
-                  setSearchQuery(event.target.value);
-                  setActiveTab('menu');
-                }}
-                placeholder={st("Найти блюдо")}
-                aria-label={st("Найти блюдо")}
-              />
-              {searchQuery ? (
-                <button type="button" onClick={() => setSearchQuery('')} aria-label={st("Очистить поиск")}>
-                  <X className="h-4 w-4" />
-                </button>
-              ) : null}
-            </div>
-            <nav className="dam-market-desktop-nav" aria-label={st("Разделы {0}", [DAM_ALEM_BRAND])}>
-              <button type="button" onClick={() => setActiveTab('menu')} className={activeTab === 'menu' ? 'is-active' : ''}>
-                <LayoutGrid className="h-4 w-4" />  {st("Меню")} </button>
-              <button type="button" onClick={() => setActiveTab('favorites')} className={activeTab === 'favorites' ? 'is-active' : ''}>
-                <Heart className="h-4 w-4" />  {st("Избранное")} </button>
-              <button type="button" onClick={() => setActiveTab('profile')} className={activeTab === 'profile' ? 'is-active' : ''}>
-                <User className="h-4 w-4" />  {st("Профиль")} </button>
-            </nav>
-            <button type="button" className="dam-market-cart-button" onClick={() => setActiveTab('cart')} data-testid="dam-cart-open">
-              <ShoppingCart className="h-5 w-5" />
-              <span className="hidden sm:inline">{st("Корзина")}</span>
-              {cartCount > 0 ? <b>{cartCount}</b> : null}
-            </button>
-          </div>
-          <div className={`dam-market-header__meta ${PAGE_X}${effectiveAddress ? '' : ' dam-market-header__meta--empty'}`}>
-            <span><MapPin className="h-4 w-4" />{effectiveAddress || st("Укажите адрес при оформлении")}</span>
-            <span><Clock className="h-4 w-4" />{deliveryTimeLabel}</span>
-            {freeDeliveryFrom > 0 ? <span className="hidden sm:flex"><Truck className="h-4 w-4" />{st("Бесплатно от")} {formatPrice(freeDeliveryFrom)}</span> : null}
-          </div>
-        </FoodStoreHeader>
-        {!kitchenStatus.open ? (
-          <div className={`${PAGE_X} dam-closed-note`}>
-            <DamAlemStatusStrip
-              kitchenOpen={false}
-              kitchenMessage={kitchenStatus.message}
-              deliveryTime={deliveryTimeLabel}
-            />
-          </div>
-        ) : null}
+  // ── Dish on the whole screen: `dish=74` from the menu, `dish=line-0` to edit the cart ──
+  const editIndex = dishParam?.startsWith('line-') ? Number(dishParam.slice(5)) : null;
+  const editLine = editIndex === null ? undefined : cart[editIndex];
+  const openItem = editLine?.item ?? items.find(i => String(i.id) === dishParam);
+  const openGroup = openItem && toDishes(items, portionGroups, nameOf).find(d => d.portions.some(p => p.id === openItem.id));
 
-        </>}
-        {activeTab === 'menu' && (
-          <main className="dam-market-menu">
-            <div className={PAGE_X}>
-              {!searchQuery.trim() && <>
-              <section className="dam-menu-facts" aria-label={st("Условия доставки")}>
-                <div>
-                  <Clock className="h-5 w-5" aria-hidden="true" />
-                  <span><strong>{deliveryTimeLabel}</strong><small>{st("до двери")}</small></span>
-                </div>
-                <div>
-                  <Truck className="h-5 w-5" aria-hidden="true" />
-                  <span>
-                    <strong>{deliveryFromPrice === 0 ? st("Бесплатно") : mapDeliveryZones.length > 0 ? st("от {0}", [formatPrice(deliveryFromPrice)]) : formatPrice(deliveryFromPrice)}</strong>
-                    <small>{freeDeliveryFrom > 0 ? st("доставка, бесплатно от {0}", [formatPrice(freeDeliveryFrom)]) : st("доставка")}</small>
-                  </span>
-                </div>
-                <p className={kitchenStatus.open ? 'is-open' : 'is-closed'}>
-                  {kitchenStatus.open ? st("Открыто до {0}", [kitchenStatus.closesAt]) : st("Закрыто · откроемся в {0}", [kitchenStatus.opensAt])}
-                  {' · '}{String(settings.working_hours || `${kitchenStatus.opensAt} – ${kitchenStatus.closesAt}`)}
-                </p>
-              </section>
-              <SectionGuideLink section="food" />
+  const legal = (
+    <p className="dm-legal">
+      {kz ? 'Батырманы басу арқылы сіз ' : 'Нажимая кнопку, вы принимаете '}<Link to="/legal/food-terms" target="_blank" rel="noopener noreferrer">{kz ? 'тапсырыс шарттарын' : 'условия заказа'}</Link>{kz ? ' қабылдайсыз' : ''} · <Link to="/legal/privacy" target="_blank" rel="noopener noreferrer">{kz ? 'Құпиялылық' : 'Конфиденциальность'}</Link> · {LEGAL_OPERATOR.name}, <a href={`tel:${LEGAL_OPERATOR.phoneHref}`}>{LEGAL_OPERATOR.phone}</a>
+    </p>
+  );
 
-              {featuredSets && featuredItems.length > 0 ? (
-                <div className="mt-3">
-                  <FeaturedSets title={featuredSets.title} note={featuredSets.note} pickLabel={st("Выбрать")}
-                    sets={featuredItems.map(i => ({ id: i.id, name: localized(i, 'name') || i.name, price: i.price, image: getItemImage(i) }))}
-                    onPick={id => { const item = items.find(i => i.id === id); if (item) void openItemModal(item); }} />
-                </div>
-              ) : null}
-
-              {hitItems.length > 0 ? (
-                <section id="alem-hits" className="dam-market-hits">
-                  <div className="dam-market-section-head">
-                    <div>
-                      <h2>{st("Хиты")}</h2>
-                    </div>
-                  </div>
-                  <div className="dam-market-hits__row">
-                    {hitItems.map(item => (
-                      <div key={`hit-${item.id}`} className="dam-market-hits__card">
-                        <MenuDishRow item={item} variant="hero" />
-                      </div>
-                    ))}
-                  </div>
-                </section>
-              ) : null}
-
-              <DamAlemMoments />
-
-              <div className="mt-3">
-                <DamAlemPromoStrip
-                  promos={configuredPromos}
-                  freeDeliveryFrom={0}
-                  formatPrice={formatPrice}
-                  appliedCode={appliedPromo?.code}
-                  onApply={code => void applyPromoByCode(code)}
-                />
-              </div>
-
-              {promoBanners.length > 0 ? (
-                <div className="mt-4">
-                  <DamAlemPromoBanners banners={promoBanners} onAction={handleBannerAction} products={items} formatPrice={formatPrice} />
-                </div>
-              ) : null}
-
-              {hasDeliveryZones ? (
-                <details className="dam-delivery-details">
-                  <summary>{st("Условия и зона доставки")}</summary>
-                  <DeliveryZonesPreview
-                    zones={mapDeliveryZones}
-                    storeLat={storeLatNum}
-                    storeLng={storeLngNum}
-                    formatPrice={formatPrice}
-                  />
-                </details>
-              ) : null}
-              </>}
-            </div>
-
-            {!searchQuery.trim() && categoryPills.length > 0 ? (
-              <DamAlemStickyPills
-                id="dam-market-categories"
-                pills={categoryPills}
-                activeId={String(selectedCategoryId ?? menuCategorySections[0]?.category.id ?? '')}
-                onSelect={id => { lastChipTap.current = Date.now(); openCatalog(Number(id)); }}
-              />
-            ) : null}
-
-            <div id="dam-menu" className={`${PAGE_X} dam-market-feed`}>
-              {searchQuery.trim() ? (
-                <section>
-                  <div className="dam-market-section-head">
-                    <div>
-                      <span>{st("Результаты поиска")}</span>
-                      <h2>{poolItems.length > 0 ? st("Найдено: {0}", [poolItems.length]) : st("Ничего не найдено")}</h2>
-                    </div>
-                    <button type="button" onClick={() => setSearchQuery('')}>{st("Сбросить")}</button>
-                  </div>
-                  {poolItems.length > 0 ? (
-                    <div className="dam-product-grid">
-                      {poolItems.map(item => <MenuDishRow key={`search-${item.id}`} item={item} />)}
-                    </div>
-                  ) : (
-                    <div className="dam-market-empty dam-market-empty--compact">
-                      <Search className="h-8 w-8" />
-                      <p>{st("Попробуйте другое название блюда.")}</p>
-                    </div>
-                  )}
-                </section>
-              ) : (
-                menuCategorySections.map(({ category, items: sectionItems }) => (
-                  <section key={category.id} id={`dam-category-${category.id}`} className="dam-market-category">
-                    <div className="dam-market-section-head">
-                      <div>
-                        <h2>{category.name} <small className="dam-market-count" aria-hidden="true">{sectionItems.length}</small></h2>
-                      </div>
-                    </div>
-                    <div className="dam-product-grid">
-                      {sectionItems.map(item => <MenuDishRow key={`${category.id}-${item.id}`} item={item} />)}
-                    </div>
-                  </section>
-                ))
-              )}
-            </div>
-          </main>
-        )}
-
-        {activeTab === 'cart' && (cart.length === 0 ? (
-          <main className="dam-os dam-os--empty">
-            <h1>{st("Корзина пуста")}</h1>
-            <p>{st("Выберите блюда в меню — «+» добавляет сразу.")}</p>
-            <button type="button" className="dam-os-cta" onClick={() => setActiveTab('menu')}>{st("В меню")}</button>
-          </main>
-        ) : (
-          <main className="dam-os" aria-labelledby="dam-os-title" data-testid="dam-order-screen">
-            <header className="dam-os__head">
-              <button type="button" className="dam-os-back" onClick={() => setActiveTab('menu')} aria-label={st("Назад в меню")}>
-                <ArrowLeft className="h-5 w-5" aria-hidden="true" />
-              </button>
-              <h1 id="dam-os-title">{st("Корзина")}</h1>
-              <span>{st("{0} шт.", [cartCount])}</span>
-            </header>
-
-            {cartAvailabilityNotice && <div role="alert" className="dam-os-card dam-os-notice"><p>{cartAvailabilityNotice}</p><button type="button" className="dam-os-link" onClick={() => setCartAvailabilityNotice('')}>{st('Понятно')}</button></div>}
-
-            {loggedIn && justSignedIn && (
-              <section className="dam-os-guest dam-os-signed" role="status" data-testid="dam-signed-in-banner">
-                <p>{st("Вы вошли ✅ Заказ ещё не отправлен")}</p>
-                <small>{st("Остался один шаг: укажите адрес и нажмите «Заказать» внизу")}</small>
-              </section>
-            )}
-
-            {!loggedIn && (
-              <section className="dam-os-guest" data-testid="dam-guest-banner">
-                <p>{signInBonus > 0
-                  ? st("Войдите за 10 секунд — с этого заказа спишем {0} {1}", [signInBonus, ruBonusNoun(signInBonus)])
-                  : st("Войдите за 10 секунд — бонусы за заказ придут в кабинет")}</p>
-                <button type="button" onClick={signInKeepingCart} data-testid="dam-guest-login">{st("Войти через Telegram или WhatsApp")}</button>
-                <small>{st("Можно заказать и без входа")}</small>
-              </section>
-            )}
-
-            <section className="dam-os-card">
-              <OrderLines lines={cartLines} formatPrice={formatPrice} onQty={updateQuantity}
-                onEdit={index => { setEditingCartIndex(index); setSelectedItem(cart[index].item); }} />
-              {loyaltyGifts.length > 0 ? (
-                <GiftRow
-                  chosen={loyaltyGift?.title ?? null}
-                  choiceCount={availableGiftChoices.length}
-                  left={nextGift ? nextGift.min_amount - cartTotal : 0}
-                  progress={nextGift ? percentOf(cartTotal, nextGift.min_amount) : 100}
-                  formatPrice={formatPrice}
-                  onChange={nextGiftChoice}
-                  onBrowse={() => setActiveTab('menu')}
-                />
-              ) : null}
-            </section>
-
-            <section className="dam-os-card" ref={deliveryFormRef}>
-              <Segmented<'delivery' | 'pickup'> label={st("Способ получения")} value={deliveryMethod === 'dine_in' ? 'pickup' : deliveryMethod}
-                options={[{ id: 'delivery', label: t('food.delivery') }, { id: 'pickup', label: t('food.pickup') }]}
-                onChange={setDeliveryMethod} />
-              {deliveryMethod === 'delivery' ? <>
-                <SavedAddressBar currentAddress={deliveryAddress} onSelect={applySavedAddress} accent="orange" />
-                <Field label={st("Адрес")} hint={addressStatus ? <p className={`dam-os-hint is-${addressStatus.tone}`} role="status">{addressStatus.text}</p> : null}>
-                  {id => <div className="dam-os-address">
-                    <input id={id} type="text" value={deliveryAddress} autoComplete="street-address" maxLength={300}
-                      placeholder={st("Улица, дом, кв.")} onChange={e => setDeliveryAddress(e.target.value)} onBlur={quoteTypedAddress} />
-                    <button type="button" onClick={() => void requestGeolocation()} disabled={deliveryQuoteLoading} aria-label={st("Определить адрес по GPS")}>
-                      <Navigation className="h-5 w-5" aria-hidden="true" />
-                    </button>
-                  </div>}
-                </Field>
-                <Disclosure label={st("Квартира, домофон, до двери")} defaultOpen={deliverToApartment}>
-                  <Field label={st("Квартира, этаж, домофон")}>
-                    {id => <input id={id} value={apartment} maxLength={200} onChange={e => setApartment(e.target.value)} placeholder={st("Например: кв. 42, 3 этаж")} />}
-                  </Field>
-                  <label className="dam-os-check">
-                    <input type="checkbox" checked={deliverToApartment} onChange={e => setDeliverToApartment(e.target.checked)} />
-                    <span>{st("Поднять до квартиры")} · {apartmentDeliveryPrice > 0 && !(apartmentFreeFrom > 0 && cartTotal >= apartmentFreeFrom) ? `+${formatPrice(apartmentDeliveryPrice)}` : st("бесплатно")}</span>
-                  </label>
-                </Disclosure>
-              </> : <PickupCard />}
-              {kitchenStatus.open
-                ? <Disclosure label={st("Ко времени (предзаказ)")} defaultOpen={preorder}><PreorderFields enabled={preorder} value={schedule} onEnabled={setPreorder} onChange={setSchedule} /></Disclosure>
-                : <PreorderFields enabled={preorder} value={schedule} onEnabled={setPreorder} onChange={setSchedule} />}
-              <div className="dam-os-pair">
-                <Field label={st("Имя")}>{id => <input id={id} value={customerName} maxLength={120} autoComplete="given-name" placeholder={st("Как к вам обращаться")} onChange={e => setCustomerName(e.target.value)} />}</Field>
-                <Field label={st("Телефон")}>{id => <input id={id} type="tel" inputMode="tel" value={customerPhone} autoComplete="tel" placeholder="+7 7__ ___ __ __" onChange={e => setCustomerPhone(e.target.value)} />}</Field>
-              </div>
-              <div className="dam-os-field">
-                <span className="dam-os-label">{st("Оплата")}</span>
-                <Segmented<typeof payment> label={st("Оплата")} value={payment}
-                  options={[{ id: 'cash', label: st("Наличными") }, { id: 'kaspi_transfer', label: st("Kaspi переводом") }]}
-                  onChange={setPayment} />
-              </div>
-              <p className="dam-os-hint">{st("Оплата при получении")}</p>
-              {payment === 'cash' ? <Disclosure label={st("Нужна сдача?")} defaultOpen={cashGiven !== ''}><CashAmount total={checkoutGrandTotal} value={cashGiven} onChange={setCashGiven} /></Disclosure> : null}
-            </section>
-
-            {maxBonusPoints > 0 ? (
-              <BonusToggle points={maxBonusPoints} discount={Math.round(maxBonusPoints * bonusRules.tenge_rate)} on={useBonuses}
-                maxPercent={BONUS_MAX_PERCENT} formatPrice={formatPrice} onToggle={setUseBonuses} />
-            ) : null}
-
-            <Disclosure label={appliedPromo ? st("Промокод {0}", [appliedPromo.code]) : st("Есть промокод?")} defaultOpen={!!appliedPromo} testId="dam-promo-toggle">
-              <div className="dam-os-promo">
-                <label className="sr-only" htmlFor="dam-promo">{st("Промокод")}</label>
-                <input id="dam-promo" value={promoInput} disabled={!!appliedPromo} placeholder={st("Введите код")} onChange={e => setPromoInput(e.target.value.toUpperCase())} />
-                {appliedPromo
-                  ? <button type="button" onClick={() => { setAppliedPromo(null); setPromoInput(''); }}>{st("Сбросить")}</button>
-                  : <button type="button" disabled={promoLoading || !promoInput.trim()} onClick={() => void applyPromoCode()}>{promoLoading ? '…' : st("Применить")}</button>}
-              </div>
-              {appliedPromo ? <p className="dam-os-hint is-ok" role="status">{appliedPromo.label}</p> : null}
-            </Disclosure>
-            <Disclosure label={st("Комментарий к заказу")} defaultOpen={!!comment}>
-              <label className="sr-only" htmlFor="dam-comment">{t('food.comment')}</label>
-              <textarea id="dam-comment" rows={2} maxLength={1000} value={comment} onChange={e => setComment(e.target.value)} placeholder={st("Домофон, подъезд, без лука…")} />
-            </Disclosure>
-
-            <SummaryRows rows={summaryRows} />
-            <p className="dam-os-legal">
-              {lang === 'kz' ? '«Тапсырыс беру» батырмасын басу арқылы сіз ' : 'Нажимая «Заказать», вы принимаете '}<Link to="/legal/food-terms" target="_blank" rel="noopener noreferrer">{lang === 'kz' ? 'тапсырыс шарттарын' : 'условия заказа'}</Link>{lang === 'kz' ? ' қабылдайсыз' : ''} · <Link to="/legal/privacy" target="_blank" rel="noopener noreferrer">{lang === 'kz' ? 'Құпиялылық' : 'Конфиденциальность'}</Link> · {LEGAL_OPERATOR.name}, <a href={`tel:${LEGAL_OPERATOR.phoneHref}`}>{LEGAL_OPERATOR.phone}</a>
-            </p>
-
-            <footer className="dam-os-footer">
-              {expectedCashback > 0 ? (
-                <p className="dam-os-cashback" data-testid="dam-cashback">{loggedIn
-                  ? st("После доставки вернём {0} {1}", [expectedCashback, ruBonusNoun(expectedCashback)])
-                  : st("За этот заказ {0} {1} — если войти", [expectedCashback, ruBonusNoun(expectedCashback)])}</p>
-              ) : null}
-              {checkoutFinalBlockReason && !submitting ? <p className="dam-os-block" data-testid="dam-checkout-block-reason">{checkoutFinalBlockReason}</p> : null}
-              <button type="button" className="dam-os-cta" disabled={submitting} onClick={() => void submitOrder()} data-testid="dam-checkout-submit">
-                {submitting ? st("Отправляем заказ…") : st("Заказать · {0}", [formatPrice(checkoutGrandTotal)])}
-              </button>
-              {whatsappOrderHref ? (
-                <a className="dam-os-wa" href={whatsappOrderHref} target="_blank" rel="noopener noreferrer" data-testid="dam-whatsapp-order"
-                  onClick={() => track('order_whatsapp', { items: cart.length, total: checkoutGrandTotal })}>
-                  <MessageSquare className="h-5 w-5" aria-hidden="true" />{st("Заказать через WhatsApp")}
-                </a>
-              ) : null}
-            </footer>
-          </main>
-        ))}
-
-        {activeTab === 'favorites' && (
-          <div className={`${PAGE_X} py-4 md:py-6`}>
-            <h2 className="hidden md:block font-bold text-gray-900 text-xl mb-4">{st("Избранное")}</h2>
-            {favoriteItems.length === 0 ? (
-              <div className="text-center py-16">
-                <Heart className="h-12 w-12 text-gray-300 mx-auto mb-3" />
-                <p className="text-gray-500 text-sm">{st("Нажмите ♥ на блюде, чтобы добавить в избранное")}</p>
-              </div>
-            ) : (
-              <div className="dam-product-grid">
-                {favoriteItems.map(item => (
-                  <MenuDishRow key={`fav-${item.id}`} item={item} />
-                ))}
-              </div>
-            )}
-          </div>
-        )}
-
-        {activeTab === 'profile' && (
-          <StoreProfileTab accentBg="bg-[#FF3B30] hover:bg-[#e6352b]" accentText="text-[#FF3B30]" />
-        )}
-
-        {activeTab !== 'cart' && (
-          <DamCartBar count={cartCount} total={cartTotalWithService} goal={cartGoal} formatPrice={formatPrice} onOpen={() => setActiveTab('cart')} />
-        )}
-
-        {activeTab !== 'cart' && (
-          <nav data-bottom-nav className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-white border-t border-gray-100 safe-area-pb">
-            <div className="flex max-w-7xl mx-auto">
-              {DAM_NAV.map(({ id, icon, label }) => renderNavButton(id, icon, label, true))}
-            </div>
-          </nav>
-        )}
-        </>}
-        </div>
-
-        {/* ═══ PRODUCT POPUP MODAL ═══ */}
-        {selectedItem && <MenuSelectionDialog product={productForSelection(selectedItem)}
-          initial={editingCartIndex!=null?selectionOf(cart[editingCartIndex]):undefined}
-          initialQuantity={editingCartIndex!=null?cart[editingCartIndex].quantity:1}
-          confirmLabel={editingCartIndex!=null?'Сохранить изменения':'Добавить в корзину'}
-          onClose={()=>{setSelectedItem(null);setEditingCartIndex(null);}}
-          onConfirm={(value,quantity)=>{
-            const selections:CartItemSelection={};value.modifiers.forEach(m=>{const o=modOptionsRef.current.find(x=>x.id===m.option_id);if(o)selections[o.group_id]=[...(selections[o.group_id] || []),...Array(m.quantity || 1).fill(m.option_id)];});
-            const line:CartItem={item:selectedItem,quantity,selections,choices:value.choices};
-            setCart(previous=>editingCartIndex!=null?previous.map((x,i)=>i===editingCartIndex?line:x):[...previous,line]);
-            setSelectedItem(null);setEditingCartIndex(null);
-          }}/>}
-
+  if (orderSuccess) return (
+    <Layout hideHeader hideBottomNav hideFooter tone="night">
+      <div className="dm">
+        <DoneScreen order={orderSuccess} status={orderStatus} contact={whatsappDigits} onWhatsApp={() => openWhatsAppForOrder(orderSuccess)}
+          onMenu={() => { setOrderSuccess(null); setActiveTab('menu'); }} onLogin={() => login('/cabinet')} />
       </div>
     </Layout>
   );
+
+  return (
+    <Layout hideHeader hideBottomNav hideFooter tone="night">
+      <div className={`dm is-${activeTab}${cartCount > 0 ? ' has-cart' : ''}`} data-testid="dam-page">
+        {activeTab === 'menu' && (
+          <main className="dm-menu">
+            <StoreHeader kitchen={kitchenStatus} onInfo={() => openSheet('info')} />
+            <div className="dm-receive">
+              <Segmented<ReceiveMethod> label={st('Способ получения')} value={deliveryMethod} onChange={setDeliveryMethod} options={[{ id: 'delivery', label: st('Доставка') }, { id: 'pickup', label: st('Самовывоз') }]} />
+              <Row icon={deliveryMethod === 'delivery' ? MapPin : Store} title={place.title} note={deliveryMethod === 'pickup' ? `${place.note} · ${readyNote}` : place.note} tone={'warn' in place && place.warn ? 'warn' : undefined}
+                onClick={() => openSheet(deliveryMethod === 'delivery' ? 'address' : 'info')} testId="dam-place" />
+            </div>
+            <MenuSearch value={searchQuery} onChange={setSearchQuery} />
+            {query ? (
+              <section className="dm-section" aria-live="polite">
+                {found.length ? <><h2>{st('Нашли: {0}', [found.length])}</h2>{dishGrid(found)}</> : (
+                  <div className="dm-empty is-small"><h2>{st('Такого блюда пока нет')}</h2><p>{st('Попробуйте другой запрос')}</p><button type="button" className="dm-soft" onClick={() => setSearchQuery('')}>{st('Показать всё меню')}</button></div>
+                )}
+              </section>
+            ) : (
+              <>
+                <CategoryBar items={categoryChips} active={activeCategory} onAll={() => openSheet('categories')} onPick={id => { lastChipTap.current = Date.now(); openCatalog(Number(id)); }} />
+                {hits.length > 0 && <section className="dm-section" id={`dam-category-${HITS_ID}`}><h2>{st('Хиты')}</h2>{dishGrid(hits, true)}</section>}
+                {partyId !== null && featuredSets && (
+                  <CorporateSets id={`dam-category-${partyId}`} title={st('На корпоратив')} note={featuredSets.note} sets={featuredItems.map(i => ({
+                    id: i.id, name: shortSetName(nameOf(i)), contents: setContents(localized(i, 'description') || i.description), price: formatPrice(i.price),
+                    image: getItemImage(i), available: isOrderable(i), inCart: inCart([i.id]), onOpen: () => openItemModal(i),
+                  }))} />
+                )}
+                <Offers offers={offers} />
+                {bonusRules.enabled && (
+                  <Row icon={Gift} title={st('До {0}% заказа бонусами', [bonusRules.max_order_percent])} note={loggedIn ? st('На счету {0}', [Math.floor(bonusBalance).toLocaleString('ru-RU')]) : undefined} onClick={() => openSheet('bonus')} testId="dam-bonus-row" />
+                )}
+                <div id="dam-menu">
+                  {sections.filter(s => s.id !== partyId).map(s => <section key={s.id} className="dm-section" id={`dam-category-${s.id}`}><h2>{s.name}</h2>{dishGrid(s.dishes)}</section>)}
+                </div>
+              </>
+            )}
+          </main>
+        )}
+
+        {activeTab === 'cart' && (
+          <CartScreen lines={cartLines} onQuantity={updateQuantity} onEdit={i => openDish(`line-${i}`)} onMenu={() => setActiveTab('menu')}
+            notice={cartAvailabilityNotice || undefined} onNoticeRead={() => setCartAvailabilityNotice('')} resumed={loggedIn && justSignedIn}
+            guest={loggedIn ? null : { onLogin: signInKeepingCart, text: signInBonus > 0 ? st('Войдите — с этого заказа спишем {0} {1}', [signInBonus, bonusWord(signInBonus)]) : st('Войдите — бонусы за заказ придут в кабинет') }}
+            method={deliveryMethod} onMethod={setDeliveryMethod} place={place} onPlace={deliveryMethod === 'delivery' ? () => openSheet('address') : undefined}
+            time={time} onTime={askTime}
+            gift={loyaltyGifts.length && (loyaltyGift || nextGift) ? { title: loyaltyGift?.title ?? null, canChange: availableGiftChoices.length > 1, left: nextGift ? formatPrice(nextGift.min_amount - cartTotal) : '', progress: nextGift ? percentOf(cartTotal, nextGift.min_amount) : 100 } : null}
+            onGift={nextGiftChoice} bonus={bonusCard} summary={summary} total={total} hint={accepting && cartTotal < minOrder ? st('Минимальный заказ — {0}', [formatPrice(minOrder)]) : undefined} action={cartAction} nav={nav} />
+        )}
+
+        {activeTab === 'checkout' && (cart.length === 0
+          ? loadFoodCart(items).length === 0 && <CartScreenRedirect onGo={() => setActiveTab('cart', true)} /> // a saved cart is on its way after a reload
+          : <CheckoutScreen lines={cartLines} method={deliveryMethod} onBack={() => setActiveTab('cart')}
+            place={{ ...place, onClick: deliveryMethod === 'delivery' ? () => openSheet('address') : undefined }} time={{ ...time, onClick: askTime }}
+            contact={{ title: customerName.trim() || st('Указать контакты'), note: maskedPhone(customerPhone.trim(), 2) || st('Имя и телефон'), warn: !hasContact, onClick: () => openSheet('contact') }}
+            payment={payment} onPayment={setPayment} totalAmount={checkoutGrandTotal} cash={cashGiven} onCash={setCashGiven}
+            promo={{ value: promoInput, applied: appliedPromo?.code ?? null, note: appliedPromo?.label, busy: promoLoading, onChange: setPromoInput, onApply: () => void applyPromoCode(), onClear: () => { setAppliedPromo(null); setPromoInput(''); } }}
+            comment={comment} onComment={setComment} bonus={bonusCard} summary={summary} total={total} cashback={cashbackText} legal={legal}
+            block={checkoutFinalBlockReason} submitting={submitting} submitLabel={timeChosen ? st('Оформить предзаказ · {0}', [total.value]) : st('Оформить заказ · {0}', [total.value])}
+            onSubmit={() => void submitOrder()} whatsapp={whatsappOrder} />)}
+
+        {activeTab === 'favorites' && (favoriteIds.some(id => items.some(i => i.id === id)) ? (
+          <main className="dm-page"><h1>{st('Избранное')}</h1>{dishGrid(dishesOf(items).filter(d => d.portions.some(p => favoriteIds.includes(p.id))))}</main>
+        ) : (
+          <main className="dm-empty"><Heart aria-hidden="true" /><h1>{st('Здесь пока пусто')}</h1><p>{st('Нажмите ♥ на блюде, чтобы добавить в избранное')}</p><button type="button" className="dm-cta" onClick={() => setActiveTab('menu')}>{st('Перейти в меню')}</button></main>
+        ))}
+
+        {activeTab === 'profile' && <ProfilePanel loggedIn={loggedIn} balance={bonusBalance} onBonuses={() => openSheet('bonus')} onLogin={() => login('/food?tab=profile')} />}
+
+        {activeTab !== 'checkout' && !(activeTab === 'cart' && cart.length > 0) && (
+          <footer className="dm-dock">
+            {activeTab !== 'cart' && cartCount > 0 && (
+              <button type="button" className="dm-bar" onClick={() => setActiveTab('cart')} data-testid="dam-cart-bar"><span>{st('Корзина · {0}', [cartCount])}</span><b key={cartTotalWithService}>{formatPrice(cartTotalWithService)}</b></button>
+            )}
+            {nav}
+          </footer>
+        )}
+
+        {openItem && openGroup && (editIndex === null || editLine) && (
+          <DishScreen key={dishParam} name={cardOf(openGroup).name} portions={openGroup.portions} start={openItem.id} productOf={productForSelection} imageOf={getItemImage}
+            optionImage={id => { const option = items.find(i => i.id === id); return option && getItemImage(option); }}
+            description={(localized(openItem, 'description') || openItem.description || '').trim()}
+            initial={editLine && selectionOf(editLine)} initialQuantity={editLine?.quantity} editing={!!editLine}
+            hint={kitchenStatus.open || !kitchenStatus.preorder ? undefined : readyNote}
+            favorite={openGroup.portions.some(p => favoriteIds.includes(p.id))} onFavorite={() => toggleFavorite(openGroup.portions.map(p => p.id))}
+            onClose={closeDish} onConfirm={(item, selection, quantity) => confirmDish(item, selection, quantity, editIndex)} />
+        )}
+        {repeat && (repeat.changed.length > 0 || repeat.missing.length > 0 || cart.length > 0 || repeat.lines.length === 0) && <RepeatSheet review={repeat} cartCount={cartCount} onApply={applyRepeat} onClose={() => setRepeat(null)} />}
+        {sheet === 'info' && <InfoSheet hours={config?.working_hours || `${kitchenStatus.opensAt} – ${kitchenStatus.closesAt}`} pickup={config?.pickup} phone={whatsappDigits} deliveryTime={deliveryTimeLabel} deliveryPrice={priceFrom}
+          freeFrom={freeDeliveryFrom > 0 ? st('бесплатно от {0}', [formatPrice(freeDeliveryFrom)]) : ''} minOrder={minOrder > 0 ? formatPrice(minOrder) : ''} zones={mapDeliveryZones} store={[storeLatNum, storeLngNum]} money={formatPrice} onClose={closeSheet} />}
+        {sheet === 'categories' && <CategoriesSheet items={categoryChips} active={activeCategory} onClose={closeSheet} onPick={id => { closeSheet(); window.setTimeout(() => { lastChipTap.current = Date.now(); setSelectedCategoryId(Number(id)); scrollToSection(Number(id)); }, 60); }} />}
+        {sheet === 'bonus' && <BonusSheet rules={bonusRules} loggedIn={loggedIn} onLogin={() => login('/food')} onClose={closeSheet} />}
+        {sheet === 'address' && <AddressSheet value={{ address: deliveryAddress || effectiveAddress, details: apartment, toDoor: deliverToApartment, courierNote }} saved={savedAddresses} canSave={loggedIn && !savedAddresses.some(a => splitAddress(a.address).street === deliveryAddress)}
+          toDoorPrice={apartmentDeliveryPrice > 0 && !(apartmentFreeFrom > 0 && cartTotal >= apartmentFreeFrom) ? `+${formatPrice(apartmentDeliveryPrice)}` : st('бесплатно')}
+          onLocate={locate} onSubmit={submitAddress} onPickup={() => { setDeliveryMethod('pickup'); closeSheet(); }} onClose={closeSheet} />}
+        {sheet === 'time' && <TimeSheet config={config} error={configError} value={preorder ? schedule : ''} canAsap={kitchenStatus.open} asapText={deliveryTimeLabel} notice={timeNotice || undefined}
+          onPick={value => { setPreorder(value !== '' || !kitchenStatus.open); setSchedule(value); }} onClose={closeSheet} />}
+        {sheet === 'contact' && <ContactSheet name={customerName} phone={customerPhone} onSave={(name, phone) => { setCustomerName(name); setCustomerPhone(phone); }} onClose={closeSheet} />}
+      </div>
+    </Layout>
+  );
+}
+
+/** Checkout opened without dishes (a reload after the order, an old link) leads to the cart. */
+function CartScreenRedirect({ onGo }: { onGo: () => void }) {
+  useEffect(onGo, [onGo]);
+  return null;
 }

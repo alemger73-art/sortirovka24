@@ -35,6 +35,7 @@ const MENU_GROUPS: MenuGroup[] = [
     label: adminT("admin.ui.1249"),
     items: [
       { id: 'news', label: adminT("admin.ui.1250"), icon: Newspaper },
+      { id: 'district-news', label: 'Новости Сортировки', icon: Newspaper },
       { id: 'banners', label: adminT("admin.ui.0244"), icon: Image },
       { id: 'complaints', label: adminT("admin.ui.0383"), icon: AlertTriangle },
       { id: 'history', label: adminT("admin.ui.1251"), icon: Clock },

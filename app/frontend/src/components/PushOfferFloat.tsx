@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import PushPromptCard from '@/components/PushPromptCard';
 import InstallAppBanner from '@/components/InstallAppBanner';
 import { getAccountToken } from '@/lib/accountApi';
@@ -19,19 +20,20 @@ function recentlyDismissed(): boolean {
 }
 
 export default function PushOfferFloat() {
+  const { pathname } = useLocation();
   const [offer, setOffer] = useState<boolean | null>(null);
   useEffect(() => {
-    if (!getAccountToken() || recentlyDismissed()) { setOffer(false); return; }
+    if (!getAccountToken() || recentlyDismissed() || pathname === '/konkurs') { setOffer(false); return; } // the contest asks by itself, after a vote
     let alive = true;
     const timer = window.setTimeout(() => {
       getPushPermissionState().then((s) => { if (alive) setOffer(s === 'disabled'); }).catch(() => { if (alive) setOffer(false); });
     }, DELAY_MS);
     return () => { alive = false; window.clearTimeout(timer); };
-  }, []);
+  }, [pathname]);
   if (offer === false) return <InstallAppBanner />;
   if (!offer) return null;
   return (
-    <div data-testid="push-offer" className="fixed inset-x-0 z-[46] p-3 bottom-[calc(3.75rem+env(safe-area-inset-bottom,0px))] md:bottom-3">
+    <div data-testid="push-offer" className="fixed inset-x-0 z-[46] p-3 bottom-[calc(4.0625rem+env(safe-area-inset-bottom,0px))] md:bottom-3">
       <div className="mx-auto max-w-md">
         <PushPromptCard reason="cabinet" className="shadow-2xl" />
       </div>

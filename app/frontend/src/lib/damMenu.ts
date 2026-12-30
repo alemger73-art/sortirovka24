@@ -19,6 +19,12 @@ export async function publicMenu(): Promise<MenuCatalog> {
   if (!r.ok) throw Object.assign(new Error('Не удалось загрузить меню'),{status:r.status});
   return r.json();
 }
+/** Ids of the best-selling dishes of the last month, most ordered first. */
+export async function popularItems(): Promise<number[]> {
+  const r = await fetch(apiUrl('/api/v1/dam-alem/menu/popular'));
+  const data = r.ok ? await r.json() : null;
+  return Array.isArray(data?.item_ids) ? data.item_ids.filter(Number.isSafeInteger) : [];
+}
 export const ownerMenu = <T,>(path: string, method = 'GET', body?: unknown) => foodOperations<T>(path, method, body, 'menu');
 export async function quoteMenuLine(product: MenuProduct, selection: MenuSelection, quantity = 1): Promise<LineSnapshot> {
   const r = await fetch(apiUrl('/api/v1/dam-alem/menu/line-quote'), {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({id: product.id, quantity, ...selection})});
