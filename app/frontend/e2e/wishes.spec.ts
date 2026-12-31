@@ -111,6 +111,14 @@ test('own photo: placed in the ball, sent once, not shown to strangers', async (
   expect(state.sent.map((m) => m.wishes[0].photo)).toEqual([photo, 'keep']);
 });
 
+test('nothing covers «Загадать»: no offer of notifications or of the app on this page', async ({ page }) => {
+  await page.clock.install(); await wishes(page, { signedIn: true });
+  await page.goto('/zhelaniya'); await page.getByRole('button', { name: 'Свой дом' }).click();
+  await page.clock.runFor(15_000);
+  await expect(page.getByTestId('push-offer')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Загадать' }).click({ trial: true });
+});
+
 test('sounds: silent without a tap, «Оживить» plays music, flight, bells and the finale', async ({ page }) => {
   const heard: string[] = []; page.on('request', (r) => { const name = r.url().match(/sound\/(\w+)\.mp3/)?.[1]; if (name) heard.push(name); });
   await page.addInitScript(() => { const starts: number[] = []; Object.assign(window, { starts }); const start = AudioBufferSourceNode.prototype.start; AudioBufferSourceNode.prototype.start = function (...a) { starts.push(Math.round(this.buffer!.duration)); return start.apply(this, a); }; });

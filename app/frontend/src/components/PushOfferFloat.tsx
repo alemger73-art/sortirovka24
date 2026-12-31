@@ -14,6 +14,8 @@ import { getPushPermissionState } from '@/lib/pushNotifications';
 const DISMISS_KEY = 's24_push_prompt_dismissed_at';
 const ASK_AGAIN_DAYS = 7;
 const DELAY_MS = 10000;
+/** Pages whose own large button stands in this corner: nothing may cover it. */
+const QUIET = ['/zhelaniya'];
 
 function recentlyDismissed(): boolean {
   try { return Date.now() - Number(localStorage.getItem(DISMISS_KEY)) < ASK_AGAIN_DAYS * 86_400_000; } catch { return false; }
@@ -30,8 +32,8 @@ export default function PushOfferFloat() {
     }, DELAY_MS);
     return () => { alive = false; window.clearTimeout(timer); };
   }, [pathname]);
-  if (offer === false) return <InstallAppBanner />;
-  if (!offer) return null;
+  if (offer === null || QUIET.includes(pathname)) return null;
+  if (!offer) return <InstallAppBanner />;
   return (
     <div data-testid="push-offer" className="fixed inset-x-0 z-[46] p-3 bottom-[calc(4.0625rem+env(safe-area-inset-bottom,0px))] md:bottom-3">
       <div className="mx-auto max-w-md">
