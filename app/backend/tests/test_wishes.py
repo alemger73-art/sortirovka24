@@ -1,4 +1,5 @@
 """«Карта желаний»: closed until opened, private to its owner, «сбылось» marks survive an edit."""
+import base64
 import contextlib
 from datetime import datetime, timedelta, timezone
 
@@ -43,8 +44,8 @@ async def env():
     await engine.dispose()
 
 
-HOME = {'kind': 'home', 'text': '  Свой   дом '}
-SEA = {'kind': 'sea', 'text': 'Увидеть море'}
+HOME = {'icon': 'house', 'text': '  Свой   дом '}
+SEA = {'icon': 'sea', 'text': 'Увидеть море'}
 
 
 @pytest.mark.asyncio
@@ -68,17 +69,35 @@ async def test_map_is_private_and_marks_survive_an_edit(env):
     async with database() as db:
         await svc.set_open(db, True)
     assert (await client.put(BASE, json={'wishes': [HOME]})).status_code == 401
-    for bad in ([], [{'kind': 'home', 'text': ' '}], [{'kind': 'nope', 'text': 'Дом'}]):
+    for bad in ([], [{'icon': 'house', 'text': ' '}]):
         assert (await client.put(BASE, json={'wishes': bad}, headers=h['alice'])).status_code == 400
-    saved = (await client.put(BASE, json={'name': 'Алия', 'theme': 'snow', 'wishes': [HOME, SEA]}, headers=h['alice'])).json()
+    saved = (await client.put(BASE, json={'name': 'Алия', 'theme': 'tree:4821', 'wishes': [HOME, SEA]}, headers=h['alice'])).json()
     home, sea = saved['wishes']
-    assert (saved['name'], saved['theme'], home['id'] != sea['id'], sea['done_at']) == ('Алия', 'snow', True, None)
+    assert (saved['name'], saved['theme'], home['id'] != sea['id'], sea['done_at']) == ('Алия', 'tree:4821', True, None)
     assert (await client.get(BASE, headers=h['bob'])).json()['map'] is None
     assert (await client.post(f"{BASE}/{sea['id']}", json={'done': True}, headers=h['bob'])).status_code == 400
     assert (await client.post(f"{BASE}/{sea['id']}", json={'done': True}, headers=h['alice'])).json()['wishes'][1]['done_at']
-    edited = (await client.put(BASE, json={'theme': 'x', 'wishes': [{**sea, 'text': 'Чёрное море'}, sea, *[HOME] * 12]}, headers=h['alice'])).json()
-    assert (edited['theme'], len(edited['wishes'])) == ('rails', svc.MAX_WISHES)
-    assert edited['wishes'][0]['id'] == sea['id'] and edited['wishes'][0]['done_at'] and not edited['wishes'][1]['done_at']
+    edited = (await client.put(BASE, json={'theme': 'sky:0', 'wishes': [{**sea, 'icon': '../x', 'text': 'Чёрное море'}, sea, *[HOME] * 12]}, headers=h['alice'])).json()
+    assert (edited['theme'], len(edited['wishes'])) == ('sky:1', svc.MAX_WISHES)
+    assert edited['wishes'][0]['icon'] == 'star' and edited['wishes'][0]['id'] == sea['id'] and edited['wishes'][0]['done_at'] and not edited['wishes'][1]['done_at']
     assert not (await client.post(f"{BASE}/{sea['id']}", json={'done': False}, headers=h['alice'])).json()['wishes'][0]['done_at']
     await client.delete(BASE, headers=h['alice'])
     assert (await client.get(BASE, headers=h['alice'])).json()['map'] is None
+
+
+@pytest.mark.asyncio
+async def test_own_photo_is_kept_without_sending_it_again(env):
+    client, h, database = env
+    async with database() as db:
+        await svc.set_open(db, True)
+    photo = 'data:image/jpeg;base64,' + base64.b64encode(b'\xff\xd8\xff' + b'x' * 300).decode()
+
+    async def put(*items):
+        return await client.put(BASE, json={'wishes': list(items)}, headers=h['alice'])
+    home = (await put({**HOME, 'photo': photo})).json()['wishes'][0]
+    assert home['photo'] == photo
+    assert (await put({**home, 'photo': svc.KEEP_PHOTO})).json()['wishes'][0]['photo'] == photo
+    assert (await put({**SEA, 'photo': svc.KEEP_PHOTO})).json()['wishes'][0]['photo'] is None      # nothing of its own to keep
+    for bad in ('data:image/svg+xml;base64,PHN2Zz4=', 'https://evil.kz/x.jpg', 'data:image/jpeg;base64,PHN2Zz4=', photo + 'A' * svc.MAX_PHOTO, 7):
+        assert (await put({**HOME, 'photo': bad})).status_code == 400
+    assert (await put(HOME)).json()['wishes'][0]['photo'] is None

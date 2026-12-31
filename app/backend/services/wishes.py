@@ -1,4 +1,4 @@
-"""«Карта желаний 2027»: a resident picks wishes, they become one big picture to keep and share.
+"""«Карта желаний 2027»: a resident writes wishes, they become one magic picture to keep and share.
 
 The map is private: only its owner sees it. A wish may be marked «сбылось» during the year.
 Until the owner of the site opens the section it is seen only with the secret preview key.
@@ -6,6 +6,7 @@ Tables are created on first use (no migration), like the contest.
 """
 from __future__ import annotations
 
+import base64
 import json
 import re
 import secrets
@@ -15,9 +16,12 @@ from typing import Any, Optional
 from sqlalchemy import text
 
 KZ = timezone(timedelta(hours=5))
-KINDS = ("home", "car", "travel", "family", "health", "love", "baby", "work", "money", "study", "sport", "repair", "pet", "hobby", "sea", "own")
-THEMES = ("rails", "city", "snow")
+THEME_RE = re.compile(r"^(sky|tree|rails):[1-9]\d{0,5}$")   # the world of the picture and the seed that makes it unlike the others
+ICON_RE = re.compile(r"^[a-z]{2,12}$")
 MAX_WISHES = 9
+PHOTO_RE = re.compile(r"^data:image/jpeg;base64,([A-Za-z0-9+/]+={0,2})$")
+MAX_PHOTO = 120_000   # characters; the phone sends a small square cut from the photo, without its place and date
+KEEP_PHOTO = "keep"   # the photo has not changed: do not send it again
 WISH_ID_RE = re.compile(r"^[a-f0-9]{8}$")
 CLOSED = "Карта желаний скоро откроется"
 
@@ -66,22 +70,38 @@ def _clean(value: Any, limit: int) -> str:
     return re.sub(r"\s+", " ", str(value or "")).strip()[:limit]
 
 
+def clean_photo(value: Any, old: Optional[str]) -> Optional[str]:
+    """The owner's picture for a wish, kept inside the map: it has no address of its own."""
+    if not value:
+        return None
+    if value == KEEP_PHOTO:
+        return old
+    found = PHOTO_RE.match(value) if isinstance(value, str) and len(value) <= MAX_PHOTO else None
+    try:
+        if found and base64.b64decode(found[1], validate=True).startswith(b"\xff\xd8\xff"):
+            return value
+    except ValueError:
+        pass
+    raise WishError("Фото не подошло, выберите другое")
+
+
 def clean_wishes(raw: Any, old: list[dict]) -> list[dict]:
     """The wishes as sent; the «came true» marks stay with their wishes."""
-    done = {w["id"]: w.get("done_at") for w in old}
+    before = {w["id"]: w for w in old}
     wishes: list[dict] = []
     for item in (raw if isinstance(raw, list) else [])[:MAX_WISHES]:
-        if not isinstance(item, dict) or item.get("kind") not in KINDS:
+        if not isinstance(item, dict):
             continue
-        body = _clean(item.get("text"), 48)
+        body = _clean(item.get("text"), 60)
         if len(body) < 2:
             raise WishError("Напишите желание словами")
-        known = str(item.get("id") or "")
+        known, icon = str(item.get("id") or ""), str(item.get("icon") or "")
         fresh = not WISH_ID_RE.match(known) or any(w["id"] == known for w in wishes)
         wish_id = secrets.token_hex(4) if fresh else known
-        wishes.append({"id": wish_id, "kind": item["kind"], "text": body, "done_at": done.get(wish_id)})
+        was = before.get(wish_id, {})
+        wishes.append({"id": wish_id, "icon": icon if ICON_RE.match(icon) else "star", "text": body, "photo": clean_photo(item.get("photo"), was.get("photo")), "done_at": was.get("done_at")})
     if not wishes:
-        raise WishError("Выберите хотя бы одно желание")
+        raise WishError("Напишите хотя бы одно желание")
     return wishes
 
 
@@ -93,7 +113,8 @@ async def get_map(db, user_id: str) -> Optional[dict]:
 async def save_map(db, user_id: str, body: dict) -> dict:
     old = await get_map(db, user_id)
     wishes = clean_wishes(body.get("wishes"), old["wishes"] if old else [])
-    theme = body.get("theme") if body.get("theme") in THEMES else THEMES[0]
+    theme = str(body.get("theme") or "")
+    theme = theme if THEME_RE.match(theme) else "sky:1"
     await db.execute(text(
         "INSERT INTO wish_maps (user_id, name, theme, wishes, created_at, updated_at) VALUES (:u, :n, :t, :w, :d, :d) "
         "ON CONFLICT (user_id) DO UPDATE SET name = excluded.name, theme = excluded.theme, wishes = excluded.wishes, updated_at = excluded.updated_at"),
