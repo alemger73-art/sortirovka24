@@ -72,7 +72,7 @@ test('after signing in the draft goes to the account; a wish is marked and the m
   await page.getByRole('button', { name: 'Щенок' }).click();
   await expect(page.getByRole('button', { name: 'Щенок' })).toHaveAttribute('aria-pressed', 'true');
   await born(page); await shot(page, 'w-done');
-  await page.getByRole('button', { name: 'Изменить' }).click();
+  await page.getByRole('button', { name: 'Фото и желания' }).click();
   await page.getByRole('button', { name: 'Свой дом' }).click();
   await page.getByRole('button', { name: 'Загадать' }).click();
   await expect(page.getByRole('img', { name: /Новая машина, Щенок, Свой дом/ })).toBeVisible();
@@ -86,7 +86,7 @@ test('own photo: placed in the ball, sent once, not shown to strangers', async (
   const state = await wishes(page, { signedIn: true });
   await page.goto('/zhelaniya');
   await page.getByRole('button', { name: 'Счастливая семья' }).click();
-  await page.getByRole('button', { name: 'Своё фото: Счастливая семья' }).click();
+  await page.getByRole('button', { name: /Добавить фото\s*: Счастливая семья/ }).click();
   await page.getByTestId('wish-photo').setInputFiles('public/seasonal/spasibo-cover.jpg');
   const dialog = page.getByRole('dialog', { name: 'Поместите фото в шар' });
   await dialog.getByRole('slider', { name: 'Ближе' }).fill('2');
@@ -95,7 +95,14 @@ test('own photo: placed in the ball, sent once, not shown to strangers', async (
   await page.waitForTimeout(200); await shot(page, 'w-photo');
   await dialog.getByRole('button', { name: 'Готово' }).click();
   await expect(page.locator('.ws-pic img')).toHaveAttribute('src', /^data:image\/jpeg;base64,/);
+  await page.getByRole('button', { name: 'Добавить желание с фото' }).click();                       // or the photo first, the words after
+  await page.getByTestId('wish-photo').setInputFiles('public/wishes/cover.jpg');
+  await dialog.getByRole('button', { name: 'Готово' }).click();
+  await expect(page.getByRole('textbox', { name: 'Желание 2' })).toBeFocused();
   await page.waitForTimeout(500); await shot(page, 'w-photo-list');
+  await page.getByRole('button', { name: 'Загадать' }).click();
+  await expect(page.getByText('Подпишите желание на фото')).toBeVisible();
+  await page.getByRole('textbox', { name: 'Желание 2' }).fill('Наша мечта');
   await page.getByRole('button', { name: 'Загадать' }).click(); await born(page); await shot(page, 'w-photo-map');
   const photo = state.map!.wishes[0].photo!;
   expect(photo.length).toBeLessThan(110_000);

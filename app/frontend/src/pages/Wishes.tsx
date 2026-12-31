@@ -1,6 +1,6 @@
 /** /zhelaniya — «Карта желаний 2027»: write wishes in your own words, they fly up and become one magic picture. */
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
-import { Camera, Check, Clapperboard, Download, Loader2, Pencil, Plus, RotateCcw, Share2, Shuffle, Sparkles, Trash2, Volume2, VolumeX, X } from 'lucide-react';
+import { Camera, Check, Clapperboard, Download, Loader2, Plus, RotateCcw, Share2, Shuffle, Sparkles, Trash2, Volume2, VolumeX, X } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import Layout from '@/components/Layout';
@@ -55,10 +55,22 @@ function Editor({ start, onReady }: { start: WishMap | null; onReady: (map: Wish
     if (!chosen) return;
     try { setPlacing({ wish: target.current, photo: await openPhoto(chosen) }); setChoosing(null); } catch { toast.error(say('Это фото не открылось, выберите другое', 'Бұл фото ашылмады, басқасын таңдаңыз')); }
   };
+  /** A photo for a wish already written, or a new wish that begins with a photo. */
+  const place = (photo: string) => {
+    const { wish } = placing!; setPlacing(null);
+    if (wish < wishes.length) { change(wish, { photo }); return; }
+    const words = line.trim().replace(/\s+/g, ' ');
+    setWishes([...wishes, { icon: iconFor(words), text: words, photo }]); setLine('');
+    if (!words) sign(wish);
+  };
+  const sign = (i: number) => setTimeout(() => document.querySelector<HTMLInputElement>(`[data-wish="${i}"]`)?.focus(), 60);
   const submit = (e: FormEvent) => { e.preventDefault(); add(line); };
   const pending = line.trim().length > 1 && !full ? [{ icon: iconFor(line), text: line.trim() }] : [];
   const all = [...wishes.map((w) => ({ ...w, text: w.text.trim() })).filter((w) => w.text.length > 1), ...pending];
-  const make = () => { wakeSound(); onReady({ name: name.trim(), theme: start?.theme ?? newTheme(), wishes: all }); };
+  const make = () => {
+    const nameless = wishes.findIndex((w) => w.photo && w.text.trim().length < 2);
+    if (nameless >= 0) { toast.error(say('Подпишите желание на фото', 'Фотодағы тілекті жазыңыз')); sign(nameless); return; }
+    wakeSound(); onReady({ name: name.trim(), theme: start?.theme ?? newTheme(), wishes: all }); };
   return (
     <div className="ws-edit">
       <form onSubmit={submit}>
@@ -75,9 +87,9 @@ function Editor({ start, onReady }: { start: WishMap | null; onReady: (map: Wish
           {wishes.map((w, i) => (
             <li key={i}>
               <button type="button" className="ws-pic" aria-expanded={choosing === i} aria-label={say(`Сменить картинку: ${w.text}`, `Суретті ауыстыру: ${w.text}`)} onClick={() => setChoosing(choosing === i ? null : i)}><img src={w.photo || iconImage(w.icon)} className={w.photo ? 'is-photo' : undefined} alt="" width={40} height={40} /></button>
-              <input value={w.text} maxLength={60} aria-label={say(`Желание ${i + 1}`, `${i + 1}-тілек`)} onChange={(e) => rewrite(i, e.target.value)} />
-              <button type="button" className="ws-camera" onClick={() => askPhoto(i)} aria-label={say(`Своё фото: ${w.text}`, `Өз фотоңыз: ${w.text}`)}><Camera aria-hidden="true" /></button>
+              <input value={w.text} maxLength={60} data-wish={i} placeholder={say('Подпишите желание', 'Тілекті жазыңыз')} aria-label={say(`Желание ${i + 1}`, `${i + 1}-тілек`)} onChange={(e) => rewrite(i, e.target.value)} />
               <button type="button" onClick={() => { setWishes(wishes.filter((_, k) => k !== i)); setChoosing(null); }} aria-label={say(`Убрать: ${w.text}`, `Алып тастау: ${w.text}`)}><X aria-hidden="true" /></button>
+              <button type="button" className="ws-camera" onClick={() => askPhoto(i)}><Camera aria-hidden="true" />{w.photo ? say('Сменить фото', 'Фотоны ауыстыру') : say('Добавить фото', 'Фото қосу')}<span className="sr-only">: {w.text}</span></button>
               {choosing === i && (
                 <div className="ws-icons" role="group" aria-label={say('Картинки', 'Суреттер')}>
                   {ICONS.map((id) => <button key={id} type="button" aria-pressed={!w.photo && w.icon === id} aria-label={id} onClick={() => { change(i, { icon: id, photo: null }); setChoosing(null); }}><img src={iconImage(id)} alt="" loading="lazy" width={40} height={40} /></button>)}
@@ -87,9 +99,12 @@ function Editor({ start, onReady }: { start: WishMap | null; onReady: (map: Wish
           ))}
         </ul>
       )}
-      {wishes.length > 0 && <p className="ws-tip"><Camera aria-hidden="true" />{say('Поставьте своё фото, и оно окажется внутри шара. Его видите только вы.', 'Өз фотоңызды қойыңыз, ол шардың ішінде болады. Оны тек сіз көресіз.')}</p>}
+      {!full && (
+        <button type="button" className="ws-first" onClick={() => askPhoto(wishes.length)}><Camera aria-hidden="true" />
+          <span><b>{say('Добавить желание с фото', 'Фотосы бар тілек қосу')}</b>{say('Фото будет внутри шара, видите его только вы', 'Фото шардың ішінде болады, оны тек сіз көресіз')}</span></button>
+      )}
       <input ref={file} type="file" accept="image/*" hidden data-testid="wish-photo" onChange={(e) => void takePhoto(e)} />
-      {placing && <WishPhoto photo={placing.photo} onClose={() => setPlacing(null)} onReady={(photo) => { change(placing.wish, { photo }); setPlacing(null); }} />}
+      {placing && <WishPhoto photo={placing.photo} onClose={() => setPlacing(null)} onReady={place} />}
       {!full && (
         <div className="ws-ideas">
           <p>{say('Или возьмите готовое', 'Немесе дайынын алыңыз')}</p>
@@ -102,7 +117,7 @@ function Editor({ start, onReady }: { start: WishMap | null; onReady: (map: Wish
       <label className="ws-name">{say('Имя на карте, если хотите', 'Картадағы ат, қаласаңыз')}
         <input value={name} maxLength={24} autoComplete="given-name" onChange={(e) => setName(e.target.value)} />
       </label>
-      <div className="ws-go"><button type="button" className="ws-main" disabled={!all.length} onClick={make}><Sparkles aria-hidden="true" />{say('Загадать', 'Тілек айту')}</button></div>
+      <div className="ws-go"><button type="button" className="ws-main" disabled={!all.length && !wishes.some((w) => w.photo)} onClick={make}><Sparkles aria-hidden="true" />{say('Загадать', 'Тілек айту')}</button></div>
     </div>
   );
 }
@@ -145,7 +160,7 @@ function MagicMap({ map, saved, onTheme, onMark, onEdit, onRemove, onSignIn }: {
           <button type="button" onClick={reshuffle}><Shuffle aria-hidden="true" />{say('Другая карта', 'Басқа карта')}</button>
           <button type="button" disabled={!!busy} onClick={() => void download()}><Download aria-hidden="true" />{say('Картинка', 'Сурет')}</button>
           {canFilm() && <button type="button" disabled={!!busy} onClick={() => void film()}>{busy === 'video' ? <Loader2 className="ws-turn" aria-hidden="true" /> : <Clapperboard aria-hidden="true" />}{busy === 'video' ? say('Снимаем…', 'Түсірілуде…') : say('Видео', 'Бейне')}</button>}
-          <button type="button" onClick={onEdit}><Pencil aria-hidden="true" />{say('Изменить', 'Өзгерту')}</button>
+          <button type="button" onClick={onEdit}><Camera aria-hidden="true" />{say('Фото и желания', 'Фото мен тілектер')}</button>
         </div>
         {!saved ? (
           <div className="ws-keep">
