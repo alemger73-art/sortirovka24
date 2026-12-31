@@ -86,6 +86,9 @@ export default function PartnerShop() {
   const zone = shop?.delivery.find(z => z.name === form.zone);
   const isPickup = (name: string) => /^самовывоз/i.test(name);
   const freeZones = (shop?.delivery || []).filter(z => isFree(z.price) && !isPickup(z.name)).map(z => z.name);
+  /** Delivery is switched off: the shop only gives orders out at its points. */
+  const pickupOnly = !!shop?.delivery.length && shop.delivery.every(z => isPickup(z.name));
+  const collecting = isPickup(form.zone);
   const pickup = (shop?.delivery || []).find(z => isPickup(z.name))?.name;
 
   const change = (sku: string, delta: number) => setCart(c => {
@@ -100,7 +103,7 @@ export default function PartnerShop() {
     if (!shop || sending) return;
     setFormError(''); setSending(true);
     try {
-      const result = await partnerShop.order(slug, { ...form, items: lines.map(l => ({ sku: l.product.sku, qty: l.qty })) });
+      const result = await partnerShop.order(slug, { ...form, address: collecting ? form.zone : form.address, items: lines.map(l => ({ sku: l.product.sku, qty: l.qty })) });
       setDone(result); setCart({});
     } catch (err) {
       setFormError(err instanceof Error ? err.message : 'Не получилось отправить заказ');
@@ -127,7 +130,7 @@ export default function PartnerShop() {
       {!shop.banner && shop.headline && <p className="mt-3 text-base font-semibold leading-snug">{shop.headline}</p>}
       <ul className="scrollbar-hide -mx-4 mt-3 flex gap-2 overflow-x-auto px-4 pb-1 text-sm font-semibold" aria-label="Коротко о магазине">
         <li className="flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-2 text-white" style={{ background: accent }}>
-          <Truck className="h-4 w-4" />{freeZones.length > 0 ? `Бесплатно: ${freeZones.join(', ')}` : 'Доставка до двери'}</li>
+          {pickupOnly ? <><MapPin className="h-4 w-4" />Только самовывоз</> : <><Truck className="h-4 w-4" />{freeZones.length > 0 ? `Бесплатно: ${freeZones.join(', ')}` : 'Доставка до двери'}</>}</li>
         {shop.hours && <li className={chip}><Clock className="h-4 w-4" style={{ color: accent }} />{shop.hours}</li>}
         {pickup && <li className={chip}><MapPin className="h-4 w-4" style={{ color: accent }} />{pickup}</li>}
         <li className={chip}><Wallet className="h-4 w-4" style={{ color: accent }} />Оплата при получении</li>
@@ -158,14 +161,14 @@ export default function PartnerShop() {
         </section>)}
 
       <ol className="mt-10 grid gap-2 text-sm sm:grid-cols-3" aria-label="Как заказать">
-        {['Положите товары в корзину', 'Укажите адрес и удобное время', `${shop.name} позвонит, подтвердит и привезёт. Оплата при получении`].map((step, i) =>
+        {['Положите товары в корзину', ...(pickupOnly ? ['Выберите магазин и удобное время', `${shop.name} позвонит и подтвердит. Оплата при получении`] : ['Укажите адрес и удобное время', `${shop.name} позвонит, подтвердит и привезёт. Оплата при получении`])].map((step, i) =>
           <li key={step} className="flex items-center gap-3 rounded-2xl border border-gray-200 bg-white p-3 dark:border-gray-800 dark:bg-gray-900">
             <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full font-bold text-white" style={{ background: accent }}>{i + 1}</span>{step}</li>)}
       </ol>
 
-      <section className="mt-3 grid gap-3 sm:grid-cols-2" aria-label="Доставка">
+      <section className="mt-3 grid gap-3 sm:grid-cols-2" aria-label={pickupOnly ? 'Самовывоз' : 'Доставка'}>
         <div className="rounded-[22px] border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-gray-900">
-          <h2 className="flex items-center gap-2 text-lg font-bold"><Truck className="h-5 w-5" style={{ color: accent }} />Доставка</h2>
+          <h2 className="flex items-center gap-2 text-lg font-bold">{pickupOnly ? <><MapPin className="h-5 w-5" style={{ color: accent }} />Где забрать</> : <><Truck className="h-5 w-5" style={{ color: accent }} />Доставка</>}</h2>
           <ul className="mt-3 divide-y divide-gray-100 text-sm dark:divide-gray-800">{shop.delivery.map(z => <li key={z.name} className="flex justify-between gap-3 py-2">
             <span>{z.name}</span><span className={isFree(z.price) ? 'font-semibold' : 'text-gray-500'} style={isFree(z.price) ? { color: accent } : undefined}>{z.price}</span></li>)}</ul>
         </div>
@@ -188,7 +191,7 @@ export default function PartnerShop() {
           {done ? <div className="py-6 text-center">
             <Check className="mx-auto h-12 w-12" style={{ color: accent }} />
             <p className="mt-4 text-lg font-semibold">Заказ №{done.id} на {money(done.total)} передан в {shop.name}</p>
-            <p className="mt-2 text-gray-500">Магазин позвонит вам, чтобы подтвердить заказ и время доставки. Оплата — магазину при получении.</p>
+            <p className="mt-2 text-gray-500">Магазин позвонит вам, чтобы подтвердить заказ и время. Оплата — магазину при получении.</p>
           </div> : <form onSubmit={submit} className="mt-4 space-y-3">
             <ul className="divide-y rounded-2xl border dark:divide-gray-800 dark:border-gray-800">{lines.map(l => <li key={l.product.sku} className="flex items-center gap-3 p-3">
               {l.product.image && <img src={l.product.image} alt="" className="h-12 w-10 shrink-0 rounded-lg object-cover" />}
@@ -198,10 +201,10 @@ export default function PartnerShop() {
             <p className="flex justify-between text-lg font-bold"><span>Итого</span><span>{money(total)}</span></p>
             <label className="block text-sm font-medium">Имя<input required minLength={2} maxLength={80} autoComplete="name" className={`${input} mt-1`} value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} /></label>
             <label className="block text-sm font-medium">Телефон<input required type="tel" inputMode="tel" autoComplete="tel" placeholder="+7 7XX XXX XX XX" className={`${input} mt-1`} value={form.phone} onChange={e => setForm({ ...form, phone: e.target.value })} /></label>
-            {shop.delivery.length > 0 && <label className="block text-sm font-medium">Район доставки<select required className={`${input} mt-1`} value={form.zone} onChange={e => setForm({ ...form, zone: e.target.value })}>
-              <option value="">Выберите район</option>{shop.delivery.map(z => <option key={z.name} value={z.name}>{z.name}{z.price ? ` — ${z.price}` : ''}</option>)}</select></label>}
-            {zone?.price && <p className="text-sm text-gray-500">Доставка: {zone.price}</p>}
-            <label className="block text-sm font-medium">Адрес<input required minLength={2} maxLength={250} autoComplete="street-address" placeholder="Улица, дом, квартира" className={`${input} mt-1`} value={form.address} onChange={e => setForm({ ...form, address: e.target.value })} /></label>
+            {shop.delivery.length > 0 && <label className="block text-sm font-medium">{pickupOnly ? 'Где заберёте' : 'Район доставки'}<select required className={`${input} mt-1`} value={form.zone} onChange={e => setForm({ ...form, zone: e.target.value })}>
+              <option value="">{pickupOnly ? 'Выберите магазин' : 'Выберите район'}</option>{shop.delivery.map(z => <option key={z.name} value={z.name}>{z.name}{z.price ? ` — ${z.price}` : ''}</option>)}</select></label>}
+            {zone?.price && !collecting && <p className="text-sm text-gray-500">Доставка: {zone.price}</p>}
+            {!collecting && !pickupOnly && <label className="block text-sm font-medium">Адрес<input required minLength={2} maxLength={250} autoComplete="street-address" placeholder="Улица, дом, квартира" className={`${input} mt-1`} value={form.address} onChange={e => setForm({ ...form, address: e.target.value })} /></label>}
             <label className="block text-sm font-medium">Когда удобно<input maxLength={80} placeholder="Например: сегодня после 15:00" className={`${input} mt-1`} value={form.wanted} onChange={e => setForm({ ...form, wanted: e.target.value })} /></label>
             <label className="block text-sm font-medium">Пожелание<textarea maxLength={300} rows={2} placeholder="Например: на подарок" className={`${input} mt-1`} value={form.comment} onChange={e => setForm({ ...form, comment: e.target.value })} /></label>
             {shop.notice && <p className="rounded-2xl bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950/40 dark:text-amber-100">{shop.notice}</p>}

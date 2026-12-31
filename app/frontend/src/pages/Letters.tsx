@@ -5,10 +5,10 @@ import { Link, useSearchParams } from 'react-router-dom';
 import Layout from '@/components/Layout';
 import { usePageSeo } from '@/hooks/usePageSeo';
 import { useSay } from '@/hooks/useSay';
-import { contestApi, letterThumb, type Letter, type Nomination } from '@/lib/contest';
+import { contestApi, letterThumb, type Letter } from '@/lib/contest';
 import '@/styles/letter.css';
 
-const TABS: [Nomination, string, string][] = [['yard', 'Дворы', 'Аулалар'], ['house', 'Дома', 'Үйлер'], ['window', 'Окна', 'Терезелер'], ['snowman', 'Снеговики', 'Аққалалар'], ['pet', 'Питомцы', 'Үй жануарлары']];
+const TABS: [Letter['nomination'], string, string][] = [['yard', 'Дворы', 'Аулалар'], ['house', 'Дома', 'Үйлер'], ['window', 'Окна', 'Терезелер'], ['snowman', 'Снеговики', 'Аққалалар'], ['pet', 'Питомцы', 'Үй жануарлары'], ['draw', 'Розыгрыш', 'Ұтыс']];
 
 export default function LettersPage() {
   const say = useSay();
@@ -16,7 +16,7 @@ export default function LettersPage() {
   const preview = params.get('preview') || '';
   const [letters, setLetters] = useState<Letter[] | null>(null);
   const [error, setError] = useState('');
-  const [tab, setTab] = useState<Nomination | 'all'>('all');
+  const [tab, setTab] = useState<Letter['nomination'] | 'all'>('all');
   usePageSeo({ title: say('Они сделали Сортировку красивее', 'Олар Сортировканы көркейтті'), description: say('Благодарственные письма участникам конкурса «Новогодняя Сортировка».', '«Жаңажылдық Сортировка» байқауына қатысушыларға алғыс хаттар.') });
   useEffect(() => {
     let live = true;
@@ -47,7 +47,7 @@ export default function LettersPage() {
               {shown.map((l) => (
                 <li key={l.key}><Link to={`/letter/${l.key}`}>
                   <img src={letterThumb(l.key)} alt="" loading="lazy" width={480} height={678} />
-                  <strong>{l.place && <span className="lg-place">{l.place} {say('место', 'орын')}</span>}{l.title}</strong>
+                  <strong>{l.place && <span className="lg-place">{l.place} {say('место', 'орын')}</span>}{l.nomination === 'draw' && <span className="lg-place">{say('выиграла салют', 'салют ұтты')}</span>}{l.title}</strong>
                 </Link></li>
               ))}
             </ul>

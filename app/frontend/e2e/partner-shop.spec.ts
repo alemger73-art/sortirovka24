@@ -233,3 +233,28 @@ test('a showcase with a banner shows it, the short facts and whole poster pictur
     await expect(facts.getByText(fact)).toBeVisible();
   await expect(page.getByRole('img', { name: 'Орхидея фаленопсис' })).toHaveClass(/object-contain/);
 });
+
+test('delivery is switched off: only the points of the shop, no address, nothing promises to bring', async ({ page }) => {
+  const orders: Record<string, unknown>[] = [];
+  await page.addInitScript(() => localStorage.setItem('app_lang', 'ru'));
+  await page.route('**/*', r => new URL(r.request().url()).hostname === '127.0.0.1' ? r.continue() : r.abort());
+  await page.route('**/api/**', async r => {
+    const path = new URL(r.request().url()).pathname;
+    if (path.endsWith('/shops/raketa/orders')) { orders.push(r.request().postDataJSON()); return r.fulfill({ status: 201, json: { id: 58, total: 1800, notified: 1 } }); }
+    if (path.endsWith('/shops/raketa')) return r.fulfill({ json: { ...shop, slug: 'raketa', name: 'Ракета', delivery: [{ name: 'Самовывоз: ул. Мануильского', price: 'бесплатно' }, { name: 'Самовывоз: ул. Затаевича', price: 'бесплатно' }] } });
+    if (path.endsWith('/modules')) return r.fulfill({ json: { business: true } });
+    return r.fulfill({ json: { items: [], total: 0 } });
+  });
+  await page.goto('/shop/raketa');
+  await expect(page.getByText('Только самовывоз')).toBeVisible();
+  await expect(page.getByText(/привезёт|Доставка до двери|Район доставки/)).toHaveCount(0);
+  await page.getByRole('article').filter({ hasText: 'Кактус' }).getByRole('button', { name: 'В корзину' }).click();
+  await page.getByRole('button', { name: /Корзина · 1/ }).click();
+  const dialog = page.getByRole('dialog', { name: 'Оформление заказа' });
+  await dialog.getByLabel('Имя').fill('Айгерим'); await dialog.getByLabel('Телефон').fill('+7 707 000 00 00');
+  await expect(dialog.getByLabel('Адрес')).toHaveCount(0);
+  await dialog.getByLabel('Где заберёте').selectOption('Самовывоз: ул. Затаевича');
+  await dialog.getByRole('button', { name: /Отправить заказ/ }).click();
+  await expect.poll(() => orders.length).toBe(1);
+  expect(orders[0]).toMatchObject({ zone: 'Самовывоз: ул. Затаевича', address: 'Самовывоз: ул. Затаевича' });
+});

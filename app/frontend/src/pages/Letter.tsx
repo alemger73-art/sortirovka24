@@ -23,14 +23,14 @@ function LetterCard({ letter }: { letter: Letter }) {
     } catch { /* closed by the person */ }
   };
   const signIn = () => openAuthPrompt(`/letter/${letter.key}`, { title: say('Войдите, чтобы скачать письмо', 'Хатты жүктеу үшін кіріңіз'),
-    text: say('Скачать PDF может тот, кто подавал эту работу на конкурс. Войдите по тому же номеру телефона.', 'PDF-ті осы жұмысты байқауға жіберген адам жүктей алады. Сол телефон нөмірімен кіріңіз.') });
+    text: say('Скачать PDF может тот, кому это письмо. Войдите по тому же номеру телефона, что и на конкурсе.', 'PDF-ті хат иесі жүктей алады. Байқаудағы телефон нөмірімен кіріңіз.') });
   return (
     <article className="lt-card">
       {letter.code && <a className="lt-main" href={letterPdf(letter.key, letter.code, true)} download onClick={() => track('letter_download')}><Download aria-hidden="true" />{say('Скачать PDF', 'PDF жүктеу')}</a>}
       <img src={letterPicture(letter.key)} alt={say(`Благодарственное письмо: ${letter.title}`, `Алғыс хат: ${letter.title}`)} width={794} height={1122} />
       <div className="lt-more">
         {letter.code && <a href={letterPdf(letter.key, letter.code)} target="_blank" rel="noreferrer" onClick={() => track('letter_open')}><FileText aria-hidden="true" />{say('Открыть PDF', 'PDF ашу')}</a>}
-        {!letter.code && !getAccountToken() && <button type="button" onClick={signIn}><LogIn aria-hidden="true" />{say('Это моя работа', 'Бұл менің жұмысым')}</button>}
+        {!letter.code && !getAccountToken() && <button type="button" onClick={signIn}><LogIn aria-hidden="true" />{letter.nomination === 'draw' ? say('Это моё письмо', 'Бұл менің хатым') : say('Это моя работа', 'Бұл менің жұмысым')}</button>}
         <button type="button" onClick={() => void share()}><Share2 aria-hidden="true" />{say('Поделиться', 'Бөлісу')}</button>
       </div>
     </article>

@@ -21,7 +21,7 @@ export interface OwnEntry {
   letter?: string | null;
 }
 /** `code` opens the PDF; only the participant gets it, the others look at the picture. */
-export interface Letter { key: string; title: string; nomination: Nomination; place?: number | null; code?: string }
+export interface Letter { key: string; title: string; /** «draw» — the voters' draw. */ nomination: Nomination | 'draw'; place?: number | null; code?: string }
 export interface ContestView {
   phase: Phase; settings: ContestSettings; entries: PublicEntry[]; signed_in: boolean;
   /** votes: today's vote in each nomination; tickets: days voted — chances in the voters' draw. */

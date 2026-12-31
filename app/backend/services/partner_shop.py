@@ -121,7 +121,7 @@ async def enabled_shops(db) -> list[dict[str, Any]]:
         photos = list(firsts.values())[:4]
         out.append({"slug": row.slug, "name": shop.get("name") or row.slug, "headline": shop.get("headline") or "",
                     "logo": shop.get("logo") or "", "accent": shop.get("accent") or "#2f5a34",
-                    "free_zones": [z["name"] for z in _zones(shop) if "бесплат" in (z.get("price") or "").lower()],
+                    "free_zones": [z["name"] for z in _zones(shop) if "бесплат" in (z.get("price") or "").lower() and not z["name"].lower().startswith("самовывоз")],
                     "products": int(stats.n or 0), "from_price": int(stats.low or 0), "photos": photos})
     return out
 

@@ -267,3 +267,21 @@ async def test_letters_of_thanks_by_link_and_in_own_entries_after_release(env, m
     assert (await seo_renderer.build_seo_page('/letter/' + '0' * 16)).status_code == 404
     page = await seo_renderer.build_seo_page('/spasibo')
     assert page.status_code == 200 and page.image.endswith('spasibo-cover.jpg')
+
+
+@pytest.mark.asyncio
+async def test_letter_of_the_draw_winner(env):
+    client, h = env
+    database = contextlib.asynccontextmanager(client._transport.app.dependency_overrides[get_db])
+    async with database() as db:
+        await svc.ensure_tables(db)
+        await db.execute(svc.text("INSERT INTO contest_draw (id, user_id, tickets) VALUES (7, 'bob', 2)"))
+        await db.execute(svc.text("UPDATE users SET name = 'Боб Иванов' WHERE id = 'bob'"))
+        key = await svc.save_letter(db, -7, b'%PDF-win', b'jpg', b'small')
+        await db.execute(svc.text("UPDATE contest_letters SET released_at = 'now'"))
+        await db.commit()
+    [shown] = (await client.get(f'{BASE}/letters')).json()['letters']
+    assert (shown['key'], shown['title'], shown['nomination'], shown['place']) == (key, 'Боб', 'draw', None)   # no surname for strangers
+    assert 'code' not in (await client.get(f'{BASE}/letters/{key}', headers=h['alice'])).json()['letters'][0]
+    code = (await client.get(f'{BASE}/letters/{key}', headers=h['bob'])).json()['letters'][0]['code']
+    assert (await client.get(f'{BASE}/letters/{key}.pdf?code={code}')).content == b'%PDF-win'

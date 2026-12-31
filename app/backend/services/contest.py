@@ -239,10 +239,14 @@ async def letter_file(db, key: str, kind: str) -> Optional[bytes]:
 
 
 async def _letters(db, where: str = "", params: Optional[dict] = None) -> list:
+    """Letters of the entries and of the voters' draw winners: those are kept under minus their number in contest_draw."""
     await ensure_tables(db)
     return (await db.execute(text(
-        "SELECT l.key, l.released_at, e.id, e.user_id, e.title, e.nomination, e.place FROM contest_letters l "
-        f"JOIN contest_entries e ON e.id = l.entry_id {where} ORDER BY e.id"), params or {})).all()
+        "SELECT * FROM (SELECT l.key, l.released_at, e.id, e.user_id, e.title, e.nomination, e.place FROM contest_letters l "
+        "JOIN contest_entries e ON e.id = l.entry_id UNION ALL "
+        "SELECT l.key, l.released_at, l.entry_id, d.user_id, u.name, 'draw', NULL FROM contest_letters l "
+        "JOIN contest_draw d ON d.id = -l.entry_id JOIN users u ON CAST(u.id AS VARCHAR(64)) = d.user_id) x "
+        f"{where} ORDER BY id"), params or {})).all()
 
 
 def letter_code(key: str) -> str:
@@ -252,17 +256,20 @@ def letter_code(key: str) -> str:
 
 
 def _letter(r, place: Optional[int] = None) -> dict:
-    return {"key": r.key, "title": r.title or "", "nomination": r.nomination, "place": place}
+    title = r.title or ""
+    if r.nomination == "draw":
+        title = title.split(" ")[0]                    # of a voter only the first name is shown
+    return {"key": r.key, "title": title, "nomination": r.nomination, "place": place}
 
 
 async def letters_by_key(db, key: str, user_id: Optional[str]) -> list[dict]:
     """The letter behind a link; its owner, signed in, also gets the other letters of theirs, all with the PDF."""
     if not PHOTO_KEY_RE.match(key or ""):
         return []
-    found = await _letters(db, "WHERE l.key = :k", {"k": key})
+    found = await _letters(db, "WHERE key = :k", {"k": key})
     if not found or not user_id or found[0].user_id != user_id:
         return [_letter(r) for r in found]
-    found += await _letters(db, "WHERE e.user_id = :u AND l.key <> :k", {"u": user_id, "k": key})
+    found += await _letters(db, "WHERE user_id = :u AND key <> :k", {"u": user_id, "k": key})
     return [_letter(r) | {"code": letter_code(r.key)} for r in found]
 
 
