@@ -166,6 +166,8 @@ The endpoint requires an explicit operational attestation, not just a boolean
             await db.execute(delete(model).where(model.user_id == user.id))
     if "street_alerts" in tables:
         await db.execute(text("DELETE FROM street_alerts WHERE user_id = :u"), {"u": user.id})
+    if "wish_maps" in tables:
+        await db.execute(text("DELETE FROM wish_maps WHERE user_id = :u"), {"u": user.id})
     if Master_reviews.__tablename__ in tables:
         await db.execute(delete(Master_reviews).where(Master_reviews.reviewer_user_id == user.id))
     # Includes anonymous events linked to the same session, not only events

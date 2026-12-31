@@ -1,7 +1,8 @@
 /** First screen of the personal cabinet on a phone: who I am, my bonuses, my shop and every section as one list. */
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  Building2, CarFront, ChevronRight, CircleAlert, Coins, MapPin, Megaphone, Menu, Moon, Package, Pencil, Settings, Sun, UserRound, Wrench, Bell,
+  Building2, CarFront, ChevronRight, CircleAlert, Coins, MapPin, Megaphone, Menu, Moon, Package, Pencil, Settings, Sun, UserRound, Wrench, Bell, Sparkles,
   ArrowRight, type LucideIcon,
 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -14,6 +15,7 @@ import { useTheme } from '@/contexts/ThemeContext';
 import { useScrollMemory } from '@/hooks/useScrollMemory';
 import { unitForm } from '@/lib/countdown';
 import { maskedPhone } from '@/lib/maskedPhone';
+import { wishesApi } from '@/lib/wishes';
 import '@/styles/home.css';
 import '@/styles/profile-hub.css';
 
@@ -59,10 +61,18 @@ function TopBar() {
   );
 }
 
+/** «Карта желаний» is in the list once it is opened to residents. */
+function useWishesOpen() {
+  const [open, setOpen] = useState(false);
+  useEffect(() => { let live = true; wishesApi.view().then((v) => { if (live) setOpen(v.open); }, () => { /* the cabinet works without it */ }); return () => { live = false; }; }, []);
+  return open;
+}
+
 export default function ProfileHub({ profile, tabs, orders, unread, bonuses, onOpen }: Props) {
   const { lang, t } = useLanguage();
   const { active } = useSeasonal();
   useScrollMemory('profile');
+  const wishes = useWishesOpen();
   const kz = lang === 'kz';
   const name = profile?.name?.trim() || (kz ? 'Тұрғын' : 'Житель');
   const count: Partial<Record<CabinetTabId, number>> = { orders, notifications: unread };
@@ -92,6 +102,7 @@ export default function ProfileHub({ profile, tabs, orders, unread, bonuses, onO
         <section className="hm-section">
           <h2>{kz ? 'Жеке кабинет' : 'Личный кабинет'}</h2>
           <nav className="hm-list" aria-label={t('public.CabinetNav.text311')}>
+            {wishes && <Link className="hm-row ph-row" to="/zhelaniya"><Sparkles aria-hidden="true" /><span>{kz ? 'Тілек картасы 2027' : 'Карта желаний 2027'}</span><ChevronRight aria-hidden="true" /></Link>}
             {rows.map(({ id, label }) => {
               const Icon = ICONS[id];
               const n = count[id] ?? 0;

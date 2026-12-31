@@ -43,6 +43,7 @@ const ToyMine = lazyRetry(() => import("./pages/Toy").then(m => ({ default: m.To
 const NeighborsPage = lazyRetry(() => import("./pages/Neighbors").then(m => ({ default: m.NeighborsPage })));
 const ContestPage = lazyRetry(() => import("./pages/Contest"));
 const LettersPage = lazyRetry(() => import("./pages/Letters"));
+const WishesPage = lazyRetry(() => import("./pages/Wishes"));
 const LetterPage = lazyRetry(() => import("./pages/Letter"));
 const AiStudioPage = lazyRetry(() => import("./pages/AiStudio"));
 const BanyaPage = lazyRetry(() => import("./pages/Banya"));
@@ -210,6 +211,7 @@ function App() {
               <Route path="/dom" element={<NeighborsPage />} />
               <Route path="/konkurs" element={<ContestPage />} />
               <Route path="/spasibo" element={<LettersPage />} />
+              <Route path="/zhelaniya" element={<WishesPage />} />
               <Route path="/letter/:key" element={<LetterPage />} />
               <Route path="/ai-studio" element={<AiStudioPage />} />
               <Route path="/banya" element={<BanyaPage />} />
