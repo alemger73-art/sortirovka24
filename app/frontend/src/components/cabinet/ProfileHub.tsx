@@ -15,7 +15,7 @@ import { useTheme } from '@/contexts/ThemeContext';
 import { useScrollMemory } from '@/hooks/useScrollMemory';
 import { unitForm } from '@/lib/countdown';
 import { maskedPhone } from '@/lib/maskedPhone';
-import { wishesApi } from '@/lib/wishes';
+import { useWishesOpen } from '@/hooks/useWishesOpen';
 import '@/styles/home.css';
 import '@/styles/profile-hub.css';
 
@@ -59,13 +59,6 @@ function TopBar() {
       <Link to="/services" className="ph-switch is-bare" aria-label={kz ? 'Барлық қызметтер' : 'Все сервисы'}><Menu aria-hidden="true" /></Link>
     </div>
   );
-}
-
-/** «Карта желаний» is in the list once it is opened to residents. */
-function useWishesOpen() {
-  const [open, setOpen] = useState(false);
-  useEffect(() => { let live = true; wishesApi.view().then((v) => { if (live) setOpen(v.open); }, () => { /* the cabinet works without it */ }); return () => { live = false; }; }, []);
-  return open;
 }
 
 export default function ProfileHub({ profile, tabs, orders, unread, bonuses, onOpen }: Props) {

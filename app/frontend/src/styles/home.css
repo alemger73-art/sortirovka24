@@ -82,6 +82,8 @@ html.ny-still .hm-candle { animation: none; opacity: .7; }
 
 /* ── Contest row and buttons ── */
 .hm-contest { display: flex; align-items: center; gap: 10px; min-height: 58px; margin-top: 16px; padding: 7px 8px 7px 10px; border: 1px solid #21406a; border-radius: 15px; background: linear-gradient(100deg, #132643, #0e2145); }
+.hm-wishes { border-color: #a57a2c; background: linear-gradient(100deg, #3a2a5c, #14295c); box-shadow: 0 0 24px rgba(255, 200, 90, .18); }
+.hm-wishes + .hm-contest { margin-top: 10px; }
 .hm-contest img { flex: none; width: 40px; height: 40px; object-fit: contain; filter: drop-shadow(0 3px 6px rgba(0, 0, 0, .4)); }
 .hm-contest-text { flex: 1; min-width: 0; padding-left: 10px; border-left: 1px solid #2b4569; }
 .hm-contest-text b { display: block; font-size: clamp(13px, 3.65vw, 16px); line-height: 20px; font-weight: 700; letter-spacing: -.02em; }

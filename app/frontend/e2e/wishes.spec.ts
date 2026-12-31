@@ -134,8 +134,11 @@ test('closed: residents see «скоро» and no link in the cabinet; the previ
   await expect(page.getByRole('link', { name: 'Карта желаний 2027' })).toHaveCount(0);
 });
 
-test('opened: the cabinet leads to the map', async ({ page }) => {
+test('opened: the home page and the cabinet lead to the map', async ({ page }) => {
   await wishes(page, { signedIn: true });
+  await page.goto('/'); const row = page.getByRole('link', { name: /Карта желаний 2027/ });
+  await row.scrollIntoViewIfNeeded(); await page.waitForTimeout(600); await shot(page, 'w-home');
+  await row.click(); await expect(page).toHaveURL(/\/zhelaniya$/);
   await page.goto('/cabinet');
   const link = page.getByRole('link', { name: 'Карта желаний 2027' });
   await link.waitFor(); await page.waitForTimeout(300); await shot(page, 'w-cabinet');

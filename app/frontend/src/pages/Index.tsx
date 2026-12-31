@@ -11,6 +11,7 @@ import OfferSection from '@/components/home/OfferSection';
 import ProjectLinks from '@/components/home/ProjectLinks';
 import ServiceGrid from '@/components/home/ServiceGrid';
 import ShopsSection from '@/components/home/ShopsSection';
+import WishesRow from '@/components/home/WishesRow';
 import Layout from '@/components/Layout';
 import { useModules } from '@/hooks/useModules';
 import { useScrollMemory } from '@/hooks/useScrollMemory';
@@ -46,6 +47,7 @@ export default function Index() {
         <div className="hm-page">
           {foodOpen && <ActiveOrder />}
           <ServiceGrid />
+          <WishesRow />
           <ContestRow />
           <DistrictSection />
           {foodOpen && <FoodSection menu={menu} />}
