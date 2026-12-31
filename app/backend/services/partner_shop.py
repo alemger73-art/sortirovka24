@@ -135,7 +135,7 @@ async def storefront(db, slug: str) -> dict[str, Any]:
     present = list(dict.fromkeys(r["category"] for r in rows))
     categories = [c for c in order if c in present] + [c for c in present if c not in order]
     public = {k: shop.get(k) for k in ("name", "headline", "logo", "accent", "hours", "phone", "whatsapp",
-                                        "instagram", "delivery_note", "min_order", "notice", "banner", "image_fit")}
+                                        "instagram", "delivery_note", "min_order", "notice", "banner", "image_fit", "orders_paused")}
     public["adult_only"] = bool(shop.get("adult_only"))
     return {"slug": slug, **public, "delivery": _zones(shop), "categories": categories,
             "products": [dict(r) for r in rows]}
@@ -161,6 +161,8 @@ def _text(value: Any, field: str, limit: int, required: bool = True) -> str:
 
 async def place_order(db, slug: str, body: dict[str, Any], user_id: Optional[str] = None) -> dict[str, Any]:
     shop = await _shop(db, slug)
+    if shop.get("orders_paused"):   # the reason, shown to the buyer; the catalogue and the WhatsApp bot keep working
+        raise HTTPException(409, str(shop["orders_paused"]))
     name = _text(body.get("name"), "Имя", 80)
     phone = _phone(str(body.get("phone") or ""))
     address = _text(body.get("address"), "Адрес", 250)

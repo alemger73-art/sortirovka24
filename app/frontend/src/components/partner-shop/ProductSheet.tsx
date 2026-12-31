@@ -3,9 +3,9 @@ import { useEffect } from 'react';
 import { Droplets, Leaf, Minus, Plus, Ruler, Sun, X } from 'lucide-react';
 import { LIGHT, WATER, money, type ShopProduct } from '@/lib/partnerShop';
 
-type Props = { product: ShopProduct; accent: string; fit?: 'cover' | 'contain'; qty: number; onChange: (delta: number) => void; onClose: () => void; onCart: () => void };
+type Props = { product: ShopProduct; accent: string; fit?: 'cover' | 'contain'; /** Orders are not taken now. */ closed?: boolean; qty: number; onChange: (delta: number) => void; onClose: () => void; onCart: () => void };
 
-export default function ProductSheet({ product: p, accent, fit, qty, onChange, onClose, onCart }: Props) {
+export default function ProductSheet({ product: p, accent, fit, closed, qty, onChange, onClose, onCart }: Props) {
   useEffect(() => {
     const close = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
     window.addEventListener('keydown', close);
@@ -38,7 +38,7 @@ export default function ProductSheet({ product: p, accent, fit, qty, onChange, o
           </div>)}
         </dl>}
         {p.description && <p className="mt-5 leading-relaxed text-gray-700 dark:text-gray-300">{p.description}</p>}
-        <div className="mt-6 flex items-center gap-3 sm:mt-auto sm:pt-6">
+        {!closed && <div className="mt-6 flex items-center gap-3 sm:mt-auto sm:pt-6">
           {qty > 0 && <div className="flex items-center rounded-2xl border-2" style={{ borderColor: accent }}>
             <button aria-label={`Убрать ${p.name}`} onClick={() => onChange(-1)} className="flex h-12 w-12 items-center justify-center"><Minus className="h-4 w-4" /></button>
             <span className="w-6 text-center text-lg font-bold" aria-live="polite">{qty}</span>
@@ -47,7 +47,7 @@ export default function ProductSheet({ product: p, accent, fit, qty, onChange, o
           <button onClick={() => qty ? onCart() : onChange(1)} className="min-h-12 flex-1 rounded-2xl px-5 font-bold text-white" style={{ background: accent }}>
             {qty ? 'Перейти в корзину' : `В корзину · ${money(p.price)}`}
           </button>
-        </div>
+        </div>}
       </div>
     </div>
   </div>;

@@ -61,6 +61,7 @@ class ShopSettings(BaseModel):
     min_order: int = Field(default=0, ge=0, le=1_000_000)
     categories: list[str] = Field(default_factory=list, max_length=30)
     adult_only: bool = False   # goods sold only to adults (pyrotechnics): the order asks «мне есть 18 лет»
+    orders_paused: str = Field(default="", max_length=300)   # why orders are not taken now; empty — they are
     notice: str = Field(default="", max_length=400)   # a rule the buyer must see before ordering
 
 

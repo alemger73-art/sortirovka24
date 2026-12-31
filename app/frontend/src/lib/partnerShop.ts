@@ -12,6 +12,7 @@ export type Shop = {
   slug: string; name: string; headline?: string; logo?: string; accent?: string; hours?: string;
   phone?: string; whatsapp?: string; instagram?: string; delivery_note?: string; min_order?: number;
   delivery: ShopZone[]; categories: string[]; products: ShopProduct[];
+  /** Why orders are not taken now: the catalogue stays, the buttons go. */ orders_paused?: string | null;
   adult_only?: boolean; notice?: string;   // pyrotechnics and the like: «мне есть 18 лет» before ordering
   banner?: string;                          // a wide picture at the top of the showcase
   image_fit?: 'cover' | 'contain';          // «contain» when product pictures are posters with text that must not be cut

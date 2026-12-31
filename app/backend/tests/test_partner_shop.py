@@ -383,3 +383,18 @@ async def test_customer_sees_own_shop_order_with_photos_and_owner_list_hides_the
         old = SimpleNamespace(id=9, entity_id=str(placed['id']))
         shown = await notices_without_customer(db, [old, SimpleNamespace(id=10, entity_id='999999')])
         assert shown == {9: {'title': f"Новый заказ №{placed['id']}", 'body': '11 600 ₸ · Доставка'}}
+
+
+async def test_paused_orders_keep_the_catalogue_and_the_bot_but_take_nothing(env):
+    client, maker, _ = env
+    reason = 'Заказы сейчас не принимаем, приезжайте в магазин.'
+    async with maker() as db:
+        await svc.save_settings(db, 'cvety', True, {**SETTINGS, 'orders_paused': reason})
+        front = await svc.storefront(db, 'cvety')
+    refused = await client.post('/api/v1/shops/cvety/orders', json=order())
+    assert (refused.status_code, refused.json()['detail']) == (409, reason)
+    assert (await client.get('/api/v1/shops/cvety')).json()['orders_paused'] == reason and front['products']
+    from services import shop_wa_bot
+    chat = shop_wa_bot.Chat()
+    assert reason in shop_wa_bot.prepare_order(front, chat, {'items': [{'sku': '10001', 'qty': 1}]}) and not chat.pending
+    assert reason in shop_wa_bot.system_prompt(front, '', '')

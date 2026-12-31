@@ -141,7 +141,9 @@ def system_prompt(front: dict[str, Any], facts: str, name: str, chat_phone: str 
              f"Часы работы: {front.get('hours') or 'уточняет менеджер'}",
              f"Телефон / WhatsApp: {front.get('phone') or front.get('whatsapp') or 'этот номер'}",
              f"Доставка: {zones}. {front.get('delivery_note') or ''}".strip()]
-    if front.get("min_order"):
+    if front.get("orders_paused"):
+        known.append(str(front["orders_paused"]))
+    elif front.get("min_order"):
         known.append(f"Минимальный заказ: {money(front['min_order'])}")
     if front.get("notice"):
         known.append(str(front["notice"]))
@@ -236,6 +238,8 @@ async def send_photos(client: httpx.AsyncClient, slug: str, chat_id: str, chat: 
 
 
 def prepare_order(front: dict[str, Any], chat: Chat, args: dict[str, Any]) -> str:
+    if front.get("orders_paused"):
+        return f"Ошибка: заказы сейчас не оформляем. Скажи клиенту: {front['orders_paused']}"
     by_sku = {p["sku"]: p for p in front["products"]}
     lines, unknown = [], []
     for item in args.get("items") or []:

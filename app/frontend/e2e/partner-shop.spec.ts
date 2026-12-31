@@ -258,3 +258,14 @@ test('delivery is switched off: only the points of the shop, no address, nothing
   await expect.poll(() => orders.length).toBe(1);
   expect(orders[0]).toMatchObject({ zone: 'Самовывоз: ул. Затаевича', address: 'Самовывоз: ул. Затаевича' });
 });
+
+test('orders are paused: the reason on top, goods to look at, nothing to buy with', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('app_lang', 'ru'));
+  await page.route('**/*', r => new URL(r.request().url()).hostname === '127.0.0.1' ? r.continue() : r.abort());
+  await page.route('**/api/**', r => r.fulfill({ json: new URL(r.request().url()).pathname.endsWith('/shops/raketa') ? { ...shop, slug: 'raketa', orders_paused: 'Заказы на сайте сейчас не принимаем.' } : { business: true, items: [], total: 0 } }));
+  await page.goto('/shop/raketa');
+  await expect(page.getByText('Заказы на сайте сейчас не принимаем.')).toBeVisible();
+  await expect(page.getByRole('button', { name: /корзин/i })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Подробнее: Кактус' }).click();
+  await expect(page.getByRole('button', { name: /корзин/i })).toHaveCount(0);
+});
