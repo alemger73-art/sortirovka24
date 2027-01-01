@@ -38,6 +38,7 @@ from services.database import initialize_database, close_database, check_databas
 from services.mock_data import initialize_mock_data
 from services.auth import initialize_admin_user
 from routers.admin_auth import initialize_admin_credentials
+from services import indexnow
 from services.bucket_init import initialize_buckets
 # MODULE_IMPORTS_END
 
@@ -708,6 +709,17 @@ if FRONTEND_DIR.is_dir():
             media_type="application/xml",
             headers={"Cache-Control": "public, max-age=900, stale-while-revalidate=3600"},
         )
+
+    @app.get("/rss.xml", include_in_schema=False)
+    async def news_rss():
+        from services.seo_local import build_rss
+
+        return Response(await build_rss(), media_type="application/rss+xml", headers={"Cache-Control": "public, max-age=900"})
+
+    @app.get(f"/{indexnow.KEY}.txt", include_in_schema=False)
+    async def indexnow_key():
+        """Search engines read it to make sure that the notices about new pages come from this site."""
+        return Response(indexnow.KEY, media_type="text/plain")
 
     @app.get("/ads", include_in_schema=False)
     async def redirect_ads():

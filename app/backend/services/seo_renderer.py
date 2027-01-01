@@ -163,7 +163,7 @@ def _facts(values: list[tuple[str, Any]]) -> str:
 PATH_MODULE = {
     "/news": "news", "/announcements": "announcements", "/real-estate": "real_estate",
     "/jobs": "jobs", "/food": "food", "/directory": "directory", "/map": "directory", "/transport": "transport",
-    "/inspectors": "inspectors", "/business": "business", "/shops": "business", "/masters": "masters",
+    "/inspectors": "inspectors", "/business": "business", "/shops": "business", "/shop": "business", "/masters": "masters",
     "/salons": "salons", "/questions": "questions", "/complaints": "complaints", "/toy": "toy",
 }
 
@@ -287,6 +287,9 @@ async def build_seo_page(path: str) -> SeoPage:
         return await _shop_seo_page(path)
     if path == "/useful" or path.startswith("/useful/"):
         return await _useful_seo_page(path)
+    if path.startswith("/directory/") or path in ("/otklyucheniya", "/segodnya"):
+        from services import seo_local
+        return await seo_local.build_page(path)
     if path == "/instructions" or path.startswith("/instructions/"):
         return _instructions_seo_page(path)
     page = _base_page(path)
@@ -328,7 +331,10 @@ async def build_seo_page(path: str) -> SeoPage:
 
     try:
         async with db_manager.async_session_maker() as session:
-            if path == "/news":
+            if path in ("/", "/directory", "/map"):
+                from services import seo_local
+                page.body += await seo_local.section_body(session, path, disabled)
+            elif path == "/news":
                 rows = (await session.execute(select(News).where(News.published.is_(True)).order_by(News.id.desc()).limit(20))).scalars().all()
                 page.body = "".join(_link(f"/news/{row.id}", row.title, row.short_description or row.content) for row in rows)
             elif path == "/announcements":
@@ -527,6 +533,8 @@ async def build_sitemap_xml() -> str:
         except Exception:
             pass
 
+    from services import seo_local
+    urls.update(await seo_local.sitemap_urls())
     urls = {path: lastmod for path, lastmod in urls.items() if _module_for(path) not in disabled}
     entries = []
     for path, lastmod in urls.items():
@@ -596,7 +604,7 @@ def _instructions_seo_page(path: str) -> SeoPage:
 
 async def _useful_seo_page(path: str) -> SeoPage:
     """«Новости Сортировки»: the list and each card, with the card's own picture for link previews."""
-    from services import useful
+    from services import seo_local, useful
     page = SeoPage("Новости Сортировки — Сортировка 24", "Новости района, транспорт, события, погода и памятки для жителей Сортировки.",
                    path, "Новости Сортировки", "Что происходит в районе и что меняется для жителей — коротко и по делу.")
     if not db_manager.async_session_maker:
@@ -609,6 +617,7 @@ async def _useful_seo_page(path: str) -> SeoPage:
                 page.body = "".join(_link(f"/useful/{c['slug']}", c.get("title"), c.get("summary")) for c in cards)
                 return page
             card = await useful.get(session, path.removeprefix("/useful/"))
+            related = seo_local.related(await useful.listing(session), card) if card else []
     except Exception:
         page.robots = "noindex, follow"
         return page
@@ -625,9 +634,7 @@ async def _useful_seo_page(path: str) -> SeoPage:
         page.image = SITE_URL + image
     elif image.startswith("https://"):
         page.image = image
-    page.body = "<h2>Что меняется</h2><ul>" + "".join(f"<li>{html.escape(x)}</li>" for x in card.get("changes", [])) + "</ul>"
-    if card.get("actions"):
-        page.body += "<h2>Что делать</h2><ul>" + "".join(f"<li>{html.escape(x)}</li>" for x in card["actions"]) + "</ul>"
+    seo_local.fill_news(page, card, related)
     return page
 
 

@@ -24,7 +24,7 @@ export default function Header() {
       try {
         // Karaganda/Sortirovka approximate coordinates
         const resp = await fetch(
-          "https://api.open-meteo.com/v1/forecast?latitude=49.8047&longitude=73.1094&current=temperature_2m"
+          "https://api.open-meteo.com/v1/forecast?latitude=49.9774&longitude=73.2137&current=temperature_2m"
         );
         const data = await resp.json();
         const value = Number(data?.current?.temperature_2m);

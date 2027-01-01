@@ -22,8 +22,8 @@ _weather_cache: dict = {}
 CACHE_TTL_SECONDS = 600
 
 # Sortirovka district, Karaganda
-LAT = 49.8047
-LON = 73.1094
+LAT = 49.9774
+LON = 73.2137
 
 
 def _wmo_to_main(code: int) -> str:

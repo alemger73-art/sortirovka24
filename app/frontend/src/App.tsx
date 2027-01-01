@@ -21,6 +21,9 @@ import { refreshAccountProfile } from "@/lib/localAuth";
 // Critical path — loaded eagerly (homepage)
 import Index from "./pages/Index";
 
+const DirectoryTopicPage = lazyRetry(() => import('./pages/DirectoryTopic'));
+const OutagesPage = lazyRetry(() => import('./pages/Outages'));
+const TodayPage = lazyRetry(() => import('./pages/Today'));
 const DeleteAccount = lazyRetry(() => import('./pages/DeleteAccount'));
 
 // Lazy-loaded pages via named export wrappers
@@ -218,6 +221,8 @@ function App() {
               <Route path="/ai" element={<Navigate to="/ai-studio" replace />} />
               <Route path="/surveys" element={<SurveysPage />} />
               <Route path="/surveys/:id" element={<SurveyRunPage />} />
+              <Route path="/otklyucheniya" element={<OutagesPage />} />
+              <Route path="/segodnya" element={<TodayPage />} />
               <Route path="/useful" element={<UsefulPage />} />
               <Route path="/useful/:slug" element={<UsefulPage />} />
               <Route path="/instructions" element={<InstructionsPage />} />
@@ -244,6 +249,7 @@ function App() {
               <Route path="/questions/new" element={<ModuleRoute module="questions"><NewQuestionForm /></ModuleRoute>} />
               <Route path="/questions/:id" element={<ModuleRoute module="questions"><QuestionDetail /></ModuleRoute>} />
               <Route path="/directory" element={<ModuleRoute module="directory"><DirectoryPage /></ModuleRoute>} />
+              <Route path="/directory/:topic" element={<ModuleRoute module="directory"><DirectoryTopicPage /></ModuleRoute>} />
               <Route path="/map" element={<ModuleRoute module="directory"><DistrictMapPage /></ModuleRoute>} />
               <Route path="/map/add" element={<ModuleRoute module="directory"><DistrictMapAddPage /></ModuleRoute>} />
               <Route path="/more" element={<MorePage />} />

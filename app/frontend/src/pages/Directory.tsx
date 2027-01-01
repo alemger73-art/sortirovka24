@@ -24,6 +24,7 @@ import { GROUPS, OTHER_GROUP, SITUATIONS, groupOf, smartMatch, type Situation } 
 import content from '@/content/directory-context';
 import '@/styles/dir.css';
 import '@/styles/district-map.css';
+import DirectoryTopicLinks from '@/components/local/DirectoryTopicLinks';
 import SectionGuideLink from '@/components/SectionGuideLink';
 
 const SIT_ICONS: Record<string, LucideIcon> = { water: Droplets, power: Zap, heat: Thermometer, gas: Flame, trash: Trash2, police: ShieldCheck, doctor: HeartPulse, akimat: Landmark };
@@ -234,6 +235,7 @@ export default function Directory() {
           </section>
           )}
 
+          <DirectoryTopicLinks />
           <p className="dir-note">{say('Нет вашего магазина или мастерской?', 'Дүкеніңіз не шеберханаңыз жоқ па?')} <Link className="dir-add-place" to="/map/add">{say('Добавьте организацию бесплатно', 'Ұйымды тегін қосыңыз')}</Link></p>
           <p className="dir-note">{say('Номера взяты с официальных сайтов и из 2ГИС. Перед визитом уточняйте часы приёма.', 'Нөмірлер ресми сайттардан және 2ГИС-тен алынған. Барар алдында қабылдау уақытын нақтылаңыз.')}</p>
         </div>

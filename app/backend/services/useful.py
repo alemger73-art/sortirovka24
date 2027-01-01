@@ -12,7 +12,7 @@ from typing import Any, Optional
 
 from sqlalchemy import text
 
-from services import neighbors
+from services import indexnow, neighbors
 
 _ready: set[int] = set()
 
@@ -204,6 +204,8 @@ async def save(db, slug: str, content: dict, published: bool) -> dict:
         await db.execute(text("UPDATE useful_cards SET discussion_post_id = :p WHERE slug = :s"), {"p": post_id, "s": slug})
         await db.commit()
         card["discussion_post_id"] = post_id
+    if published or was_public:
+        await indexnow.submit([f"/useful/{slug}", "/useful"])
     return card
 
 

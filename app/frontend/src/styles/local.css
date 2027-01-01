@@ -1,0 +1,39 @@
+/* District pages: a topic of the directory, outages, «Сортировка сегодня». The night palette comes from dam-night.css. */
+.lc-title { margin: 6px 0 8px; font-size: 26px; line-height: 32px; text-wrap: balance; }
+.lc-lead { margin-bottom: 18px; font-size: 16px; line-height: 24px; color: var(--muted); }
+.lc-sub { margin: 28px 0 12px; font-size: 21px; line-height: 27px; }
+.lc-note { margin-top: 14px; font-size: 15px; line-height: 22px; color: var(--muted); }
+.lc-note a { display: inline-block; padding: 12px 0; color: var(--accent); font-weight: 600; }
+
+.lc-places { display: grid; gap: 10px; }
+.lc-place { display: grid; gap: 6px; padding: 16px; border-radius: 18px; background: var(--card); }
+.lc-place h3 { font-size: 18px; line-height: 24px; font-weight: 650; overflow-wrap: anywhere; }
+.lc-place p { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; font-size: 15px; line-height: 22px; color: var(--muted); }
+.lc-place p svg { flex: none; width: 17px; height: 17px; }
+.lc-place p a { padding: 11px 4px; color: var(--accent); font-weight: 600; }
+.lc-place p.is-open { color: var(--ok); }
+.lc-call { display: inline-flex; align-items: center; justify-self: start; gap: 10px; min-height: 48px; margin-top: 4px; padding: 0 18px; border-radius: 14px; background: var(--raised); color: var(--ink); font-size: 17px; font-weight: 650; }
+.lc-call svg { width: 19px; height: 19px; color: var(--accent); }
+
+.lc-calm, .lc-outage { display: flex; gap: 13px; padding: 16px; border-radius: 18px; background: var(--card); font-size: 16px; line-height: 23px; }
+.lc-calm > svg, .lc-outage > svg { flex: none; width: 24px; height: 24px; color: var(--ok); }
+.lc-outage { border: 1px solid #7a6132; background: #2a2a2c; }
+.lc-outage > svg, .lc-outage em { color: var(--gold); }
+.lc-outage span { display: grid; gap: 3px; min-width: 0; overflow-wrap: anywhere; }
+.lc-outage em { font-style: normal; font-weight: 700; }
+.lc-outage b { font-size: 17px; font-weight: 650; }
+.lc-outage small { font-size: 14px; line-height: 20px; color: var(--muted); }
+
+.lc-sky { padding: 20px; border-radius: 24px; background: linear-gradient(160deg, #1f5f96, #14365c 70%); color: #fff; }
+.lc-sky p { font-size: 16px; line-height: 23px; color: #d6e8fa; }
+.lc-sky p:first-child::first-letter, .lc-sky strong + p::first-letter { text-transform: uppercase; }
+.lc-sky strong { display: block; margin: 6px 0 2px; font-size: 62px; line-height: 66px; font-weight: 700; letter-spacing: -.04em; }
+.lc-sky dl { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin: 18px 0 0; padding-top: 14px; border-top: 1px solid rgba(255, 255, 255, .2); }
+.lc-sky dt { font-size: 14px; color: #d6e8fa; }
+.lc-sky dd { margin: 0; font-size: 14px; line-height: 20px; color: #d6e8fa; }
+.lc-sky dt + dd { font-size: 18px; line-height: 26px; font-weight: 650; color: #fff; }
+
+/* Used on the light directory as well. */
+.lc-topics { display: flex; flex-wrap: wrap; gap: 8px; }
+.lc-topics a { display: inline-flex; align-items: center; min-height: 48px; padding: 0 16px; border-radius: 24px; background: var(--card, var(--surface)); color: var(--ink); font-size: 15px; font-weight: 600; text-decoration: none; }
+.dir .lc-topics a { border: 1px solid var(--line); }
