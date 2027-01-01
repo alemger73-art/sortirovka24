@@ -188,7 +188,7 @@ export default function Layout({
             </div>
           </div>
           <div className="border-t border-gray-100 dark:border-gray-800 mt-6 pt-6 text-center text-sm text-gray-400 dark:text-gray-500">
-            {t('footer.rights')}
+            {t('footer.rights').replace('{year}', String(new Date().getFullYear()))}
           </div>
         </div>
       </footer></div>}

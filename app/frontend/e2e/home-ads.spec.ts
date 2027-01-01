@@ -172,3 +172,17 @@ test('the profile on a phone: bonuses, masked phone, sections as a list', async 
   await page.getByTestId('page-back').click();
   await expect(page.locator('.ph-bonus')).toBeVisible();
 });
+
+test('a set whose pizzas ran out is not offered on the home page; the footer shows the current year', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const sets = { items: [dish(234, 'Сет «Дружный коллектив»', 14990, 40), dish(235, 'Сет «Новогодний корпоратив»', 26990, 40)], total: 2 };
+  await open(page, { at: '2027-01-01T16:00:00+05:00', overrides: {
+    'entities/food_categories': { items: [{ id: 40, slug: 'sets', name: 'Новогодние сеты', is_active: true }], total: 1 },
+    'entities/food_items': sets,
+    'entities/food_settings': { items: [{ setting_key: 'featured_sets', setting_value: '{"category":"Новогодние сеты"}' }, { setting_key: 'working_hours', setting_value: '12:00 – 22:00' }], total: 2 },
+    'dam-alem/menu/catalog': { products: [{ id: 234, sellable: false }, { id: 235, sellable: true }] },
+  } });
+  await expect(page.locator('.hm-offer')).toContainText('Новогодний корпоратив');
+  await expect(page.locator('.hm-offer')).not.toContainText('Дружный коллектив');
+  await expect(page.locator('footer').first()).toContainText('© 2027');
+});

@@ -1,5 +1,6 @@
 /** Home page: two dishes, one special offer and the kitchen's real state — from the same menu and settings as /food. */
 import { client, withRetry } from '@/lib/api';
+import { publicMenu } from '@/lib/damMenu';
 import { fetchWithCache } from '@/lib/cache';
 import { parseFeaturedSets, pickSets } from '@/lib/featuredSets';
 import { isKitchenOpen } from '@/lib/foodWorkingHours';
@@ -30,14 +31,19 @@ const offerOfBanner = (b: any): HomeOffer => ({ title: String(b.title || ''), pr
 /** «/food#product=217» → 217. */
 const productOf = (banner: any) => Number(/product=(\d+)/.exec(String(banner.button_url || banner.link_url || ''))?.[1]) || 0;
 
+/** Combos and sets whose parts have run out: the dish itself is on sale, but it cannot be ordered. */
+const loadUnsellable = () => fetchWithCache('index_food_unsellable', async () =>
+  (await publicMenu()).products.filter((p) => p.sellable === false).map((p) => p.id), TTL).catch(() => [] as number[]);
+
 export async function loadHomeMenu(): Promise<HomeMenu> {
-  const [categories, items, settings, banners] = await Promise.all([
+  const [categories, items, settings, banners, unsellable] = await Promise.all([
     cached('index_food_cats', () => client.entities.food_categories.query({ query: { is_active: true }, sort: 'sort_order', limit: 100 })).then(rowsOf),
     cached('index_food_items', () => client.entities.food_items.query({ query: { is_active: true }, sort: 'sort_order', limit: 300 })).then(rowsOf),
     cached('index_food_settings', () => client.entities.food_settings.query({ limit: 100 })).then(rowsOf).catch(() => []),
     cached('index_banners', () => client.entities.banners.query({ query: { active: true }, sort: '-created_at', limit: 50 })).then(rowsOf).catch(() => []),
+    loadUnsellable(),
   ]);
-  const onSale = items.filter((i) => i.is_active !== false && i.available !== false && i.image_url && Number(i.price) > 0);
+  const onSale = items.filter((i) => i.is_active !== false && i.available !== false && i.image_url && Number(i.price) > 0 && !unsellable.includes(i.id));
   const live = categories.filter((c) => c.is_active !== false);
   const featured = pickSets(parseFeaturedSets(settings.find((s) => s.setting_key === 'featured_sets')?.setting_value), live, onSale);
   const special = new Set(featured.map((i) => i.id));
